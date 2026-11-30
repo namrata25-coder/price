@@ -1,0 +1,332 @@
+using CrmLeadManagement.Models;
+using CrmLeadManagement.Security;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace CrmLeadManagement.Controllers.Api;
+
+/// <summary>
+/// JSON REST API for Portfolio Services.
+/// Base route: /api/services
+/// Supports both Cookie and Bearer Token authentication.
+/// </summary>
+[ApiController]
+[Route("api/services")]
+[Route("api/service")]
+[Produces("application/json")]
+[Authorize(AuthenticationSchemes = CookieAuthenticationDefaults.AuthenticationScheme + "," + BearerTokenAuthenticationHandler.SchemeName)]
+public class ServicesApiController : ControllerBase
+{
+    private const int DefaultPageSize = 20;
+    private const int MaxPageSize = 100;
+
+    private readonly AppDbContext _db;
+    private readonly ILogger<ServicesApiController> _logger;
+
+    public ServicesApiController(AppDbContext db, ILogger<ServicesApiController> logger)
+    {
+        _db = db;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// GET /api/services?search=app&type=Web&page=1&pageSize=20
+    /// Returns the paginated list of services for the current tenant.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> GetAll(
+        [FromQuery] string? search = null,
+        [FromQuery] string? type = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = DefaultPageSize)
+    {
+        try
+        {
+            if (!HasPermission("View"))
+                return Forbid();
+
+            page = Math.Max(page, 1);
+            pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
+            var query = ServicesForCurrentUser().AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(type))
+            {
+                var t = type.Trim();
+                query = query.Where(s => s.Type == t);
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                query = query.Where(s => s.ProjectName.Contains(term) ||
+                                         s.Description.Contains(term) ||
+                                         s.Features.Contains(term) ||
+                                         s.Category.Contains(term));
+            }
+
+            var totalCount = await query.CountAsync();
+            var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
+
+            var services = await query.OrderByDescending(s => s.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            var dtos = services.Select(ToDto).ToList();
+
+            return Ok(new
+            {
+                success = true,
+                message = "Services retrieved successfully.",
+                totalCount,
+                page,
+                pageSize,
+                totalPages,
+                data = dtos
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "GET /api/services failed");
+            return StatusCode(500, new { success = false, message = "Failed to retrieve services", error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// GET /api/services/{id}
+    /// Returns a single service by ID.
+    /// </summary>
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetById(int id)
+    {
+        try
+        {
+            if (!HasPermission("View"))
+                return Forbid();
+
+            var service = await FindService(id);
+            if (service == null)
+                return NotFound(new { success = false, message = $"Service with ID {id} not found." });
+
+            return Ok(new
+            {
+                success = true,
+                message = "Service details retrieved.",
+                data = ToDto(service)
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "GET /api/services/{Id} failed", id);
+            return StatusCode(500, new { success = false, message = "Failed to retrieve service", error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// POST /api/services
+    /// Creates a new service for the current tenant.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> Create([FromBody] ServiceApiRequestModel model)
+    {
+        try
+        {
+            if (!HasPermission("Create"))
+                return Forbid();
+
+            if (model == null || string.IsNullOrWhiteSpace(model.ProjectName))
+                return BadRequest(new { success = false, message = "Project Name is required." });
+
+            if (string.IsNullOrWhiteSpace(model.Type) || (!string.Equals(model.Type, "Web", StringComparison.OrdinalIgnoreCase) && !string.Equals(model.Type, "App", StringComparison.OrdinalIgnoreCase)))
+                return BadRequest(new { success = false, message = "Type must be either 'Web' or 'App'." });
+
+            var user = CurrentUser();
+            var service = new PortfolioService
+            {
+                AdminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId(),
+                ProjectName = model.ProjectName.Trim(),
+                Category = string.IsNullOrWhiteSpace(model.Category) ? "Other" : model.Category.Trim(),
+                Type = model.Type.Trim(),
+                Description = (model.Description ?? "").Trim(),
+                Features = CleanFeatures(model.Features ?? ""),
+                Price = model.Price,
+                DemoLink = NormalizeUrl(model.DemoLink)
+            };
+
+            _db.PortfolioServices.Add(service);
+            await _db.SaveChangesAsync();
+
+            return StatusCode(201, new
+            {
+                success = true,
+                message = "Service created successfully.",
+                data = ToDto(service)
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "POST /api/services failed");
+            return StatusCode(500, new { success = false, message = "Failed to create service", error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// PUT /api/services/{id}
+    /// Updates an existing service.
+    /// </summary>
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> Update(int id, [FromBody] ServiceApiRequestModel model)
+    {
+        try
+        {
+            if (!HasPermission("Edit"))
+                return Forbid();
+
+            var service = await FindEditableService(id);
+            if (service == null)
+                return NotFound(new { success = false, message = $"Service with ID {id} not found." });
+
+            if (model == null)
+                return BadRequest(new { success = false, message = "Invalid service update payload." });
+
+            if (!string.IsNullOrWhiteSpace(model.ProjectName))
+                service.ProjectName = model.ProjectName.Trim();
+
+            if (!string.IsNullOrWhiteSpace(model.Type))
+                service.Type = model.Type.Trim();
+
+            if (model.Category != null)
+                service.Category = model.Category.Trim();
+
+            if (model.Description != null)
+                service.Description = model.Description.Trim();
+
+            if (model.Features != null)
+                service.Features = CleanFeatures(model.Features);
+
+            if (model.Price >= 0)
+                service.Price = model.Price;
+
+            if (model.DemoLink != null)
+                service.DemoLink = NormalizeUrl(model.DemoLink);
+
+            await _db.SaveChangesAsync();
+
+            return Ok(new
+            {
+                success = true,
+                message = "Service updated successfully.",
+                data = ToDto(service)
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "PUT /api/services/{Id} failed", id);
+            return StatusCode(500, new { success = false, message = "Failed to update service", error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// DELETE /api/services/{id}
+    /// Deletes a service.
+    /// </summary>
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        try
+        {
+            if (!HasPermission("Delete"))
+                return Forbid();
+
+            var service = await FindEditableService(id);
+            if (service == null)
+                return NotFound(new { success = false, message = $"Service with ID {id} not found." });
+
+            _db.PortfolioServices.Remove(service);
+            await _db.SaveChangesAsync();
+
+            return Ok(new
+            {
+                success = true,
+                message = "Service deleted successfully."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "DELETE /api/services/{Id} failed", id);
+            return StatusCode(500, new { success = false, message = "Failed to delete service", error = ex.Message });
+        }
+    }
+
+    // ─── Helper Methods ───
+
+    private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(_db, User);
+
+    private bool HasPermission(string action) =>
+        PermissionChecker.CanPerformAction(_db, User, "Product", action);
+
+    private IQueryable<PortfolioService> ServicesForCurrentUser() =>
+        ProductDataScope.Services(_db, CurrentUser());
+
+    private async Task<PortfolioService?> FindService(int id) =>
+        await ServicesForCurrentUser().FirstOrDefaultAsync(s => s.Id == id);
+
+    private async Task<PortfolioService?> FindEditableService(int id) =>
+        await ProductDataScope.EditableServices(_db, CurrentUser()).FirstOrDefaultAsync(s => s.Id == id);
+
+    private static string? NormalizeUrl(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? null : url.Trim();
+
+    private static string CleanFeatures(string features) =>
+        string.Join("\n", SplitFeatures(features));
+
+    private static List<string> SplitFeatures(string? features) =>
+        (features ?? "")
+            .Split('\n')
+            .Select(f => f.Trim())
+            .Where(f => f.Length > 0)
+            .Distinct()
+            .ToList();
+
+    private static ServiceResponseDto ToDto(PortfolioService s) => new()
+    {
+        Id = s.Id,
+        AdminId = s.AdminId,
+        ProjectName = s.ProjectName,
+        Category = s.Category,
+        Type = s.Type,
+        Description = s.Description,
+        Features = s.Features,
+        FeatureList = SplitFeatures(s.Features),
+        Price = s.Price,
+        DemoLink = s.DemoLink
+    };
+}
+
+public class ServiceApiRequestModel
+{
+    public string ProjectName { get; set; } = "";
+    public string Type { get; set; } = "Web";
+    public string? Category { get; set; } = "Other";
+    public string? Description { get; set; }
+    public string? Features { get; set; }
+    public decimal Price { get; set; }
+    public string? DemoLink { get; set; }
+}
+
+public class ServiceResponseDto
+{
+    public int Id { get; set; }
+    public int? AdminId { get; set; }
+    public string ProjectName { get; set; } = "";
+    public string Category { get; set; } = "";
+    public string Type { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Features { get; set; } = "";
+    public List<string> FeatureList { get; set; } = new();
+    public decimal Price { get; set; }
+    public string? DemoLink { get; set; }
+}

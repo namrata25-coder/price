@@ -27,7 +27,7 @@ public class ServiceController : Controller
         var input = new PortfolioServiceInputModel();
         if (editId.HasValue)
         {
-            var service = await ServicesForCurrentUser()
+            var service = await EditableServicesForCurrentUser()
                 .AsNoTracking()
                 .FirstOrDefaultAsync(item => item.Id == editId.Value);
             if (service == null) return NotFound();
@@ -104,7 +104,7 @@ public class ServiceController : Controller
     {
         if (!HasPermission("Edit")) return AccessDenied();
 
-        var service = await ServicesForCurrentUser()
+        var service = await EditableServicesForCurrentUser()
             .FirstOrDefaultAsync(item => item.Id == id);
         if (service == null) return NotFound();
 
@@ -150,7 +150,7 @@ public class ServiceController : Controller
     {
         if (!HasPermission("Delete")) return AccessDenied();
 
-        var service = await ServicesForCurrentUser()
+        var service = await EditableServicesForCurrentUser()
             .FirstOrDefaultAsync(item => item.Id == id);
         if (service == null) return NotFound();
 
@@ -175,18 +175,13 @@ public class ServiceController : Controller
     private bool HasPermission(string action) =>
         PermissionChecker.CanPerformAction(_db, User, "Product", action);
 
-    private IQueryable<PortfolioService> ServicesForCurrentUser()
-    {
-        var user = CurrentUser();
-        var query = _db.PortfolioServices.AsQueryable();
-        if (user == null) return query.Where(_ => false);
-        if (PermissionChecker.IsSuperAdmin(user)) return query;
+    // Read scope: own company + global Super Admin services.
+    private IQueryable<PortfolioService> ServicesForCurrentUser() =>
+        ProductDataScope.Services(_db, CurrentUser());
 
-        var adminId = user.GetEffectiveAdminId();
-        return adminId.HasValue
-            ? query.Where(service => service.AdminId == adminId.Value)
-            : query.Where(_ => false);
-    }
+    // Write scope: own company only (Super Admin: all).
+    private IQueryable<PortfolioService> EditableServicesForCurrentUser() =>
+        ProductDataScope.EditableServices(_db, CurrentUser());
 
     private async Task<PortfolioServicePageViewModel> BuildPageModelAsync(PortfolioServiceInputModel input, int? editingServiceId)
     {
@@ -210,12 +205,13 @@ public class ServiceController : Controller
         ViewData["CanCreateService"] = HasPermission("Create");
         ViewData["CanEditService"] = HasPermission("Edit");
         ViewData["CanDeleteService"] = HasPermission("Delete");
+        ViewData["CurrentUserEntry"] = CurrentUser();
     }
 
     private IActionResult AccessDenied()
     {
         TempData["ErrorMessage"] = "Access Denied: You do not have permission to manage Services.";
-        return RedirectToAction("List", "Lead");
+        return RedirectToAction("Index", "Home");
     }
 
     private void SetPageState()

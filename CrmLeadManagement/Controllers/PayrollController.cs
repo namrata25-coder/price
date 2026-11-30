@@ -32,14 +32,16 @@ public class PayrollController : Controller
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
         var (selectedMonth, selectedYear) = GetPeriod(month, year);
+        var records = await _db.PayrollRecords.AsNoTracking()
+            .Where(r => r.AdminId == adminId && r.PeriodMonth == selectedMonth && r.PeriodYear == selectedYear)
+            .OrderBy(r => r.EmployeeName)
+            .ToListAsync();
         var model = new PayrollPageViewModel
         {
             Month = selectedMonth,
             Year = selectedYear,
-            PayrollRecords = await _db.PayrollRecords.AsNoTracking()
-                .Where(r => r.AdminId == adminId && r.PeriodMonth == selectedMonth && r.PeriodYear == selectedYear)
-                .OrderBy(r => r.EmployeeName)
-                .ToListAsync()
+            PayrollRecords = records,
+            Freelancers = await BuildFreelancerPayrollRowsAsync(adminId, selectedMonth, selectedYear, records)
         };
         SetPage("Payroll", "PayrollDashboard");
         return View("Index", model);
@@ -55,7 +57,8 @@ public class PayrollController : Controller
             Salaries = await _db.EmployeeSalaries.AsNoTracking()
                 .Where(s => s.AdminId == adminId)
                 .OrderBy(s => s.EmployeeName)
-                .ToListAsync()
+                .ToListAsync(),
+            Freelancers = await BuildFreelancerPayrollRowsAsync(adminId, DateTime.Today.Month, DateTime.Today.Year, new List<PayrollRecord>())
         };
 
         if (editId.HasValue)
@@ -152,6 +155,52 @@ public class PayrollController : Controller
         _db.EmployeeSalaries.Remove(salary);
         await _db.SaveChangesAsync();
         TempData["SuccessMessage"] = "Employee salary deleted.";
+        return RedirectToAction(nameof(EmployeeSalary));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveFreelancerProfile(
+        int employeeId,
+        decimal? minimumTarget,
+        decimal? maximumTarget,
+        decimal? belowTargetPercent,
+        decimal? aboveTargetPercent,
+        decimal? achievedTarget)
+    {
+        if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+
+        if (minimumTarget < 0 || maximumTarget < 0 || achievedTarget < 0)
+        {
+            TempData["ErrorMessage"] = "Target values cannot be negative.";
+            return RedirectToAction(nameof(EmployeeSalary));
+        }
+
+        if (belowTargetPercent < 0 || belowTargetPercent > 100 ||
+            aboveTargetPercent < 0 || aboveTargetPercent > 100)
+        {
+            TempData["ErrorMessage"] = "Commission percentages must be between 0 and 100.";
+            return RedirectToAction(nameof(EmployeeSalary));
+        }
+
+        var freelancer = await _db.Users.FirstOrDefaultAsync(u =>
+            u.Id == employeeId &&
+            u.AdminId == adminId &&
+            u.EmploymentType == "Freelancer");
+        if (freelancer == null)
+        {
+            TempData["ErrorMessage"] = "Freelancer not found.";
+            return RedirectToAction(nameof(EmployeeSalary));
+        }
+
+        freelancer.MinimumTargetValue = minimumTarget;
+        freelancer.SalesTargetValue = maximumTarget;
+        freelancer.BelowTargetCommissionPercent = belowTargetPercent;
+        freelancer.AtOrAboveTargetCommissionPercent = aboveTargetPercent;
+        freelancer.AchievedTargetValue = achievedTarget;
+        await _db.SaveChangesAsync();
+
+        TempData["SuccessMessage"] = $"Freelancer target & commission profile saved for {freelancer.Name}.";
         return RedirectToAction(nameof(EmployeeSalary));
     }
 
@@ -480,16 +529,162 @@ public class PayrollController : Controller
             }
         }
 
+        var freelancers = await BuildFreelancerPayrollRowsAsync(adminId, month, year, new List<PayrollRecord>());
+        foreach (var freelancer in freelancers.Where(f => !existingSet.Contains(f.EmployeeId)))
+        {
+            var approvedOvertime = overtimeByEmployee.TryGetValue(freelancer.EmployeeId, out var requests)
+                ? requests
+                : new List<OvertimeRequest>();
+            var overtimePay = approvedOvertime.Sum(o => o.TotalAmount);
+            var grossPay = decimal.Round(freelancer.CalculatedSalary + overtimePay, 2, MidpointRounding.AwayFromZero);
+
+            var record = new PayrollRecord
+            {
+                AdminId = adminId,
+                EmployeeId = freelancer.EmployeeId,
+                EmployeeName = freelancer.EmployeeName,
+                PeriodYear = year,
+                PeriodMonth = month,
+                BasicSalary = freelancer.CalculatedSalary,
+                Allowances = 0,
+                OvertimePay = overtimePay,
+                Deductions = 0,
+                GrossPay = grossPay,
+                NetPay = grossPay,
+                Status = "Processed",
+                ProcessedAt = DateTime.UtcNow
+            };
+            records.Add(record);
+            _db.PayrollRecords.Add(record);
+            foreach (var request in approvedOvertime)
+            {
+                request.PayrollRecord = record;
+            }
+        }
+
         if (records.Count == 0)
         {
-            TempData["ErrorMessage"] = salaries.Count == 0
-                ? "Add employee salary profiles before processing payroll."
+            TempData["ErrorMessage"] = salaries.Count == 0 && freelancers.Count == 0
+                ? "Add employee salary profiles or freelancer targets before processing payroll."
                 : "There are no new employee salary records to process for this month.";
             return RedirectToAction(nameof(Index), new { month, year });
         }
 
         await _db.SaveChangesAsync();
         TempData["SuccessMessage"] = $"Payroll processed for {records.Count} employee(s). Review the totals and mark records paid after disbursement.";
+        return RedirectToAction(nameof(Index), new { month, year });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveFreelancerPayroll(
+        int employeeId,
+        int month,
+        int year,
+        decimal? achievedTarget,
+        bool useAuto = false)
+    {
+        if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!IsValidPeriod(month, year))
+        {
+            TempData["ErrorMessage"] = "Select a valid payroll month and year.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        if (!useAuto && (!achievedTarget.HasValue || achievedTarget.Value < 0))
+        {
+            TempData["ErrorMessage"] = "Achieved target must be zero or greater.";
+            return RedirectToAction(nameof(Index), new { month, year });
+        }
+
+        var freelancer = await _db.Users.FirstOrDefaultAsync(u =>
+            u.Id == employeeId &&
+            u.AdminId == adminId &&
+            u.EmploymentType == "Freelancer");
+        if (freelancer == null)
+        {
+            TempData["ErrorMessage"] = "Freelancer not found.";
+            return RedirectToAction(nameof(Index), new { month, year });
+        }
+
+        var existingRecord = await _db.PayrollRecords.FirstOrDefaultAsync(r =>
+            r.AdminId == adminId &&
+            r.EmployeeId == employeeId &&
+            r.PeriodMonth == month &&
+            r.PeriodYear == year);
+        if (existingRecord != null && existingRecord.Status == "Paid")
+        {
+            TempData["ErrorMessage"] = $"Payroll for {freelancer.Name} is already marked Paid for this period.";
+            return RedirectToAction(nameof(Index), new { month, year });
+        }
+
+        decimal finalAchieved;
+        if (useAuto)
+        {
+            freelancer.AchievedTargetValue = null;
+            var autoRows = await BuildFreelancerPayrollRowsAsync(adminId, month, year, new List<PayrollRecord>());
+            finalAchieved = autoRows.FirstOrDefault(r => r.EmployeeId == employeeId)?.AutoAchievedTarget ?? 0m;
+        }
+        else
+        {
+            finalAchieved = achievedTarget!.Value;
+            freelancer.AchievedTargetValue = finalAchieved;
+        }
+
+        var minTarget = freelancer.MinimumTargetValue ?? 0m;
+        var belowPct = freelancer.BelowTargetCommissionPercent ?? 8m;
+        var abovePct = freelancer.AtOrAboveTargetCommissionPercent ?? 10m;
+        var appliedRate = finalAchieved >= minTarget ? abovePct : belowPct;
+        var calculatedSalary = decimal.Round(finalAchieved * appliedRate / 100m, 2, MidpointRounding.AwayFromZero);
+
+        if (existingRecord != null)
+        {
+            existingRecord.BasicSalary = calculatedSalary;
+            existingRecord.GrossPay = decimal.Round(calculatedSalary + existingRecord.Allowances + existingRecord.OvertimePay, 2, MidpointRounding.AwayFromZero);
+            existingRecord.NetPay = decimal.Round(existingRecord.GrossPay - existingRecord.Deductions, 2, MidpointRounding.AwayFromZero);
+            existingRecord.ProcessedAt = DateTime.UtcNow;
+        }
+        else
+        {
+            var periodStart = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
+            var periodEnd = periodStart.AddMonths(1);
+            var approvedOvertime = await _db.OvertimeRequests
+                .Where(o => o.AdminId == adminId &&
+                            o.EmployeeId == employeeId &&
+                            o.Status == "Approved" &&
+                            o.PayrollRecordId == null &&
+                            o.WorkDate >= periodStart &&
+                            o.WorkDate < periodEnd)
+                .ToListAsync();
+            var overtimePay = approvedOvertime.Sum(o => o.TotalAmount);
+            var grossPay = decimal.Round(calculatedSalary + overtimePay, 2, MidpointRounding.AwayFromZero);
+
+            var record = new PayrollRecord
+            {
+                AdminId = adminId,
+                EmployeeId = freelancer.Id,
+                EmployeeName = freelancer.Name ?? "",
+                PeriodYear = year,
+                PeriodMonth = month,
+                BasicSalary = calculatedSalary,
+                Allowances = 0,
+                OvertimePay = overtimePay,
+                Deductions = 0,
+                GrossPay = grossPay,
+                NetPay = grossPay,
+                Status = "Processed",
+                ProcessedAt = DateTime.UtcNow
+            };
+            _db.PayrollRecords.Add(record);
+            foreach (var request in approvedOvertime)
+            {
+                request.PayrollRecord = record;
+            }
+        }
+
+        await _db.SaveChangesAsync();
+        var modeLabel = useAuto ? "Dynamic CRM Sales" : "Manual";
+        TempData["SuccessMessage"] = $"Freelancer payroll updated for {freelancer.Name} ({modeLabel}): Achieved ₹{finalAchieved:N2} × {appliedRate:0.##}% = ₹{calculatedSalary:N2}.";
         return RedirectToAction(nameof(Index), new { month, year });
     }
 
@@ -552,17 +747,33 @@ public class PayrollController : Controller
     private bool TryGetAdminId(out int adminId)
     {
         var currentUser = PermissionChecker.GetCurrentUser(_db, User);
-        if (currentUser != null &&
-            string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase) &&
-            currentUser.GetEffectiveAdminId() is int effectiveAdminId &&
-            effectiveAdminId > 0)
+        if (currentUser != null)
         {
-            adminId = effectiveAdminId;
-            return true;
+            if (PermissionChecker.IsSuperAdmin(currentUser))
+            {
+                if (int.TryParse(User.FindFirst("admin_id")?.Value, out var claimId) && claimId > 0)
+                {
+                    adminId = claimId;
+                    return true;
+                }
+                var defaultAdmin = _db.Users.FirstOrDefault(u => u.Role == "Admin");
+                if (defaultAdmin != null)
+                {
+                    adminId = defaultAdmin.Id;
+                    return true;
+                }
+            }
+
+            var effectiveAdminId = currentUser.GetEffectiveAdminId();
+            if (effectiveAdminId.HasValue && effectiveAdminId.Value > 0)
+            {
+                adminId = effectiveAdminId.Value;
+                return true;
+            }
         }
 
         adminId = 0;
-        TempData["ErrorMessage"] = "Access denied. Payroll is available to tenant administrators only.";
+        TempData["ErrorMessage"] = "Access denied. Unable to determine organization.";
         return false;
     }
 
@@ -606,6 +817,112 @@ public class PayrollController : Controller
 
     private static bool IsValidInputDate(DateTime value) =>
         value.Year >= 2000 && value.Year <= DateTime.Today.Year + 5;
+
+    private async Task<List<FreelancerPayrollRow>> BuildFreelancerPayrollRowsAsync(
+        int adminId,
+        int month,
+        int year,
+        List<PayrollRecord> existingRecords)
+    {
+        var freelancers = await _db.Users.AsNoTracking()
+            .Where(u => u.AdminId == adminId &&
+                        u.Status == "Active" &&
+                        u.EmploymentType == "Freelancer")
+            .OrderBy(u => u.Name)
+            .ToListAsync();
+
+        if (freelancers.Count == 0)
+            return new List<FreelancerPayrollRow>();
+
+        var leads = await _db.Leads.AsNoTracking()
+            .Where(l => l.AdminId == adminId && l.AssignedTo != null && l.AssignedTo != "")
+            .Select(l => new { l.LeadId, l.LeadName, l.AssignedTo })
+            .ToListAsync();
+
+        var invoices = await _db.WorkInvoices.AsNoTracking()
+            .Include(i => i.Payments)
+            .Where(i => i.AdminId == adminId)
+            .ToListAsync();
+
+        var freelancerSales = new Dictionary<int, decimal>();
+        foreach (var freelancer in freelancers)
+        {
+            var fName = (freelancer.Name ?? "").Trim();
+            var fEmail = (freelancer.Email ?? "").Trim();
+            var assignedLeads = leads.Where(l =>
+                string.Equals(l.AssignedTo?.Trim(), fName, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrEmpty(fEmail) && string.Equals(l.AssignedTo?.Trim(), fEmail, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+
+            var leadIds = assignedLeads.Select(l => l.LeadId).Where(id => !string.IsNullOrWhiteSpace(id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var leadNames = assignedLeads.Select(l => l.LeadName).Where(n => !string.IsNullOrWhiteSpace(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            decimal total = 0m;
+            foreach (var inv in invoices)
+            {
+                bool matchesLead = (!string.IsNullOrWhiteSpace(inv.ClientId) && leadIds.Contains(inv.ClientId.Trim())) ||
+                                   (!string.IsNullOrWhiteSpace(inv.ClientName) && leadNames.Contains(inv.ClientName.Trim()));
+                if (!matchesLead) continue;
+
+                if (inv.Payments != null && inv.Payments.Count > 0)
+                {
+                    foreach (var p in inv.Payments)
+                    {
+                        if (DateTime.TryParse(p.PaymentDate, out var pDate) && pDate.Month == month && pDate.Year == year)
+                        {
+                            total += p.Amount;
+                        }
+                    }
+                }
+                else if (inv.PaidAmount > 0)
+                {
+                    var dateStr = !string.IsNullOrWhiteSpace(inv.PaymentDate) ? inv.PaymentDate : inv.InvoiceDate;
+                    if (DateTime.TryParse(dateStr, out var iDate) && iDate.Month == month && iDate.Year == year)
+                    {
+                        total += inv.PaidAmount;
+                    }
+                }
+            }
+
+            freelancerSales[freelancer.Id] = total;
+        }
+
+        var recordMap = existingRecords.ToDictionary(r => r.EmployeeId, r => r);
+        var rows = new List<FreelancerPayrollRow>(freelancers.Count);
+        foreach (var freelancer in freelancers)
+        {
+            var autoAchieved = freelancerSales.GetValueOrDefault(freelancer.Id, 0m);
+            var isManual = freelancer.AchievedTargetValue.HasValue;
+            var achieved = isManual ? freelancer.AchievedTargetValue!.Value : autoAchieved;
+            var minTarget = freelancer.MinimumTargetValue ?? 0m;
+            var maxTarget = freelancer.SalesTargetValue ?? 0m;
+            var belowPct = freelancer.BelowTargetCommissionPercent ?? 8m;
+            var abovePct = freelancer.AtOrAboveTargetCommissionPercent ?? 10m;
+            var appliedRate = achieved >= minTarget ? abovePct : belowPct;
+            var calculatedSalary = decimal.Round(achieved * appliedRate / 100m, 2, MidpointRounding.AwayFromZero);
+
+            recordMap.TryGetValue(freelancer.Id, out var existingRecord);
+            rows.Add(new FreelancerPayrollRow
+            {
+                EmployeeId = freelancer.Id,
+                EmployeeName = freelancer.Name ?? "",
+                EmployeeEmail = freelancer.Email ?? "",
+                MinimumTarget = minTarget,
+                MaximumTarget = maxTarget,
+                BelowTargetPercent = belowPct,
+                AboveTargetPercent = abovePct,
+                AutoAchievedTarget = autoAchieved,
+                AchievedTarget = achieved,
+                IsManualOverride = isManual,
+                AppliedRatePercent = appliedRate,
+                CalculatedSalary = calculatedSalary,
+                IsAlreadyProcessed = existingRecord != null,
+                IsPaid = existingRecord != null && existingRecord.Status == "Paid"
+            });
+        }
+
+        return rows;
+    }
 
     private void SetPage(string title, string activePage)
     {

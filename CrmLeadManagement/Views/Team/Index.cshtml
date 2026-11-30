@@ -190,8 +190,9 @@
                                         data-role="@u.Role"
                                         data-status="@u.Status"
                                         data-employment-type="@u.EmploymentType"
-                                        data-sales-target-value="@(u.SalesTargetValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
                                         data-basic-salary="@(employeeBasicSalaries.TryGetValue(u.Id, out var basicSalary) ? basicSalary.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")"
+                                        data-sales-target-value="@(u.SalesTargetValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                                        data-minimum-target-value="@(u.MinimumTargetValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
                                         data-below-target-commission-percent="@(u.BelowTargetCommissionPercent?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
                                         data-at-or-above-target-commission-percent="@(u.AtOrAboveTargetCommissionPercent?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
                                         onclick="handleEditMemberClick(this)">
@@ -626,6 +627,16 @@
                         </div>
                     </div>
 
+                    <div id="permanentCompensationFields" class="team-form-grid" style="display:none;margin-top:14px;">
+                        <div class="team-form-group" style="grid-column:1/-1;">
+                            <label class="team-form-label" for="memberBasicSalary">Basic Salary</label>
+                            <div class="team-input-wrapper">
+                                <i class="bi bi-cash-stack team-input-icon"></i>
+                                <input type="number" id="memberBasicSalary" name="basicSalary" class="team-form-input" min="0" step="0.01" placeholder="Enter basic salary" />
+                            </div>
+                        </div>
+                    </div>
+
                     <div id="freelancerCompensationFields" class="team-form-grid" style="display:none;margin-top:14px;">
                         <div class="team-form-group">
                             <label class="team-form-label" for="memberSalesTarget">Maximum Target</label>
@@ -638,9 +649,8 @@
                             <label class="team-form-label" for="memberMinimumTarget">Minimum Target</label>
                             <div class="team-input-wrapper">
                                 <i class="bi bi-graph-down-arrow team-input-icon"></i>
-                                <input type="number" id="memberMinimumTarget" class="team-form-input" min="0" step="0.01" placeholder="Set by Payroll salary" readonly />
+                                <input type="number" id="memberMinimumTarget" name="minimumTargetValue" class="team-form-input" min="0" step="0.01" placeholder="Enter minimum target" />
                             </div>
-                            <span style="font-size:11.5px;color:var(--ink-500);">Automatically set to the current Basic Salary in Payroll.</span>
                         </div>
                         <div class="team-form-group">
                             <label class="team-form-label" for="memberBelowTargetCommission">Percentage on Below Target Value (%)</label>
@@ -765,13 +775,18 @@ function handleMemberRoleChange() {
 }
 
 function handleEmploymentTypeChange() {
-    const isFreelancer = document.getElementById("memberEmploymentType").value === "Freelancer";
+    const empType = document.getElementById("memberEmploymentType").value;
+    const isPermanent = empType === "Permanent";
+    const isFreelancer = empType === "Freelancer";
+
+    const permanentFields = document.getElementById("permanentCompensationFields");
+    permanentFields.style.display = isPermanent ? "grid" : "none";
+    const basicSalaryField = document.getElementById("memberBasicSalary");
+    basicSalaryField.disabled = !isPermanent;
+    if (!isPermanent) basicSalaryField.value = "";
+
     const compensationFields = document.getElementById("freelancerCompensationFields");
     compensationFields.style.display = isFreelancer ? "grid" : "none";
-    const minimumTarget = document.getElementById("memberMinimumTarget");
-    if (isFreelancer) {
-        minimumTarget.value = minimumTarget.dataset.basicSalary || "";
-    }
     ["memberSalesTarget", "memberMinimumTarget", "memberBelowTargetCommission", "memberAtTargetCommission"].forEach(id => {
         const field = document.getElementById(id);
         field.disabled = !isFreelancer;
@@ -789,9 +804,9 @@ function openAddMemberModal() {
     document.getElementById("memberEmail").value = "";
     document.getElementById("memberStatus").value = "Active";
     document.getElementById("memberEmploymentType").value = "";
+    document.getElementById("memberBasicSalary").value = "";
     document.getElementById("memberSalesTarget").value = "";
     document.getElementById("memberMinimumTarget").value = "";
-    document.getElementById("memberMinimumTarget").dataset.basicSalary = "";
     document.getElementById("memberBelowTargetCommission").value = "";
     document.getElementById("memberAtTargetCommission").value = "";
     handleMemberRoleChange();
@@ -832,14 +847,15 @@ function handleEditMemberClick(btn) {
     const role = btn.getAttribute("data-role");
     const status = btn.getAttribute("data-status");
     const employmentType = btn.getAttribute("data-employment-type");
-    const salesTargetValue = btn.getAttribute("data-sales-target-value");
     const basicSalary = btn.getAttribute("data-basic-salary");
+    const salesTargetValue = btn.getAttribute("data-sales-target-value");
+    const minimumTargetValue = btn.getAttribute("data-minimum-target-value");
     const belowTargetCommissionPercent = btn.getAttribute("data-below-target-commission-percent");
     const atOrAboveTargetCommissionPercent = btn.getAttribute("data-at-or-above-target-commission-percent");
-    openEditMemberModal(id, name, email, role, status, employmentType, salesTargetValue, basicSalary, belowTargetCommissionPercent, atOrAboveTargetCommissionPercent);
+    openEditMemberModal(id, name, email, role, status, employmentType, basicSalary, salesTargetValue, minimumTargetValue, belowTargetCommissionPercent, atOrAboveTargetCommissionPercent);
 }
 
-function openEditMemberModal(id, name, email, role, status, employmentType, salesTargetValue, basicSalary, belowTargetCommissionPercent, atOrAboveTargetCommissionPercent) {
+function openEditMemberModal(id, name, email, role, status, employmentType, basicSalary, salesTargetValue, minimumTargetValue, belowTargetCommissionPercent, atOrAboveTargetCommissionPercent) {
     clearFormErrors();
     document.getElementById("memberId").value = id;
     document.getElementById("memberName").value = name || "";
@@ -847,9 +863,9 @@ function openEditMemberModal(id, name, email, role, status, employmentType, sale
     document.getElementById("memberRole").value = role || "";
     document.getElementById("memberStatus").value = status || "Active";
     document.getElementById("memberEmploymentType").value = employmentType || "";
+    document.getElementById("memberBasicSalary").value = basicSalary || "";
     document.getElementById("memberSalesTarget").value = salesTargetValue || "";
-    document.getElementById("memberMinimumTarget").dataset.basicSalary = basicSalary || "";
-    document.getElementById("memberMinimumTarget").value = basicSalary || "";
+    document.getElementById("memberMinimumTarget").value = minimumTargetValue || "";
     document.getElementById("memberBelowTargetCommission").value = belowTargetCommissionPercent || "";
     document.getElementById("memberAtTargetCommission").value = atOrAboveTargetCommissionPercent || "";
     handleMemberRoleChange();

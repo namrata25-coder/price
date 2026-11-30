@@ -183,6 +183,10 @@ public static class ConnectionStringHelper
         if (string.IsNullOrWhiteSpace(csb.Host) || IsLocalHost(csb.Host) || IPAddress.TryParse(csb.Host, out _))
             return connectionString;
 
+        // Neon routes connections by SNI hostname; replacing it with a raw IP causes "28000: Endpoint ID is not specified".
+        if (csb.Host.EndsWith(".neon.tech", StringComparison.OrdinalIgnoreCase))
+            return connectionString;
+
         try
         {
             var ipv4 = Dns.GetHostAddresses(csb.Host)

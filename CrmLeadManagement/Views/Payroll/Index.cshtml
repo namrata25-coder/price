@@ -34,10 +34,16 @@
 
     <nav class="payroll-tabs" aria-label="Payroll modules">
         <a asp-controller="Payroll" asp-action="Index" class="payroll-tab @(activePage == "PayrollDashboard" ? "active" : "")"><i class="bi bi-cash-stack"></i><span>Payroll</span></a>
-        <a asp-controller="Payroll" asp-action="EmployeeSalary" class="payroll-tab @(activePage == "PayrollEmployeeSalary" ? "active" : "")"><i class="bi bi-person-vcard"></i><span>Employee Salary</span></a>
-        <a asp-controller="Payroll" asp-action="Expenses" class="payroll-tab @(activePage == "PayrollExpenses" ? "active" : "")"><i class="bi bi-receipt"></i><span>Payroll Expenses</span></a>
+        @if (User.IsInRole("Super Admin"))
+        {
+            <a asp-controller="Payroll" asp-action="EmployeeSalary" class="payroll-tab @(activePage == "PayrollEmployeeSalary" ? "active" : "")"><i class="bi bi-person-vcard"></i><span>Employee Salary</span></a>
+            <a asp-controller="Payroll" asp-action="Expenses" class="payroll-tab @(activePage == "PayrollExpenses" ? "active" : "")"><i class="bi bi-receipt"></i><span>Payroll Expenses</span></a>
+        }
         <a asp-controller="Payroll" asp-action="OvertimeRequest" class="payroll-tab @(activePage == "PayrollOvertimeRequest" ? "active" : "")"><i class="bi bi-clock-history"></i><span>Overtime Request</span></a>
-        <a asp-controller="Payroll" asp-action="Reports" class="payroll-tab @(activePage == "PayrollReports" ? "active" : "")"><i class="bi bi-bar-chart-line"></i><span>Reports</span></a>
+        @if (User.IsInRole("Super Admin"))
+        {
+            <a asp-controller="Payroll" asp-action="Reports" class="payroll-tab @(activePage == "PayrollReports" ? "active" : "")"><i class="bi bi-bar-chart-line"></i><span>Reports</span></a>
+        }
     </nav>
 
     @if (TempData["SuccessMessage"] is string successMessage)
@@ -105,20 +111,151 @@
             </article>
         </section>
 
+        @if (Model.Freelancers.Count > 0)
+        {
+            <section class="payroll-panel" style="margin-bottom:20px;">
+                <div class="payroll-panel-heading">
+                    <div>
+                        <h2>Freelancer Target &amp; Commission</h2>
+                        <p>Enter Achieved Target to calculate Freelancer salary. Rate: &ge; Min Target &rarr; Above %, &lt; Min Target &rarr; Below %.</p>
+                    </div>
+                    <span class="payroll-count">@Model.Freelancers.Count freelancer(s)</span>
+                </div>
+                <div class="payroll-table-wrap">
+                    <table class="payroll-table">
+                        <thead>
+                            <tr>
+                                <th>Freelancer</th>
+                                <th class="text-end">Min Target</th>
+                                <th class="text-end">Max Target</th>
+                                <th class="text-end">Below / Above %</th>
+                                <th style="min-width:170px;">Achieved Target</th>
+                                <th class="text-end">Rate</th>
+                                <th class="text-end">Calculated Salary</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var f in Model.Freelancers)
+                        {
+                            var invCulture = System.Globalization.CultureInfo.InvariantCulture;
+                            <tr data-min-target="@f.MinimumTarget.ToString(invCulture)"
+                                data-below-pct="@f.BelowTargetPercent.ToString(invCulture)"
+                                data-above-pct="@f.AboveTargetPercent.ToString(invCulture)">
+                                <td>
+                                    <div class="payroll-person">
+                                        <span class="payroll-avatar">@(string.IsNullOrWhiteSpace(f.EmployeeName) ? "?" : f.EmployeeName.Substring(0, 1).ToUpperInvariant())</span>
+                                        <strong>@f.EmployeeName</strong>
+                                    </div>
+                                </td>
+                                <td class="text-end">₹@f.MinimumTarget.ToString("N2", currency)</td>
+                                <td class="text-end">₹@f.MaximumTarget.ToString("N2", currency)</td>
+                                <td class="text-end">@f.BelowTargetPercent.ToString("0.##")% / @f.AboveTargetPercent.ToString("0.##")%</td>
+                                <td>
+                                    <form asp-action="SaveFreelancerPayroll" method="post" id="freelancerForm-@f.EmployeeId" style="display:flex;gap:6px;align-items:center;">
+                                        <input type="hidden" name="employeeId" value="@f.EmployeeId" />
+                                        <input type="hidden" name="month" value="@Model.Month" />
+                                        <input type="hidden" name="year" value="@Model.Year" />
+                                        <input type="number"
+                                               name="achievedTarget"
+                                               value="@f.AchievedTarget.ToString("0.##", invCulture)"
+                                               min="0"
+                                               step="0.01"
+                                               class="form-control form-control-sm"
+                                               style="width:130px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font-weight:600;"
+                                               oninput="recalcFreelancerRow(this)"
+                                               @(f.IsPaid ? "readonly" : "") />
+                                    </form>
+                                </td>
+                                <td class="text-end js-freelancer-rate" style="font-weight:700;color:#2563eb;">@f.AppliedRatePercent.ToString("0.##")%</td>
+                                <td class="text-end payroll-amount js-freelancer-salary">₹@f.CalculatedSalary.ToString("N2", currency)</td>
+                                <td>
+                                    @if (f.IsPaid)
+                                    {
+                                        <span class="payroll-status paid"><i class="bi bi-check-circle-fill"></i>Paid</span>
+                                    }
+                                    else
+                                    {
+                                        <button type="submit" form="freelancerForm-@f.EmployeeId" class="btn btn-sm btn-primary">
+                                            <i class="bi bi-check2"></i> Update
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+
+        var freelancerById = Model.Freelancers.ToDictionary(f => f.EmployeeId, f => f);
+        var freelancerRecords = Model.PayrollRecords.Where(r => freelancerById.ContainsKey(r.EmployeeId)).ToList();
+        var employeeRecords = Model.PayrollRecords.Where(r => !freelancerById.ContainsKey(r.EmployeeId)).ToList();
+
+        @if (freelancerRecords.Count > 0)
+        {
+            <section class="payroll-panel" style="margin-bottom:20px;">
+                <div class="payroll-panel-heading">
+                    <div><h2>Freelancer payroll records</h2><p>@monthName @Model.Year</p></div>
+                    <span class="payroll-count">@freelancerRecords.Count records</span>
+                </div>
+                <div class="payroll-table-wrap">
+                    <table class="payroll-table">
+                        <thead><tr><th>Freelancer</th><th class="text-end">Salary</th><th>Status</th><th>Action</th></tr></thead>
+                        <tbody>
+                        @foreach (var record in freelancerRecords)
+                        {
+                            var fl = freelancerById[record.EmployeeId];
+                            <tr>
+                                <td>
+                                    <div class="payroll-person">
+                                        <span class="payroll-avatar">@(string.IsNullOrWhiteSpace(record.EmployeeName) ? "?" : record.EmployeeName.Substring(0, 1).ToUpperInvariant())</span>
+                                        <div>
+                                            <strong>@record.EmployeeName</strong>
+                                            <div style="font-size:11px;color:var(--ink-500);">Achieved ₹@fl.AchievedTarget.ToString("N2", currency) (@fl.AppliedRatePercent.ToString("0.##")%)</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="text-end payroll-amount">₹@record.NetPay.ToString("N2", currency)</td>
+                                <td><span class="payroll-status @(record.Status == "Paid" ? "paid" : "pending")"><i class="bi @(record.Status == "Paid" ? "bi-check-circle-fill" : "bi-clock-fill")"></i>@record.Status</span></td>
+                                <td>
+                                    @if (record.Status != "Paid")
+                                    {
+                                        <form asp-action="MarkPayrollPaid" method="post">
+                                            <input type="hidden" name="id" value="@record.Id" />
+                                            <input type="hidden" name="month" value="@Model.Month" />
+                                            <input type="hidden" name="year" value="@Model.Year" />
+                                            <button class="btn btn-sm btn-soft" type="submit"><i class="bi bi-check2"></i> Mark paid</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="payroll-date-note">@(record.PaidAt?.ToString("dd MMM yyyy") ?? "Paid")</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+
         <section class="payroll-panel">
             <div class="payroll-panel-heading">
-                <div><h2>Payroll records</h2><p>@monthName @Model.Year</p></div>
-                <span class="payroll-count">@Model.PayrollRecords.Count records</span>
+                <div><h2>Employee payroll records</h2><p>Permanent employees &middot; @monthName @Model.Year</p></div>
+                <span class="payroll-count">@employeeRecords.Count records</span>
             </div>
             <div class="payroll-table-wrap">
                 <table class="payroll-table">
                     <thead><tr><th>Employee</th><th class="text-end">Basic</th><th class="text-end">Allowances</th><th class="text-end">Overtime</th><th class="text-end">Deductions</th><th class="text-end">Gross</th><th class="text-end">Net pay</th><th>Status</th><th>Action</th></tr></thead>
                     <tbody>
-                    @if (Model.PayrollRecords.Count == 0)
+                    @if (employeeRecords.Count == 0)
                     {
-                        <tr><td colspan="9"><div class="payroll-empty"><span><i class="bi bi-inbox"></i></span><strong>No payroll records yet</strong><small>Add salary profiles, then process payroll for this month.</small></div></td></tr>
+                        <tr><td colspan="9"><div class="payroll-empty"><span><i class="bi bi-inbox"></i></span><strong>No permanent employee payroll records yet</strong><small>Add permanent salary profiles, then process payroll for this month.</small></div></td></tr>
                     }
-                    @foreach (var record in Model.PayrollRecords)
+                    @foreach (var record in employeeRecords)
                     {
                         <tr>
                             <td><div class="payroll-person"><span class="payroll-avatar">@(string.IsNullOrWhiteSpace(record.EmployeeName) ? "?" : record.EmployeeName.Substring(0, 1).ToUpperInvariant())</span><strong>@record.EmployeeName</strong></div></td>
@@ -203,6 +340,64 @@
                 @if (Model.Employees.Count == 0) { <div class="payroll-inline-note"><i class="bi bi-info-circle"></i>No team members are available for salary setup.</div> }
             </section>
         </div>
+
+        <section class="payroll-panel" style="margin-top:20px;">
+            <div class="payroll-panel-heading">
+                <div>
+                    <h2>Freelancer salary &amp; target profiles</h2>
+                    <p>Manage Minimum Target, Maximum Target, Commission %, and Achieved Target for Freelancers.</p>
+                </div>
+                <span class="payroll-count">@Model.Freelancers.Count freelancer(s)</span>
+            </div>
+            <div class="payroll-table-wrap">
+                <table class="payroll-table">
+                    <thead>
+                        <tr>
+                            <th>Freelancer</th>
+                            <th style="min-width:120px;">Min Target (₹)</th>
+                            <th style="min-width:120px;">Max Target (₹)</th>
+                            <th style="min-width:95px;">Below %</th>
+                            <th style="min-width:95px;">Above %</th>
+                            <th style="min-width:125px;">Achieved (₹)</th>
+                            <th class="text-end">Rate</th>
+                            <th class="text-end">Est. Salary</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @if (Model.Freelancers.Count == 0)
+                    {
+                        <tr><td colspan="9"><div class="payroll-empty"><span><i class="bi bi-person-workspace"></i></span><strong>No freelancer profiles yet</strong><small>Add a Sales Executive with Employee Type = Freelancer in Team &rarr; Members.</small></div></td></tr>
+                    }
+                    @foreach (var f in Model.Freelancers)
+                    {
+                        var invCulture = System.Globalization.CultureInfo.InvariantCulture;
+                        <tr>
+                            <td>
+                                <div class="payroll-person">
+                                    <span class="payroll-avatar">@(string.IsNullOrWhiteSpace(f.EmployeeName) ? "?" : f.EmployeeName.Substring(0, 1).ToUpperInvariant())</span>
+                                    <strong>@f.EmployeeName</strong>
+                                </div>
+                            </td>
+                            <td>
+                                <form asp-action="SaveFreelancerProfile" method="post" id="flProfile-@f.EmployeeId">
+                                    <input type="hidden" name="employeeId" value="@f.EmployeeId" />
+                                </form>
+                                <input type="number" form="flProfile-@f.EmployeeId" name="minimumTarget" value="@f.MinimumTarget.ToString("0.##", invCulture)" min="0" step="0.01" class="form-control form-control-sm" style="width:110px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;" />
+                            </td>
+                            <td><input type="number" form="flProfile-@f.EmployeeId" name="maximumTarget" value="@f.MaximumTarget.ToString("0.##", invCulture)" min="0" step="0.01" class="form-control form-control-sm" style="width:110px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;" /></td>
+                            <td><input type="number" form="flProfile-@f.EmployeeId" name="belowTargetPercent" value="@f.BelowTargetPercent.ToString("0.##", invCulture)" min="0" max="100" step="0.01" class="form-control form-control-sm" style="width:85px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;" /></td>
+                            <td><input type="number" form="flProfile-@f.EmployeeId" name="aboveTargetPercent" value="@f.AboveTargetPercent.ToString("0.##", invCulture)" min="0" max="100" step="0.01" class="form-control form-control-sm" style="width:85px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;" /></td>
+                            <td><input type="number" form="flProfile-@f.EmployeeId" name="achievedTarget" value="@f.AchievedTarget.ToString("0.##", invCulture)" min="0" step="0.01" class="form-control form-control-sm" style="width:115px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;" /></td>
+                            <td class="text-end" style="font-weight:700;color:#2563eb;">@f.AppliedRatePercent.ToString("0.##")%</td>
+                            <td class="text-end payroll-amount">₹@f.CalculatedSalary.ToString("N2", currency)</td>
+                            <td><button type="submit" form="flProfile-@f.EmployeeId" class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> Save</button></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </section>
     }
     else if (activePage == "PayrollExpenses")
     {
@@ -367,3 +562,29 @@
         </section>
     }
 </main>
+
+@section Scripts {
+<script>
+    function recalcFreelancerRow(input) {
+        const row = input.closest("tr");
+        if (!row) return;
+        const minTarget = parseFloat(row.dataset.minTarget || "0") || 0;
+        const belowPct = parseFloat(row.dataset.belowPct || "0") || 0;
+        const abovePct = parseFloat(row.dataset.abovePct || "0") || 0;
+        const achieved = Math.max(0, parseFloat(input.value || "0") || 0);
+
+        const rate = achieved >= minTarget ? abovePct : belowPct;
+        const salary = Math.round((achieved * rate / 100) * 100) / 100;
+
+        const rateCell = row.querySelector(".js-freelancer-rate");
+        const salaryCell = row.querySelector(".js-freelancer-salary");
+        if (rateCell) rateCell.textContent = `${Number(rate.toFixed(2))}%`;
+        if (salaryCell) {
+            salaryCell.textContent = "₹" + salary.toLocaleString("en-IN", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+    }
+</script>
+}

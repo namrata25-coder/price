@@ -24,6 +24,7 @@ public class ProductController : Controller
         _env = env;
     }
 
+    [HttpGet]
     public async Task<IActionResult> Index(string? search, int page = 1)
     {
         if (!HasPermission("View")) return AccessDenied();
@@ -47,6 +48,8 @@ public class ProductController : Controller
         ViewData["CanCreateProduct"] = HasPermission("Create");
         ViewData["CanEditProduct"] = HasPermission("Edit");
         ViewData["CanDeleteProduct"] = HasPermission("Delete");
+        ViewData["CurrentUserEntry"] = CurrentUser();
+
         return View(new ProductListViewModel
         {
             Products = await query.OrderByDescending(p => p.Id)
@@ -57,7 +60,8 @@ public class ProductController : Controller
             Page = page,
             PageSize = DefaultPageSize,
             TotalCount = totalCount,
-            TotalPages = totalPages
+            TotalPages = totalPages,
+            Input = new ProductInputModel()
         });
     }
 
@@ -93,8 +97,8 @@ public class ProductController : Controller
         {
             AdminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId(),
             Name = input.Name.Trim(),
-            Description = input.Description.Trim(),
-            Features = input.Features.Trim(),
+            Description = (input.Description ?? "").Trim(),
+            Features = (input.Features ?? "").Trim(),
             Price = input.Price,
             Url = NormalizeUrl(input.Url),
             ImagePath = imagePath
@@ -126,6 +130,10 @@ public class ProductController : Controller
         var product = await FindProduct(id);
         if (product == null) return ProductNotFound();
 
+        var ownsProduct = ProductDataScope.CanModify(CurrentUser(), product.AdminId);
+        ViewData["CanEditProduct"] = ownsProduct && HasPermission("Edit");
+        ViewData["CanDeleteProduct"] = ownsProduct && HasPermission("Delete");
+
         SetPageState();
         return View(product);
     }
@@ -134,7 +142,7 @@ public class ProductController : Controller
     public async Task<IActionResult> Edit(int id)
     {
         if (!HasPermission("Edit")) return AccessDenied();
-        var product = await FindProduct(id);
+        var product = await FindEditableProduct(id);
         if (product == null) return ProductNotFound();
 
         SetPageState();
@@ -155,7 +163,7 @@ public class ProductController : Controller
     public async Task<IActionResult> Edit(int id, ProductInputModel input)
     {
         if (!HasPermission("Edit")) return AccessDenied();
-        var product = await FindProduct(id);
+        var product = await FindEditableProduct(id);
         if (product == null) return ProductNotFound();
 
         var imageError = ValidateImage(input.Image);
@@ -169,31 +177,27 @@ public class ProductController : Controller
             return View(input);
         }
 
-        var oldImagePath = product.ImagePath;
-        string? newImagePath = null;
-        if (input.Image is { Length: > 0 })
-        {
-            newImagePath = await SaveImageAsync(input.Image);
-            product.ImagePath = newImagePath;
-        }
-
         product.Name = input.Name.Trim();
-        product.Description = input.Description.Trim();
-        product.Features = input.Features.Trim();
+        product.Description = (input.Description ?? "").Trim();
+        product.Features = (input.Features ?? "").Trim();
         product.Price = input.Price;
         product.Url = NormalizeUrl(input.Url);
+
+        if (input.Image is { Length: > 0 })
+        {
+            var oldImage = product.ImagePath;
+            product.ImagePath = await SaveImageAsync(input.Image);
+            DeleteImage(oldImage);
+        }
 
         try
         {
             await _db.SaveChangesAsync();
-            if (newImagePath != null) DeleteImage(oldImagePath);
         }
         catch (DbUpdateException ex)
         {
-            DeleteImage(newImagePath);
-            _logger.LogError(ex, "Failed to update product {ProductId}", id);
-            ModelState.AddModelError(string.Empty, "Product changes could not be saved to the database. Please try again or contact support.");
-            await _db.Entry(product).ReloadAsync();
+            _logger.LogError(ex, "Failed to update product #{ProductId}", id);
+            ModelState.AddModelError(string.Empty, "Changes could not be saved. Please try again.");
             SetPageState();
             ViewData["ProductId"] = id;
             ViewData["ImagePath"] = product.ImagePath;
@@ -209,7 +213,7 @@ public class ProductController : Controller
     public async Task<IActionResult> Delete(int id)
     {
         if (!HasPermission("Delete")) return AccessDenied();
-        var product = await FindProduct(id);
+        var product = await FindEditableProduct(id);
         if (product == null) return ProductNotFound();
 
         var imagePath = product.ImagePath;
@@ -221,6 +225,8 @@ public class ProductController : Controller
         return RedirectToAction(nameof(Index));
     }
 
+    // ─── Helpers ───
+
     private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(_db, User);
 
     private bool HasPermission(string action) =>
@@ -229,10 +235,15 @@ public class ProductController : Controller
     private async Task<Product?> FindProduct(int id) =>
         await ProductDataScope.Products(_db, CurrentUser()).FirstOrDefaultAsync(p => p.Id == id);
 
+    // Only the owning company (or Super Admin) may change a product; global
+    // Super Admin products are read-only in the tenant panel.
+    private async Task<Product?> FindEditableProduct(int id) =>
+        await ProductDataScope.EditableProducts(_db, CurrentUser()).FirstOrDefaultAsync(p => p.Id == id);
+
     private IActionResult AccessDenied()
     {
         TempData["ErrorMessage"] = "Access Denied: You do not have permission to manage Products.";
-        return RedirectToAction("List", "Lead");
+        return RedirectToAction("Index", "Home");
     }
 
     private IActionResult ProductNotFound()
@@ -249,8 +260,6 @@ public class ProductController : Controller
 
     private static string? NormalizeUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) ? null : url.Trim();
-
-    // ---------- Image helpers ----------
 
     private static string? ValidateImage(IFormFile? file)
     {

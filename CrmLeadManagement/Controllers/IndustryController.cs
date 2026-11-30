@@ -90,18 +90,9 @@ public class IndustryController : Controller
         };
     }
 
-    private IQueryable<IndustryDemoLink> IndustryLinksForCurrentUser()
-    {
-        var user = PermissionChecker.GetCurrentUser(_db, User);
-        var query = _db.IndustryDemoLinks.AsQueryable();
-        if (user == null) return query.Where(_ => false);
-        if (PermissionChecker.IsSuperAdmin(user)) return query;
-
-        var adminId = user.GetEffectiveAdminId();
-        return adminId.HasValue
-            ? query.Where(link => link.AdminId == adminId.Value)
-            : query.Where(_ => false);
-    }
+    // Read scope: own company + global Super Admin demo links.
+    private IQueryable<IndustryDemoLink> IndustryLinksForCurrentUser() =>
+        ProductDataScope.IndustryLinks(_db, PermissionChecker.GetCurrentUser(_db, User));
 
     private bool HasPermission(string action) =>
         PermissionChecker.CanPerformAction(_db, User, "Product", action);
@@ -109,7 +100,7 @@ public class IndustryController : Controller
     private IActionResult AccessDenied()
     {
         TempData["ErrorMessage"] = "Access Denied: You do not have permission to manage Industries.";
-        return RedirectToAction("List", "Lead");
+        return RedirectToAction("Index", "Home");
     }
 
     private void SetPageState()

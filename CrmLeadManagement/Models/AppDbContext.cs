@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace CrmLeadManagement.Models;
 
-// deepak
-/// <summary>
-/// EF Core database context for PostgreSQL.
-/// </summary>
+
+//<summary>
+// EF Core database context for PostgreSQL.
+//</summary>
 public class AppDbContext : DbContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }

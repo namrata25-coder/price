@@ -73,11 +73,14 @@
 </div>
 
 <script>
-    document.querySelector('input[type=file][name=Image]').addEventListener('change', function (e) {
-        var file = e.target.files[0];
-        var preview = document.getElementById('imagePreview');
-        if (!file) { preview.style.display = 'none'; return; }
-        preview.src = URL.createObjectURL(file);
-        preview.style.display = 'block';
-    });
+    var imgInput = document.querySelector('input[type=file][name=Image]');
+    if (imgInput) {
+        imgInput.addEventListener('change', function (e) {
+            var file = e.target.files && e.target.files[0];
+            var preview = document.getElementById('imagePreview');
+            if (!file || !preview) { if (preview) preview.style.display = 'none'; return; }
+            preview.src = URL.createObjectURL(file);
+            preview.style.display = 'block';
+        });
+    }
 </script>

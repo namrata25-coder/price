@@ -70,7 +70,7 @@ public class AppProductController : ControllerBase
         return Ok(AppApiResponse<AppProductListDto>.Ok(result, "Products retrieved successfully."));
     }
 
-    /// <summary>GET /api/v1/app/products/5</summary>
+    /// <summary>GET /api/v1/app/products/id</summary>
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -121,7 +121,7 @@ public class AppProductController : ControllerBase
             AppApiResponse<AppProductDto>.Ok(ToDto(product), "Product created successfully."));
     }
 
-    /// <summary>PUT /api/v1/app/products/5 (same body as POST)</summary>
+    /// <summary>PUT /api/v1/app/products/id(same body as POST)</summary>
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] ProductInputModel? input)
     {
@@ -129,7 +129,7 @@ public class AppProductController : ControllerBase
         if (input == null) return BadRequest(AppApiErrorResponse.Fail("Request body is required."));
         if (!TryValidateModel(input)) return ValidationFailure();
 
-        var product = await ProductDataScope.Products(_db, CurrentUser())
+        var product = await ProductDataScope.EditableProducts(_db, CurrentUser())
             .FirstOrDefaultAsync(p => p.Id == id);
         if (product == null) return NotFound(AppApiErrorResponse.Fail("Product not found."));
 
@@ -153,12 +153,12 @@ public class AppProductController : ControllerBase
         return Ok(AppApiResponse<AppProductDto>.Ok(ToDto(product), "Product updated successfully."));
     }
 
-    /// <summary>DELETE /api/v1/app/products/5</summary>
+    /// <summary>DELETE /api/v1/app/products/id</summary>
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
         if (!CanPerform("Delete")) return Forbidden("You do not have permission to delete products.");
-        var product = await ProductDataScope.Products(_db, CurrentUser())
+        var product = await ProductDataScope.EditableProducts(_db, CurrentUser())
             .FirstOrDefaultAsync(p => p.Id == id);
         if (product == null) return NotFound(AppApiErrorResponse.Fail("Product not found."));
 

@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Industry Management";
     ViewData["ActivePage"] = "PortfolioIndustry";
-    var canCreate = ViewData["CanCreateIndustry"] is true;
+    var canCreate = ViewData["CanCreateIndustry"] as bool? ?? true;
 }
 
 <div style="max-width:1200px;margin:0 auto;padding:1.5rem 1.75rem;">

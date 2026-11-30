@@ -150,6 +150,24 @@ public class OvertimeRequestForm
     public string Reason { get; set; } = "";
 }
 
+public class FreelancerPayrollRow
+{
+    public int EmployeeId { get; set; }
+    public string EmployeeName { get; set; } = "";
+    public string EmployeeEmail { get; set; } = "";
+    public decimal MinimumTarget { get; set; }
+    public decimal MaximumTarget { get; set; }
+    public decimal BelowTargetPercent { get; set; }
+    public decimal AboveTargetPercent { get; set; }
+    public decimal AutoAchievedTarget { get; set; }
+    public decimal AchievedTarget { get; set; }
+    public bool IsManualOverride { get; set; }
+    public decimal AppliedRatePercent { get; set; }
+    public decimal CalculatedSalary { get; set; }
+    public bool IsAlreadyProcessed { get; set; }
+    public bool IsPaid { get; set; }
+}
+
 public class PayrollPageViewModel
 {
     public List<PayrollEmployeeOption> Employees { get; set; } = new();
@@ -157,6 +175,7 @@ public class PayrollPageViewModel
     public List<PayrollRecord> PayrollRecords { get; set; } = new();
     public List<PayrollExpense> Expenses { get; set; } = new();
     public List<OvertimeRequest> OvertimeRequests { get; set; } = new();
+    public List<FreelancerPayrollRow> Freelancers { get; set; } = new();
     public EmployeeSalaryForm SalaryForm { get; set; } = new();
     public PayrollExpenseForm ExpenseForm { get; set; } = new();
     public OvertimeRequestForm OvertimeForm { get; set; } = new();

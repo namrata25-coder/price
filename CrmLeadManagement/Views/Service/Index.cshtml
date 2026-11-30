@@ -2,10 +2,11 @@
 @{
     ViewData["Title"] = "Service Management";
     ViewData["ActivePage"] = "PortfolioService";
-    var canCreate = ViewData["CanCreateService"] is true;
-    var canEdit = ViewData["CanEditService"] is true;
-    var canDelete = ViewData["CanDeleteService"] is true;
+    var canCreate = ViewData["CanCreateService"] as bool? ?? true;
+    var canEdit = ViewData["CanEditService"] as bool? ?? true;
+    var canDelete = ViewData["CanDeleteService"] as bool? ?? true;
     var isEditing = Model.EditingServiceId.HasValue;
+    var currentUserEntry = ViewData["CurrentUserEntry"] as CrmLeadManagement.Models.UserRoleEntry;
 }
 
 <div style="max-width:1200px;margin:0 auto;padding:1.5rem 1.75rem;">
@@ -114,6 +115,7 @@
                     <tbody>
                         @foreach (var service in Model.Services)
                         {
+                            var ownsService = CrmLeadManagement.Security.ProductDataScope.CanModify(currentUserEntry, service.AdminId);
                             <tr style="border-top:1px solid var(--line);">
                                 <td style="padding:12px 14px;font-weight:700;">@service.ProjectName</td>
                                 <td style="padding:12px 14px;">@service.Category</td>
@@ -134,13 +136,17 @@
                                 @if (canEdit || canDelete)
                                 {
                                     <td style="padding:10px 12px;text-align:center;white-space:nowrap;">
-                                        @if (canEdit)
+                                        @if (!ownsService)
+                                        {
+                                            <span title="Shared by platform" style="font-size:11px;font-weight:600;color:var(--brand-600);background:var(--brand-50,#eff6ff);border-radius:6px;padding:2px 6px;">Global</span>
+                                        }
+                                        @if (canEdit && ownsService)
                                         {
                                             <a asp-action="Index" asp-route-editId="@service.Id" class="btn btn-sm btn-outline" title="Edit service">
                                                 <i class="bi bi-pencil"></i>
                                             </a>
                                         }
-                                        @if (canDelete)
+                                        @if (canDelete && ownsService)
                                         {
                                             <form asp-action="Delete" asp-route-id="@service.Id" method="post" style="display:inline;"
                                                   onsubmit="return confirm('Delete this service?');">

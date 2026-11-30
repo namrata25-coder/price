@@ -112,7 +112,9 @@ public class TeamController : Controller
         string status,
         string? password = null,
         string? employmentType = null,
+        decimal? basicSalary = null,
         decimal? salesTargetValue = null,
+        decimal? minimumTargetValue = null,
         decimal? belowTargetCommissionPercent = null,
         decimal? atOrAboveTargetCommissionPercent = null)
     {
@@ -188,7 +190,9 @@ public class TeamController : Controller
         var employmentError = ValidateEmploymentDetails(
             assignedRole,
             employmentType,
+            basicSalary,
             salesTargetValue,
+            minimumTargetValue,
             belowTargetCommissionPercent,
             atOrAboveTargetCommissionPercent);
         if (employmentError != null)
@@ -198,9 +202,11 @@ public class TeamController : Controller
         }
 
         var isSalesExecutive = string.Equals(assignedRole, "Sales Executive", StringComparison.OrdinalIgnoreCase);
+        var isPermanent = isSalesExecutive && string.Equals(employmentType, "Permanent", StringComparison.OrdinalIgnoreCase);
         var isFreelancer = isSalesExecutive && string.Equals(employmentType, "Freelancer", StringComparison.OrdinalIgnoreCase);
         var savedEmploymentType = isSalesExecutive ? employmentType : null;
         var savedSalesTargetValue = isFreelancer ? salesTargetValue : null;
+        var savedMinimumTargetValue = isFreelancer ? minimumTargetValue : null;
         var savedBelowTargetCommissionPercent = isFreelancer ? belowTargetCommissionPercent : null;
         var savedAtOrAboveTargetCommissionPercent = isFreelancer ? atOrAboveTargetCommissionPercent : null;
         var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<UserRoleEntry>();
@@ -233,6 +239,7 @@ public class TeamController : Controller
                 ModulePermissions = modulePermsString,
                 EmploymentType = savedEmploymentType,
                 SalesTargetValue = savedSalesTargetValue,
+                MinimumTargetValue = savedMinimumTargetValue,
                 BelowTargetCommissionPercent = savedBelowTargetCommissionPercent,
                 AtOrAboveTargetCommissionPercent = savedAtOrAboveTargetCommissionPercent,
                 CreatedAt = DateTime.UtcNow,
@@ -246,6 +253,11 @@ public class TeamController : Controller
 
             _db.Users.Add(newUser);
             await _db.SaveChangesAsync();
+
+            if (isPermanent && basicSalary.HasValue)
+            {
+                await UpsertEmployeeBasicSalaryAsync(newUser, basicSalary.Value, effectiveAdminId);
+            }
 
             TempData["SuccessMessage"] = $"Team member '{name}' added successfully with role '{newUser.Role}'.";
         }
@@ -272,10 +284,11 @@ public class TeamController : Controller
             user.ModulePermissions = modulePermsString;
             user.EmploymentType = savedEmploymentType;
             user.SalesTargetValue = savedSalesTargetValue;
-            user.MinimumTargetValue = isFreelancer
-                ? await GetEmployeeBasicSalaryAsync(user, currentUser?.GetEffectiveAdminId())
-                : null;
-            user.AchievedTargetValue = null;
+            user.MinimumTargetValue = savedMinimumTargetValue;
+            if (!isFreelancer)
+            {
+                user.AchievedTargetValue = null;
+            }
             user.BelowTargetCommissionPercent = savedBelowTargetCommissionPercent;
             user.AtOrAboveTargetCommissionPercent = savedAtOrAboveTargetCommissionPercent;
 
@@ -287,6 +300,11 @@ public class TeamController : Controller
 
             await _db.SaveChangesAsync();
 
+            if (isPermanent && basicSalary.HasValue)
+            {
+                await UpsertEmployeeBasicSalaryAsync(user, basicSalary.Value, effectiveAdminId);
+            }
+
             TempData["SuccessMessage"] = $"Team member '{name}' updated successfully.";
         }
 
@@ -296,7 +314,9 @@ public class TeamController : Controller
     private static string? ValidateEmploymentDetails(
         string role,
         string? employmentType,
+        decimal? basicSalary,
         decimal? salesTargetValue,
+        decimal? minimumTargetValue,
         decimal? belowTargetCommissionPercent,
         decimal? atOrAboveTargetCommissionPercent)
     {
@@ -309,10 +329,14 @@ public class TeamController : Controller
             return "Select Permanent or Freelancer for a Sales Executive.";
         }
 
-        if (!string.Equals(employmentType, "Freelancer", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(employmentType, "Permanent", StringComparison.OrdinalIgnoreCase))
+        {
+            if (basicSalary < 0)
+                return "Basic salary cannot be negative.";
             return null;
+        }
 
-        if (salesTargetValue < 0)
+        if (salesTargetValue < 0 || minimumTargetValue < 0)
             return "Target values cannot be negative.";
 
         if (belowTargetCommissionPercent < 0 || belowTargetCommissionPercent > 100 ||
@@ -324,17 +348,35 @@ public class TeamController : Controller
         return null;
     }
 
-    private Task<decimal?> GetEmployeeBasicSalaryAsync(UserRoleEntry employee, int? fallbackAdminId)
+    private async Task UpsertEmployeeBasicSalaryAsync(UserRoleEntry employee, decimal basicSalary, int? fallbackAdminId)
     {
-        var adminId = employee.AdminId ?? fallbackAdminId;
-        if (!adminId.HasValue)
-            return Task.FromResult<decimal?>(null);
-
-        return _db.EmployeeSalaries
-            .AsNoTracking()
-            .Where(salary => salary.AdminId == adminId.Value && salary.EmployeeId == employee.Id)
-            .Select(salary => (decimal?)salary.BasicSalary)
+        var adminId = employee.AdminId ?? fallbackAdminId ?? 0;
+        var salary = await _db.EmployeeSalaries
+            .Where(s => s.AdminId == adminId && s.EmployeeId == employee.Id)
+            .OrderByDescending(s => s.EffectiveFrom)
+            .ThenByDescending(s => s.Id)
             .FirstOrDefaultAsync();
+
+        if (salary == null)
+        {
+            salary = new EmployeeSalary
+            {
+                AdminId = adminId,
+                EmployeeId = employee.Id,
+                EmployeeName = employee.Name ?? "",
+                BasicSalary = basicSalary,
+                EffectiveFrom = DateTime.UtcNow.Date,
+                PaymentMethod = "Bank Transfer"
+            };
+            _db.EmployeeSalaries.Add(salary);
+        }
+        else
+        {
+            salary.EmployeeName = employee.Name ?? salary.EmployeeName;
+            salary.BasicSalary = basicSalary;
+        }
+
+        await _db.SaveChangesAsync();
     }
 
     // POST /Team/DeleteMember - Remove a team member
