@@ -1,5 +1,6 @@
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Security;
+using CrmLeadManagement.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,9 +9,9 @@ using Microsoft.EntityFrameworkCore;
 namespace CrmLeadManagement.Controllers.Api;
 
 /// <summary>
-/// JSON REST API for Industry Demo Links.
+/// JSON &amp; Multipart REST API for Industry Demo Links.
 /// Base route: /api/industry and /api/industries
-/// Supports both Cookie and Bearer Token authentication.
+/// Supports GET, POST (multipart/form-data &amp; JSON), PUT (multipart/form-data &amp; JSON), DELETE.
 /// </summary>
 [ApiController]
 [Route("api/industry")]
@@ -21,17 +22,16 @@ public class IndustryApiController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly ILogger<IndustryApiController> _logger;
+    private readonly IWebHostEnvironment _env;
 
-    public IndustryApiController(AppDbContext db, ILogger<IndustryApiController> logger)
+    public IndustryApiController(AppDbContext db, ILogger<IndustryApiController> logger, IWebHostEnvironment env)
     {
         _db = db;
         _logger = logger;
+        _env = env;
     }
 
-    /// <summary>
-    /// GET /api/industry/categories
-    /// Returns the list of standard supported industry categories.
-    /// </summary>
+    /// <summary>GET /api/industry/categories</summary>
     [HttpGet("categories")]
     public IActionResult GetCategories()
     {
@@ -43,8 +43,8 @@ public class IndustryApiController : ControllerBase
     }
 
     /// <summary>
-    /// GET /api/industry?category=Food&search=demo
-    /// Returns the list of industry demo links for the current tenant.
+    /// GET /api/industry?category=Food&amp;search=demo
+    /// Returns the list of industry demo links including ImagePath and ImageUrl.
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> GetAll(
@@ -90,7 +90,7 @@ public class IndustryApiController : ControllerBase
 
     /// <summary>
     /// GET /api/industry/{id}
-    /// Returns a single industry demo link by ID.
+    /// Returns a single industry demo link by ID including ImagePath and ImageUrl.
     /// </summary>
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById(int id)
@@ -118,12 +118,59 @@ public class IndustryApiController : ControllerBase
         }
     }
 
-    /// <summary>
-    /// POST /api/industry
-    /// Creates a new industry demo link for the current tenant.
-    /// </summary>
+    /// <summary>POST /api/industry (multipart/form-data with image upload)</summary>
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] IndustryApiRequestModel model)
+    [Consumes("multipart/form-data")]
+    public Task<IActionResult> CreateFromForm([FromForm] IndustryApiRequestModel? model) => CreateCoreAsync(model);
+
+    /// <summary>POST /api/industry (application/json)</summary>
+    [HttpPost]
+    [Consumes("application/json")]
+    public Task<IActionResult> CreateFromJson([FromBody] IndustryApiRequestModel? model) => CreateCoreAsync(model);
+
+    /// <summary>PUT /api/industry/{id} (multipart/form-data with optional image upload)</summary>
+    [HttpPut("{id:int}")]
+    [Consumes("multipart/form-data")]
+    public Task<IActionResult> UpdateFromForm(int id, [FromForm] IndustryApiRequestModel? model) => UpdateCoreAsync(id, model);
+
+    /// <summary>PUT /api/industry/{id} (application/json)</summary>
+    [HttpPut("{id:int}")]
+    [Consumes("application/json")]
+    public Task<IActionResult> UpdateFromJson(int id, [FromBody] IndustryApiRequestModel? model) => UpdateCoreAsync(id, model);
+
+    /// <summary>DELETE /api/industry/{id}</summary>
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        try
+        {
+            if (!HasPermission("Delete"))
+                return Forbid();
+
+            var link = await FindEditableDemoLink(id);
+            if (link == null)
+                return NotFound(new { success = false, message = $"Industry demo link with ID {id} not found." });
+
+            var imagePath = link.ImagePath;
+            _db.IndustryDemoLinks.Remove(link);
+            await _db.SaveChangesAsync();
+
+            PortfolioImageHelper.DeleteImage(_env, imagePath);
+
+            return Ok(new
+            {
+                success = true,
+                message = "Industry demo link deleted successfully."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "DELETE /api/industry/{Id} failed", id);
+            return StatusCode(500, new { success = false, message = "Failed to delete industry demo link", error = ex.Message });
+        }
+    }
+
+    private async Task<IActionResult> CreateCoreAsync(IndustryApiRequestModel? model)
     {
         try
         {
@@ -140,12 +187,22 @@ public class IndustryApiController : ControllerBase
             if (resolvedCategory == null)
                 return BadRequest(new { success = false, message = "Invalid category. Select from: " + string.Join(", ", IndustryCategories.All) });
 
+            var file = PortfolioImageHelper.PickFile(model.Image, model.File, Request);
+            var imageError = PortfolioImageHelper.ValidateImage(file);
+            if (imageError != null)
+                return BadRequest(new { success = false, message = imageError });
+
+            string? imagePath = file != null
+                ? await PortfolioImageHelper.SaveImageAsync(_env, "industries", file)
+                : (string.IsNullOrWhiteSpace(model.ImagePath) ? null : model.ImagePath.Trim());
+
             var user = PermissionChecker.GetCurrentUser(_db, User);
             var demoLink = new IndustryDemoLink
             {
                 AdminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId(),
                 Category = resolvedCategory,
-                DemoLink = model.DemoLink.Trim()
+                DemoLink = model.DemoLink.Trim(),
+                ImagePath = imagePath
             };
 
             _db.IndustryDemoLinks.Add(demoLink);
@@ -165,12 +222,7 @@ public class IndustryApiController : ControllerBase
         }
     }
 
-    /// <summary>
-    /// PUT /api/industry/{id}
-    /// Updates an existing industry demo link.
-    /// </summary>
-    [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] IndustryApiRequestModel model)
+    private async Task<IActionResult> UpdateCoreAsync(int id, IndustryApiRequestModel? model)
     {
         try
         {
@@ -194,6 +246,21 @@ public class IndustryApiController : ControllerBase
             if (!string.IsNullOrWhiteSpace(model.DemoLink))
                 link.DemoLink = model.DemoLink.Trim();
 
+            var file = PortfolioImageHelper.PickFile(model.Image, model.File, Request);
+            if (file != null)
+            {
+                var imageError = PortfolioImageHelper.ValidateImage(file);
+                if (imageError != null)
+                    return BadRequest(new { success = false, message = imageError });
+
+                PortfolioImageHelper.DeleteImage(_env, link.ImagePath);
+                link.ImagePath = await PortfolioImageHelper.SaveImageAsync(_env, "industries", file);
+            }
+            else if (!string.IsNullOrWhiteSpace(model.ImagePath))
+            {
+                link.ImagePath = model.ImagePath.Trim();
+            }
+
             await _db.SaveChangesAsync();
 
             return Ok(new
@@ -209,40 +276,6 @@ public class IndustryApiController : ControllerBase
             return StatusCode(500, new { success = false, message = "Failed to update industry demo link", error = ex.Message });
         }
     }
-
-    /// <summary>
-    /// DELETE /api/industry/{id}
-    /// Deletes an industry demo link.
-    /// </summary>
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete(int id)
-    {
-        try
-        {
-            if (!HasPermission("Delete"))
-                return Forbid();
-
-            var link = await FindEditableDemoLink(id);
-            if (link == null)
-                return NotFound(new { success = false, message = $"Industry demo link with ID {id} not found." });
-
-            _db.IndustryDemoLinks.Remove(link);
-            await _db.SaveChangesAsync();
-
-            return Ok(new
-            {
-                success = true,
-                message = "Industry demo link deleted successfully."
-            });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "DELETE /api/industry/{Id} failed", id);
-            return StatusCode(500, new { success = false, message = "Failed to delete industry demo link", error = ex.Message });
-        }
-    }
-
-    // ─── Helper Methods ───
 
     private bool HasPermission(string action) =>
         PermissionChecker.CanPerformAction(_db, User, "Product", action);
@@ -261,12 +294,14 @@ public class IndustryApiController : ControllerBase
         IndustryCategories.All.FirstOrDefault(c => string.Equals(c, input?.Trim(), StringComparison.OrdinalIgnoreCase))
         ?? (string.IsNullOrWhiteSpace(input) ? null : input.Trim());
 
-    private static IndustryResponseDto ToDto(IndustryDemoLink l) => new()
+    private IndustryResponseDto ToDto(IndustryDemoLink l) => new()
     {
         Id = l.Id,
         AdminId = l.AdminId,
         Category = l.Category,
-        DemoLink = l.DemoLink
+        DemoLink = l.DemoLink,
+        ImagePath = l.ImagePath,
+        ImageUrl = PortfolioImageHelper.ToImageUrl(Request, l.ImagePath)
     };
 }
 
@@ -274,6 +309,9 @@ public class IndustryApiRequestModel
 {
     public string Category { get; set; } = "";
     public string DemoLink { get; set; } = "";
+    public string? ImagePath { get; set; }
+    public IFormFile? Image { get; set; }
+    public IFormFile? File { get; set; }
 }
 
 public class IndustryResponseDto
@@ -282,4 +320,6 @@ public class IndustryResponseDto
     public int? AdminId { get; set; }
     public string Category { get; set; } = "";
     public string DemoLink { get; set; } = "";
+    public string? ImagePath { get; set; }
+    public string? ImageUrl { get; set; }
 }

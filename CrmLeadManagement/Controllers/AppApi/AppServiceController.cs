@@ -1,6 +1,7 @@
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Models.Dtos.App;
 using CrmLeadManagement.Security;
+using CrmLeadManagement.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,9 +10,11 @@ using Microsoft.EntityFrameworkCore;
 namespace CrmLeadManagement.Controllers.AppApi;
 
 /// <summary>
-/// Mobile/App JSON REST API for Portfolio Services.
+/// Mobile/App JSON &amp; Multipart REST API for Portfolio Services.
 /// Base route: /api/v1/app/services
+/// Supports GET, POST (multipart/form-data &amp; JSON), PUT (multipart/form-data &amp; JSON), DELETE.
 /// </summary>
+[ApiController]
 [Route("api/v1/app/services")]
 [Produces("application/json")]
 [Authorize(AuthenticationSchemes = CookieAuthenticationDefaults.AuthenticationScheme + "," + BearerTokenAuthenticationHandler.SchemeName)]
@@ -20,16 +23,18 @@ public class AppServiceController : ControllerBase
     private const int MaxPageSize = 100;
     private readonly AppDbContext _db;
     private readonly ILogger<AppServiceController> _logger;
+    private readonly IWebHostEnvironment _env;
 
-    public AppServiceController(AppDbContext db, ILogger<AppServiceController> logger)
+    public AppServiceController(AppDbContext db, ILogger<AppServiceController> logger, IWebHostEnvironment env)
     {
         _db = db;
         _logger = logger;
+        _env = env;
     }
 
     /// <summary>
     /// GET /api/v1/app/services?search=crm&amp;type=Web&amp;page=1&amp;pageSize=20
-    /// Lists the current company's portfolio services, newest first.
+    /// Lists the current company's portfolio services including ImagePath and ImageUrl.
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> GetAll(
@@ -89,80 +94,25 @@ public class AppServiceController : ControllerBase
         return Ok(AppApiResponse<AppServiceDto>.Ok(ToDto(service), "Service retrieved successfully."));
     }
 
-    /// <summary>
-    /// POST /api/v1/app/services
-    /// Body: { "ProjectName": "...", "Type": "Web", "Description": "...", "Features": "Feature 1\nFeature 2", "Price": 999, "DemoLink": "https://www.example.com" }
-    /// </summary>
+    /// <summary>POST /api/v1/app/services (multipart/form-data with image upload)</summary>
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] PortfolioServiceInputModel? input)
-    {
-        if (!CanPerform("Create")) return Forbidden("You do not have permission to create services.");
-        if (input == null) return BadRequest(AppApiErrorResponse.Fail("Request body is required."));
-        NormalizeInputDemoLink(input);
-        if (!TryValidateModel(input)) return ValidationFailure();
+    [Consumes("multipart/form-data")]
+    public Task<IActionResult> CreateFromForm([FromForm] AppServiceInputModel? input) => CreateCoreAsync(input);
 
-        var user = CurrentUser();
-        var service = new PortfolioService
-        {
-            AdminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId(),
-            ProjectName = input.ProjectName.Trim(),
-            Category = "Other",
-            Type = input.Type.Trim(),
-            Description = input.Description.Trim(),
-            Features = CleanFeatures(input.Features),
-            Price = input.Price,
-            DemoLink = string.IsNullOrWhiteSpace(input.DemoLink) ? null : input.DemoLink.Trim()
-        };
-        _db.PortfolioServices.Add(service);
+    /// <summary>POST /api/v1/app/services (application/json)</summary>
+    [HttpPost]
+    [Consumes("application/json")]
+    public Task<IActionResult> CreateFromJson([FromBody] AppServiceInputModel? input) => CreateCoreAsync(input);
 
-        try
-        {
-            await _db.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex)
-        {
-            _db.Entry(service).State = EntityState.Detached;
-            _logger.LogError(ex, "App API: failed to save new service '{ProjectName}'", service.ProjectName);
-            return SaveFailure("Service could not be saved to the database. Please try again or contact support.");
-        }
-
-        return CreatedAtAction(nameof(GetById), new { id = service.Id },
-            AppApiResponse<AppServiceDto>.Ok(ToDto(service), "Service created successfully."));
-    }
-
-    /// <summary>PUT /api/v1/app/services/5 (same body as POST)</summary>
+    /// <summary>PUT /api/v1/app/services/5 (multipart/form-data with optional image upload)</summary>
     [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] PortfolioServiceInputModel? input)
-    {
-        if (!CanPerform("Edit")) return Forbidden("You do not have permission to update services.");
-        if (input == null) return BadRequest(AppApiErrorResponse.Fail("Request body is required."));
-        NormalizeInputDemoLink(input);
-        if (!TryValidateModel(input)) return ValidationFailure();
+    [Consumes("multipart/form-data")]
+    public Task<IActionResult> UpdateFromForm(int id, [FromForm] AppServiceInputModel? input) => UpdateCoreAsync(id, input);
 
-        var service = await EditableServicesForCurrentUser()
-            .FirstOrDefaultAsync(s => s.Id == id);
-        if (service == null) return NotFound(AppApiErrorResponse.Fail("Service not found."));
-
-        service.ProjectName = input.ProjectName.Trim();
-        service.Type = input.Type.Trim();
-        service.Description = input.Description.Trim();
-        service.Features = CleanFeatures(input.Features);
-        service.Price = input.Price;
-        service.DemoLink = string.IsNullOrWhiteSpace(input.DemoLink) ? null : input.DemoLink.Trim();
-
-        try
-        {
-            await _db.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex)
-        {
-            _logger.LogError(ex, "App API: failed to update service {ServiceId}", id);
-            await _db.Entry(service).ReloadAsync();
-            return SaveFailure("Service changes could not be saved to the database. Please try again or contact support.");
-        }
-
-        return Ok(AppApiResponse<AppServiceDto>.Ok(ToDto(service), "Service updated successfully."));
-    }
+    /// <summary>PUT /api/v1/app/services/5 (application/json)</summary>
+    [HttpPut("{id:int}")]
+    [Consumes("application/json")]
+    public Task<IActionResult> UpdateFromJson(int id, [FromBody] AppServiceInputModel? input) => UpdateCoreAsync(id, input);
 
     /// <summary>DELETE /api/v1/app/services/5</summary>
     [HttpDelete("{id:int}")]
@@ -173,6 +123,7 @@ public class AppServiceController : ControllerBase
             .FirstOrDefaultAsync(s => s.Id == id);
         if (service == null) return NotFound(AppApiErrorResponse.Fail("Service not found."));
 
+        var imagePath = service.ImagePath;
         _db.PortfolioServices.Remove(service);
 
         try
@@ -186,7 +137,125 @@ public class AppServiceController : ControllerBase
             return SaveFailure("Service could not be deleted. Please try again or contact support.");
         }
 
+        PortfolioImageHelper.DeleteImage(_env, imagePath);
         return Ok(AppApiResponse.Ok("Service deleted successfully."));
+    }
+
+    private async Task<IActionResult> CreateCoreAsync(AppServiceInputModel? input)
+    {
+        if (!CanPerform("Create")) return Forbidden("You do not have permission to create services.");
+        if (input == null) return BadRequest(AppApiErrorResponse.Fail("Request body is required."));
+
+        NormalizeInputDemoLink(input);
+        var model = new PortfolioServiceInputModel
+        {
+            ProjectName = input.ProjectName ?? "",
+            Type = input.Type ?? "",
+            Description = input.Description ?? "",
+            Features = input.Features ?? "",
+            Price = input.Price ?? 0m,
+            DemoLink = input.DemoLink
+        };
+        if (!TryValidateModel(model)) return ValidationFailure();
+
+        var file = PortfolioImageHelper.PickFile(input.Image, input.File, Request);
+        var imageError = PortfolioImageHelper.ValidateImage(file);
+        if (imageError != null) return BadRequest(AppApiErrorResponse.Fail(imageError));
+
+        string? imagePath = file != null
+            ? await PortfolioImageHelper.SaveImageAsync(_env, "services", file)
+            : (string.IsNullOrWhiteSpace(input.ImagePath) ? null : input.ImagePath.Trim());
+
+        var user = CurrentUser();
+        var service = new PortfolioService
+        {
+            AdminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId(),
+            ProjectName = model.ProjectName.Trim(),
+            Category = string.IsNullOrWhiteSpace(input.Category) ? "Other" : input.Category.Trim(),
+            Type = model.Type.Trim(),
+            Description = model.Description.Trim(),
+            Features = CleanFeatures(model.Features),
+            Price = model.Price,
+            DemoLink = string.IsNullOrWhiteSpace(model.DemoLink) ? null : model.DemoLink.Trim(),
+            ImagePath = imagePath
+        };
+        _db.PortfolioServices.Add(service);
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            _db.Entry(service).State = EntityState.Detached;
+            if (file != null) PortfolioImageHelper.DeleteImage(_env, imagePath);
+            _logger.LogError(ex, "App API: failed to save new service '{ProjectName}'", service.ProjectName);
+            return SaveFailure("Service could not be saved to the database. Please try again or contact support.");
+        }
+
+        return CreatedAtAction(nameof(GetById), new { id = service.Id },
+            AppApiResponse<AppServiceDto>.Ok(ToDto(service), "Service created successfully."));
+    }
+
+    private async Task<IActionResult> UpdateCoreAsync(int id, AppServiceInputModel? input)
+    {
+        if (!CanPerform("Edit")) return Forbidden("You do not have permission to update services.");
+        if (input == null) return BadRequest(AppApiErrorResponse.Fail("Request body is required."));
+
+        var service = await EditableServicesForCurrentUser()
+            .FirstOrDefaultAsync(s => s.Id == id);
+        if (service == null) return NotFound(AppApiErrorResponse.Fail("Service not found."));
+
+        NormalizeInputDemoLink(input);
+
+        if (!string.IsNullOrWhiteSpace(input.ProjectName))
+            service.ProjectName = input.ProjectName.Trim();
+        if (!string.IsNullOrWhiteSpace(input.Category))
+            service.Category = input.Category.Trim();
+        if (!string.IsNullOrWhiteSpace(input.Type))
+        {
+            if (!string.Equals(input.Type.Trim(), "Web", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(input.Type.Trim(), "App", StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(AppApiErrorResponse.Fail("Type must be Web or App."));
+            }
+            service.Type = input.Type.Trim();
+        }
+        if (input.Description != null)
+            service.Description = input.Description.Trim();
+        if (input.Features != null)
+            service.Features = CleanFeatures(input.Features);
+        if (input.Price.HasValue && input.Price.Value >= 0)
+            service.Price = input.Price.Value;
+        if (input.DemoLink != null)
+            service.DemoLink = string.IsNullOrWhiteSpace(input.DemoLink) ? null : input.DemoLink.Trim();
+
+        var file = PortfolioImageHelper.PickFile(input.Image, input.File, Request);
+        if (file != null)
+        {
+            var imageError = PortfolioImageHelper.ValidateImage(file);
+            if (imageError != null) return BadRequest(AppApiErrorResponse.Fail(imageError));
+
+            PortfolioImageHelper.DeleteImage(_env, service.ImagePath);
+            service.ImagePath = await PortfolioImageHelper.SaveImageAsync(_env, "services", file);
+        }
+        else if (!string.IsNullOrWhiteSpace(input.ImagePath))
+        {
+            service.ImagePath = input.ImagePath.Trim();
+        }
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogError(ex, "App API: failed to update service {ServiceId}", id);
+            await _db.Entry(service).ReloadAsync();
+            return SaveFailure("Service changes could not be saved to the database. Please try again or contact support.");
+        }
+
+        return Ok(AppApiResponse<AppServiceDto>.Ok(ToDto(service), "Service updated successfully."));
     }
 
     private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(_db, User);
@@ -218,7 +287,7 @@ public class AppServiceController : ControllerBase
         return BadRequest(AppApiErrorResponse.Fail("Service validation failed.", errors));
     }
 
-    private static void NormalizeInputDemoLink(PortfolioServiceInputModel input)
+    private static void NormalizeInputDemoLink(AppServiceInputModel input)
     {
         var trimmed = input.DemoLink?.Trim();
         if (string.IsNullOrEmpty(trimmed))
@@ -248,7 +317,7 @@ public class AppServiceController : ControllerBase
             .Distinct()
             .ToList();
 
-    private static AppServiceDto ToDto(PortfolioService service) => new()
+    private AppServiceDto ToDto(PortfolioService service) => new()
     {
         Id = service.Id,
         ProjectName = service.ProjectName,
@@ -258,8 +327,24 @@ public class AppServiceController : ControllerBase
         Features = service.Features,
         FeatureList = SplitFeatures(service.Features),
         Price = service.Price,
-        DemoLink = service.DemoLink
+        DemoLink = service.DemoLink,
+        ImagePath = service.ImagePath,
+        ImageUrl = PortfolioImageHelper.ToImageUrl(Request, service.ImagePath)
     };
+}
+
+public class AppServiceInputModel
+{
+    public string? ProjectName { get; set; }
+    public string? Category { get; set; }
+    public string? Type { get; set; }
+    public string? Description { get; set; }
+    public string? Features { get; set; }
+    public decimal? Price { get; set; }
+    public string? DemoLink { get; set; }
+    public string? ImagePath { get; set; }
+    public IFormFile? Image { get; set; }
+    public IFormFile? File { get; set; }
 }
 
 public class AppServiceDto
@@ -273,6 +358,8 @@ public class AppServiceDto
     public List<string> FeatureList { get; set; } = new();
     public decimal Price { get; set; }
     public string? DemoLink { get; set; }
+    public string? ImagePath { get; set; }
+    public string? ImageUrl { get; set; }
 }
 
 public class AppServiceListDto

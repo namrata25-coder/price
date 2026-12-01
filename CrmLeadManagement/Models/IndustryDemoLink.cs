@@ -6,6 +6,7 @@ public class IndustryDemoLink
     public int? AdminId { get; set; }
     public string Category { get; set; } = "";
     public string DemoLink { get; set; } = "";
+    public string? ImagePath { get; set; }
 }
 
 public static class IndustryCategories

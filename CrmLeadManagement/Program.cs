@@ -390,10 +390,14 @@ using (var scope = app.Services.CreateScope())
                         Description NVARCHAR(4000) NOT NULL,
                         Features NVARCHAR(4000) NOT NULL,
                         Price DECIMAL(18,2) NOT NULL,
-                        Url NVARCHAR(2048) NULL
+                        Url NVARCHAR(2048) NULL,
+                        ImagePath NVARCHAR(500) NULL
                     );
                     CREATE INDEX IX_Products_AdminId ON Products (AdminId);
                 END
+
+                IF COL_LENGTH('Products', 'ImagePath') IS NULL
+                    ALTER TABLE Products ADD ImagePath NVARCHAR(500) NULL;
             ");
 
             db.Database.ExecuteSqlRaw(@"
@@ -408,7 +412,8 @@ using (var scope = app.Services.CreateScope())
                         Description NVARCHAR(4000) NOT NULL,
                         Features NVARCHAR(4000) NOT NULL,
                         Price DECIMAL(18,2) NOT NULL,
-                        DemoLink NVARCHAR(2048) NULL
+                        DemoLink NVARCHAR(2048) NULL,
+                        ImagePath NVARCHAR(500) NULL
                     );
                     CREATE INDEX IX_PortfolioServices_AdminId ON PortfolioServices (AdminId);
                 END
@@ -416,6 +421,8 @@ using (var scope = app.Services.CreateScope())
                 IF COL_LENGTH('PortfolioServices', 'Category') IS NULL
                     ALTER TABLE PortfolioServices ADD Category NVARCHAR(200) NOT NULL
                         CONSTRAINT DF_PortfolioServices_Category DEFAULT N'';
+                IF COL_LENGTH('PortfolioServices', 'ImagePath') IS NULL
+                    ALTER TABLE PortfolioServices ADD ImagePath NVARCHAR(500) NULL;
             ");
 
             db.Database.ExecuteSqlRaw(@"
@@ -425,11 +432,15 @@ using (var scope = app.Services.CreateScope())
                         Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         AdminId INT NULL,
                         Category NVARCHAR(200) NOT NULL,
-                        DemoLink NVARCHAR(2048) NOT NULL
+                        DemoLink NVARCHAR(2048) NOT NULL,
+                        ImagePath NVARCHAR(500) NULL
                     );
                     CREATE INDEX IX_IndustryDemoLinks_AdminId ON IndustryDemoLinks (AdminId);
                     CREATE INDEX IX_IndustryDemoLinks_AdminId_Category ON IndustryDemoLinks (AdminId, Category);
                 END
+
+                IF COL_LENGTH('IndustryDemoLinks', 'ImagePath') IS NULL
+                    ALTER TABLE IndustryDemoLinks ADD ImagePath NVARCHAR(500) NULL;
             ");
 
             db.Database.ExecuteSqlRaw(@"

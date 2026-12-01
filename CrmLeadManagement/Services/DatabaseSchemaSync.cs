@@ -142,8 +142,11 @@ public static class DatabaseSchemaSync
             ""Features"" character varying(4000) NOT NULL,
             ""Price"" numeric(18,2) NOT NULL,
             ""Url"" character varying(2048),
+            ""ImagePath"" character varying(500),
             CONSTRAINT ""PK_Products"" PRIMARY KEY (""Id"")
         );
+        ALTER TABLE ""Products""
+            ADD COLUMN IF NOT EXISTS ""ImagePath"" character varying(500);
         CREATE INDEX IF NOT EXISTS ""IX_Products_AdminId"" ON ""Products"" (""AdminId"");
 
         CREATE TABLE IF NOT EXISTS ""PortfolioServices"" (
@@ -156,10 +159,13 @@ public static class DatabaseSchemaSync
             ""Features"" character varying(4000) NOT NULL,
             ""Price"" numeric(18,2) NOT NULL,
             ""DemoLink"" character varying(2048),
+            ""ImagePath"" character varying(500),
             CONSTRAINT ""PK_PortfolioServices"" PRIMARY KEY (""Id"")
         );
         ALTER TABLE ""PortfolioServices""
             ADD COLUMN IF NOT EXISTS ""Category"" character varying(200) NOT NULL DEFAULT '';
+        ALTER TABLE ""PortfolioServices""
+            ADD COLUMN IF NOT EXISTS ""ImagePath"" character varying(500);
         CREATE INDEX IF NOT EXISTS ""IX_PortfolioServices_AdminId"" ON ""PortfolioServices"" (""AdminId"");
 
         CREATE TABLE IF NOT EXISTS ""IndustryDemoLinks"" (
@@ -167,8 +173,11 @@ public static class DatabaseSchemaSync
             ""AdminId"" integer,
             ""Category"" character varying(200) NOT NULL,
             ""DemoLink"" character varying(2048) NOT NULL,
+            ""ImagePath"" character varying(500),
             CONSTRAINT ""PK_IndustryDemoLinks"" PRIMARY KEY (""Id"")
         );
+        ALTER TABLE ""IndustryDemoLinks""
+            ADD COLUMN IF NOT EXISTS ""ImagePath"" character varying(500);
         CREATE INDEX IF NOT EXISTS ""IX_IndustryDemoLinks_AdminId"" ON ""IndustryDemoLinks"" (""AdminId"");
         CREATE INDEX IF NOT EXISTS ""IX_IndustryDemoLinks_AdminId_Category"" ON ""IndustryDemoLinks"" (""AdminId"", ""Category"");
 

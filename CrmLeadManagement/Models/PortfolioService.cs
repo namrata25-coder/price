@@ -11,4 +11,5 @@ public class PortfolioService
     public string Features { get; set; } = "";
     public decimal Price { get; set; }
     public string? DemoLink { get; set; }
+    public string? ImagePath { get; set; }
 }

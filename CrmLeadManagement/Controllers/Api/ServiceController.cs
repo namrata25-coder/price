@@ -1,5 +1,6 @@
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Security;
+using CrmLeadManagement.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,9 +9,9 @@ using Microsoft.EntityFrameworkCore;
 namespace CrmLeadManagement.Controllers.Api;
 
 /// <summary>
-/// JSON REST API for Portfolio Services.
-/// Base route: /api/services
-/// Supports both Cookie and Bearer Token authentication.
+/// JSON &amp; Multipart REST API for Portfolio Services.
+/// Base route: /api/services and /api/service
+/// Supports GET, POST (multipart/form-data &amp; JSON), PUT (multipart/form-data &amp; JSON), DELETE.
 /// </summary>
 [ApiController]
 [Route("api/services")]
@@ -24,16 +25,18 @@ public class ServicesApiController : ControllerBase
 
     private readonly AppDbContext _db;
     private readonly ILogger<ServicesApiController> _logger;
+    private readonly IWebHostEnvironment _env;
 
-    public ServicesApiController(AppDbContext db, ILogger<ServicesApiController> logger)
+    public ServicesApiController(AppDbContext db, ILogger<ServicesApiController> logger, IWebHostEnvironment env)
     {
         _db = db;
         _logger = logger;
+        _env = env;
     }
 
     /// <summary>
-    /// GET /api/services?search=app&type=Web&page=1&pageSize=20
-    /// Returns the paginated list of services for the current tenant.
+    /// GET /api/services?search=app&amp;type=Web&amp;page=1&amp;pageSize=20
+    /// Returns the paginated list of services including ImagePath and ImageUrl.
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> GetAll(
@@ -75,8 +78,6 @@ public class ServicesApiController : ControllerBase
                 .Take(pageSize)
                 .ToListAsync();
 
-            var dtos = services.Select(ToDto).ToList();
-
             return Ok(new
             {
                 success = true,
@@ -85,7 +86,7 @@ public class ServicesApiController : ControllerBase
                 page,
                 pageSize,
                 totalPages,
-                data = dtos
+                data = services.Select(ToDto).ToList()
             });
         }
         catch (Exception ex)
@@ -97,7 +98,7 @@ public class ServicesApiController : ControllerBase
 
     /// <summary>
     /// GET /api/services/{id}
-    /// Returns a single service by ID.
+    /// Returns a single service by ID including ImagePath and ImageUrl.
     /// </summary>
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById(int id)
@@ -125,12 +126,59 @@ public class ServicesApiController : ControllerBase
         }
     }
 
-    /// <summary>
-    /// POST /api/services
-    /// Creates a new service for the current tenant.
-    /// </summary>
+    /// <summary>POST /api/services (multipart/form-data with image upload)</summary>
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] ServiceApiRequestModel model)
+    [Consumes("multipart/form-data")]
+    public Task<IActionResult> CreateFromForm([FromForm] ServiceApiRequestModel? model) => CreateCoreAsync(model);
+
+    /// <summary>POST /api/services (application/json)</summary>
+    [HttpPost]
+    [Consumes("application/json")]
+    public Task<IActionResult> CreateFromJson([FromBody] ServiceApiRequestModel? model) => CreateCoreAsync(model);
+
+    /// <summary>PUT /api/services/{id} (multipart/form-data with optional image upload)</summary>
+    [HttpPut("{id:int}")]
+    [Consumes("multipart/form-data")]
+    public Task<IActionResult> UpdateFromForm(int id, [FromForm] ServiceApiRequestModel? model) => UpdateCoreAsync(id, model);
+
+    /// <summary>PUT /api/services/{id} (application/json)</summary>
+    [HttpPut("{id:int}")]
+    [Consumes("application/json")]
+    public Task<IActionResult> UpdateFromJson(int id, [FromBody] ServiceApiRequestModel? model) => UpdateCoreAsync(id, model);
+
+    /// <summary>DELETE /api/services/{id}</summary>
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        try
+        {
+            if (!HasPermission("Delete"))
+                return Forbid();
+
+            var service = await FindEditableService(id);
+            if (service == null)
+                return NotFound(new { success = false, message = $"Service with ID {id} not found." });
+
+            var imagePath = service.ImagePath;
+            _db.PortfolioServices.Remove(service);
+            await _db.SaveChangesAsync();
+
+            PortfolioImageHelper.DeleteImage(_env, imagePath);
+
+            return Ok(new
+            {
+                success = true,
+                message = "Service deleted successfully."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "DELETE /api/services/{Id} failed", id);
+            return StatusCode(500, new { success = false, message = "Failed to delete service", error = ex.Message });
+        }
+    }
+
+    private async Task<IActionResult> CreateCoreAsync(ServiceApiRequestModel? model)
     {
         try
         {
@@ -143,6 +191,15 @@ public class ServicesApiController : ControllerBase
             if (string.IsNullOrWhiteSpace(model.Type) || (!string.Equals(model.Type, "Web", StringComparison.OrdinalIgnoreCase) && !string.Equals(model.Type, "App", StringComparison.OrdinalIgnoreCase)))
                 return BadRequest(new { success = false, message = "Type must be either 'Web' or 'App'." });
 
+            var file = PortfolioImageHelper.PickFile(model.Image, model.File, Request);
+            var imageError = PortfolioImageHelper.ValidateImage(file);
+            if (imageError != null)
+                return BadRequest(new { success = false, message = imageError });
+
+            string? imagePath = file != null
+                ? await PortfolioImageHelper.SaveImageAsync(_env, "services", file)
+                : (string.IsNullOrWhiteSpace(model.ImagePath) ? null : model.ImagePath.Trim());
+
             var user = CurrentUser();
             var service = new PortfolioService
             {
@@ -152,8 +209,9 @@ public class ServicesApiController : ControllerBase
                 Type = model.Type.Trim(),
                 Description = (model.Description ?? "").Trim(),
                 Features = CleanFeatures(model.Features ?? ""),
-                Price = model.Price,
-                DemoLink = NormalizeUrl(model.DemoLink)
+                Price = model.Price ?? 0m,
+                DemoLink = NormalizeUrl(model.DemoLink),
+                ImagePath = imagePath
             };
 
             _db.PortfolioServices.Add(service);
@@ -173,12 +231,7 @@ public class ServicesApiController : ControllerBase
         }
     }
 
-    /// <summary>
-    /// PUT /api/services/{id}
-    /// Updates an existing service.
-    /// </summary>
-    [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] ServiceApiRequestModel model)
+    private async Task<IActionResult> UpdateCoreAsync(int id, ServiceApiRequestModel? model)
     {
         try
         {
@@ -207,11 +260,26 @@ public class ServicesApiController : ControllerBase
             if (model.Features != null)
                 service.Features = CleanFeatures(model.Features);
 
-            if (model.Price >= 0)
-                service.Price = model.Price;
+            if (model.Price.HasValue && model.Price.Value >= 0)
+                service.Price = model.Price.Value;
 
             if (model.DemoLink != null)
                 service.DemoLink = NormalizeUrl(model.DemoLink);
+
+            var file = PortfolioImageHelper.PickFile(model.Image, model.File, Request);
+            if (file != null)
+            {
+                var imageError = PortfolioImageHelper.ValidateImage(file);
+                if (imageError != null)
+                    return BadRequest(new { success = false, message = imageError });
+
+                PortfolioImageHelper.DeleteImage(_env, service.ImagePath);
+                service.ImagePath = await PortfolioImageHelper.SaveImageAsync(_env, "services", file);
+            }
+            else if (!string.IsNullOrWhiteSpace(model.ImagePath))
+            {
+                service.ImagePath = model.ImagePath.Trim();
+            }
 
             await _db.SaveChangesAsync();
 
@@ -228,40 +296,6 @@ public class ServicesApiController : ControllerBase
             return StatusCode(500, new { success = false, message = "Failed to update service", error = ex.Message });
         }
     }
-
-    /// <summary>
-    /// DELETE /api/services/{id}
-    /// Deletes a service.
-    /// </summary>
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete(int id)
-    {
-        try
-        {
-            if (!HasPermission("Delete"))
-                return Forbid();
-
-            var service = await FindEditableService(id);
-            if (service == null)
-                return NotFound(new { success = false, message = $"Service with ID {id} not found." });
-
-            _db.PortfolioServices.Remove(service);
-            await _db.SaveChangesAsync();
-
-            return Ok(new
-            {
-                success = true,
-                message = "Service deleted successfully."
-            });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "DELETE /api/services/{Id} failed", id);
-            return StatusCode(500, new { success = false, message = "Failed to delete service", error = ex.Message });
-        }
-    }
-
-    // ─── Helper Methods ───
 
     private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(_db, User);
 
@@ -291,7 +325,7 @@ public class ServicesApiController : ControllerBase
             .Distinct()
             .ToList();
 
-    private static ServiceResponseDto ToDto(PortfolioService s) => new()
+    private ServiceResponseDto ToDto(PortfolioService s) => new()
     {
         Id = s.Id,
         AdminId = s.AdminId,
@@ -302,7 +336,9 @@ public class ServicesApiController : ControllerBase
         Features = s.Features,
         FeatureList = SplitFeatures(s.Features),
         Price = s.Price,
-        DemoLink = s.DemoLink
+        DemoLink = s.DemoLink,
+        ImagePath = s.ImagePath,
+        ImageUrl = PortfolioImageHelper.ToImageUrl(Request, s.ImagePath)
     };
 }
 
@@ -313,8 +349,11 @@ public class ServiceApiRequestModel
     public string? Category { get; set; } = "Other";
     public string? Description { get; set; }
     public string? Features { get; set; }
-    public decimal Price { get; set; }
+    public decimal? Price { get; set; }
     public string? DemoLink { get; set; }
+    public string? ImagePath { get; set; }
+    public IFormFile? Image { get; set; }
+    public IFormFile? File { get; set; }
 }
 
 public class ServiceResponseDto
@@ -329,4 +368,6 @@ public class ServiceResponseDto
     public List<string> FeatureList { get; set; } = new();
     public decimal Price { get; set; }
     public string? DemoLink { get; set; }
+    public string? ImagePath { get; set; }
+    public string? ImageUrl { get; set; }
 }
