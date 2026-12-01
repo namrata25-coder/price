@@ -14,6 +14,7 @@ namespace CrmLeadManagement.Controllers.AppApi;
 /// </summary>
 [ApiController]
 [Route("api/v1/app/team/roles")]
+[Route("api/v1/app/roles")]
 [Produces("application/json")]
 [Authorize(AuthenticationSchemes = CookieAuthenticationDefaults.AuthenticationScheme + "," + BearerTokenAuthenticationHandler.SchemeName)]
 public class AppTeamRolesController : ControllerBase
@@ -53,23 +54,66 @@ public class AppTeamRolesController : ControllerBase
                 .Select(g => new { Role = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.Role ?? "", x => x.Count);
 
-            var result = roles.Select(r => new
+            var result = roles.Select(r =>
             {
-                id = r.Id,
-                roleName = r.RoleName,
-                description = r.Description,
-                isSystem = r.IsSystem,
-                dataAccess = r.DataAccess,
-                assignedUsersCount = counts.GetValueOrDefault(r.RoleName, 0)
+                var perms = r.GetPermissions();
+                return new
+                {
+                    id = r.Id,
+                    roleName = r.RoleName,
+                    description = r.Description,
+                    isSystem = r.IsSystem,
+                    dataAccess = r.DataAccess,
+                    assignedUsersCount = counts.GetValueOrDefault(r.RoleName, 0),
+                    permittedModules = perms.Where(p => p.View).Select(p => p.Module).ToList(),
+                    permissions = perms
+                };
             }).ToList();
 
-            return Ok(AppApiResponse<object>.Ok(result, "Roles retrieved successfully."));
+            return Ok(AppApiResponse<object>.Ok(result, "Roles and permissions retrieved successfully."));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to retrieve roles.");
             return StatusCode(StatusCodes.Status500InternalServerError,
                 AppApiErrorResponse.Fail("An error occurred while retrieving roles."));
+        }
+    }
+
+    /// <summary>
+    /// GET /api/v1/app/team/roles/permissions
+    /// Retrieves all roles with their full permissions matrix.
+    /// </summary>
+    [HttpGet("permissions")]
+    public async Task<IActionResult> GetAllRolesPermissions()
+    {
+        try
+        {
+            RoleStore.SeedIfEmpty(_db);
+
+            var roles = await _db.RoleMasters.OrderBy(r => r.Id).ToListAsync();
+            var result = roles.Select(r =>
+            {
+                var perms = r.GetPermissions();
+                return new
+                {
+                    id = r.Id,
+                    roleName = r.RoleName,
+                    description = r.Description,
+                    isSystem = r.IsSystem,
+                    dataAccess = r.DataAccess,
+                    permittedModules = perms.Where(p => p.View).Select(p => p.Module).ToList(),
+                    permissions = perms
+                };
+            }).ToList();
+
+            return Ok(AppApiResponse<object>.Ok(result, "All roles and permissions retrieved successfully."));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to retrieve roles permissions.");
+            return StatusCode(StatusCodes.Status500InternalServerError,
+                AppApiErrorResponse.Fail("An error occurred while retrieving roles permissions."));
         }
     }
 

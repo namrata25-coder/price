@@ -1,6 +1,7 @@
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Models.Dtos;
 using CrmLeadManagement.Security;
+using CrmLeadManagement.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -123,6 +124,30 @@ public class LeadsApiController : ControllerBase
             ByStatus = byStatus,
             ByPriority = byPriority
         });
+    }
+
+    /// <summary>
+    /// GET /api/leads/stats
+    /// Returns aggregated lead details, portfolio counts (product, service, industry),
+    /// employee counts, sales executive targets, and permanent employee salary details.
+    /// </summary>
+    [HttpGet("stats")]
+    public async Task<ActionResult<LeadStatsResponseDto>> GetStats([FromQuery] LeadStatsRequest? filter)
+    {
+        var stats = await LeadStatsHelper.BuildStatsAsync(_db, User, filter);
+        return Ok(stats);
+    }
+
+    /// <summary>
+    /// POST /api/leads/stats
+    /// Accepts an optional JSON filter body to retrieve aggregated lead, portfolio,
+    /// employee count, sales executive target, and permanent employee salary stats.
+    /// </summary>
+    [HttpPost("stats")]
+    public async Task<ActionResult<LeadStatsResponseDto>> PostStats([FromBody] LeadStatsRequest? filter)
+    {
+        var stats = await LeadStatsHelper.BuildStatsAsync(_db, User, filter);
+        return Ok(stats);
     }
 
     // GET /api/leads/{id}

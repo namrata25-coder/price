@@ -28,7 +28,8 @@ public class TeamApiController : ControllerBase
     }
 
     /// <summary>
-    /// Gets all roles with their assigned users count.
+    /// Gets all roles with their assigned users count and full permissions matrix.
+    /// Route: GET /api/team/roles
     /// </summary>
     [HttpGet("roles")]
     public async Task<IActionResult> GetRoles()
@@ -41,17 +42,57 @@ public class TeamApiController : ControllerBase
             .Select(g => new { Role = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Role ?? "", x => x.Count);
 
-        var result = roles.Select(r => new
+        var result = roles.Select(r =>
         {
-            r.Id,
-            r.RoleName,
-            r.Description,
-            r.IsSystem,
-            r.DataAccess,
-            AssignedUsersCount = counts.GetValueOrDefault(r.RoleName, 0)
+            var perms = r.GetPermissions();
+            return new
+            {
+                r.Id,
+                r.RoleName,
+                r.Description,
+                r.IsSystem,
+                r.DataAccess,
+                AssignedUsersCount = counts.GetValueOrDefault(r.RoleName, 0),
+                PermittedModules = perms.Where(p => p.View).Select(p => p.Module).ToList(),
+                Permissions = perms
+            };
         });
 
         return Ok(result);
+    }
+
+    /// <summary>
+    /// Gets all roles with their complete module permissions matrix.
+    /// Route: GET /api/team/roles/permissions or GET /api/team/permissions
+    /// </summary>
+    [HttpGet("roles/permissions")]
+    [HttpGet("permissions")]
+    public async Task<IActionResult> GetAllRolesPermissions()
+    {
+        RoleStore.SeedIfEmpty(_db);
+
+        var roles = await _db.RoleMasters.OrderBy(r => r.Id).ToListAsync();
+        var result = roles.Select(r =>
+        {
+            var perms = r.GetPermissions();
+            return new
+            {
+                id = r.Id,
+                roleName = r.RoleName,
+                description = r.Description,
+                dataAccess = r.DataAccess,
+                isSystem = r.IsSystem,
+                permittedModules = perms.Where(p => p.View).Select(p => p.Module).ToList(),
+                permissions = perms
+            };
+        }).ToList();
+
+        return Ok(new
+        {
+            success = true,
+            totalRoles = result.Count,
+            roles = result
+        });
     }
 
     /// <summary>

@@ -13,11 +13,13 @@ using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Render sets the PORT environment variable (default 10000).
-// When PORT is set (Render/Docker), bind to 0.0.0.0:{port} so reverse proxies can route traffic.
-// In local development, bind to localhost:5000 so browsers (Chrome/Edge) can open the site without ERR_ADDRESS_INVALID.
+// Keep local development restricted to localhost; production uses PORT for reverse-proxy access.
 var port = Environment.GetEnvironmentVariable("PORT");
-if (!string.IsNullOrEmpty(port))
+if (builder.Environment.IsDevelopment())
+{
+    builder.WebHost.UseUrls("http://localhost:5000");
+}
+else if (!string.IsNullOrEmpty(port))
 {
     builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 }

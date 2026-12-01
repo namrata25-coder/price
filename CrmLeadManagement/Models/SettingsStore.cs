@@ -424,6 +424,8 @@ public static class SettingsStore
             existingSuperAdmin.Role = "Super Admin";
             existingSuperAdmin.Status = "Active";
             existingSuperAdmin.Email = superAdminEmail;
+            existingSuperAdmin.LockoutUntil = null;
+            existingSuperAdmin.FailedLoginCount = 0;
             if (string.IsNullOrWhiteSpace(existingSuperAdmin.AdminCode)) existingSuperAdmin.AdminCode = "SAAS-ROOT";
             if (string.IsNullOrWhiteSpace(existingSuperAdmin.CompanyName) || existingSuperAdmin.CompanyName == "Nimbus SaaS Platform") existingSuperAdmin.CompanyName = "Vision SaaS Platform";
             if (string.IsNullOrWhiteSpace(existingSuperAdmin.PasswordHash))
@@ -461,6 +463,8 @@ public static class SettingsStore
             existingAdmin.Role = "Admin";
             existingAdmin.Status = "Active";
             existingAdmin.Email = adminEmail;
+            existingAdmin.LockoutUntil = null;
+            existingAdmin.FailedLoginCount = 0;
             if (!existingAdmin.AdminId.HasValue) existingAdmin.AdminId = existingAdmin.Id;
             if (string.IsNullOrWhiteSpace(existingAdmin.AdminCode)) existingAdmin.AdminCode = "ADM-1001";
             if (string.IsNullOrWhiteSpace(existingAdmin.CompanyName)) existingAdmin.CompanyName = "Default Organization";
@@ -476,6 +480,8 @@ public static class SettingsStore
         var defaultAdminId = existingAdmin.Id;
         foreach (var user in db.Users.Where(u => u.Role != "Admin" && u.Role != "Super Admin"))
         {
+            user.LockoutUntil = null;
+            user.FailedLoginCount = 0;
             if (!user.AdminId.HasValue)
             {
                 user.AdminId = defaultAdminId;

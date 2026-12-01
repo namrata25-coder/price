@@ -130,3 +130,114 @@ public class LeadCountSummaryDto
     public Dictionary<string, int> ByStatus { get; set; } = new();
     public Dictionary<string, int> ByPriority { get; set; } = new();
 }
+
+/// <summary>Optional request/filter payload for GET or POST /api/leads/stats.</summary>
+public class LeadStatsRequest
+{
+    public string? AssignedTo { get; set; }
+    public string? Status { get; set; }
+    public string? Priority { get; set; }
+    public string? Source { get; set; }
+    public int? EmployeeId { get; set; }
+    public string? EmploymentType { get; set; }
+    public int? AdminId { get; set; }
+    public int? Month { get; set; }
+    public int? Year { get; set; }
+    public bool IncludeLeadDetails { get; set; } = true;
+}
+
+/// <summary>Combined response payload for GET/POST /api/leads/stats.</summary>
+public class LeadStatsResponseDto
+{
+    public bool Success { get; set; } = true;
+    public int? TenantId { get; set; }
+    public string? RequestedByRole { get; set; }
+    public LeadStatsSummaryDto LeadSummary { get; set; } = new();
+    public List<Lead> Leads { get; set; } = new();
+    public int ProductCount { get; set; }
+    public int ServiceCount { get; set; }
+    public int IndustryCount { get; set; }
+    public EmployeeSummaryStatsDto EmployeeStats { get; set; } = new();
+    public List<SalesExecutiveTargetDetailDto> SalesExecutives { get; set; } = new();
+    public List<PermanentEmployeeSalaryDetailDto> PermanentEmployeeSalaries { get; set; } = new();
+}
+
+/// <summary>Aggregated metrics across all visible leads, activities, and finance entries.</summary>
+public class LeadStatsSummaryDto
+{
+    public int TotalLeads { get; set; }
+    public int AssignedLeads { get; set; }
+    public int UnassignedLeads { get; set; }
+    public int WonLeads { get; set; }
+    public int LostLeads { get; set; }
+    public int OpenLeads { get; set; }
+    public int TotalCalls { get; set; }
+    public int TotalFollowUps { get; set; }
+    public int PendingFollowUps { get; set; }
+    public int CompletedFollowUps { get; set; }
+    public int TotalRequirements { get; set; }
+    public int TotalVisits { get; set; }
+    public int TotalAssignments { get; set; }
+    public int TotalEstimations { get; set; }
+    public int TotalQuotations { get; set; }
+    public int TotalProposals { get; set; }
+    public Dictionary<string, int> ByStatus { get; set; } = new();
+    public Dictionary<string, int> ByPriority { get; set; } = new();
+    public Dictionary<string, int> BySource { get; set; } = new();
+    public Dictionary<string, int> ByAssignedTo { get; set; } = new();
+}
+
+/// <summary>Employee counts broken down by status, employment type, and role.</summary>
+public class EmployeeSummaryStatsDto
+{
+    public int TotalEmployeeCount { get; set; }
+    public int ActiveEmployeeCount { get; set; }
+    public int InactiveEmployeeCount { get; set; }
+    public int SalesExecutiveCount { get; set; }
+    public int PermanentEmployeeCount { get; set; }
+    public int FreelancerEmployeeCount { get; set; }
+    public Dictionary<string, int> ByRole { get; set; } = new();
+}
+
+/// <summary>Sales executive target, commission, and optional salary details.</summary>
+public class SalesExecutiveTargetDetailDto
+{
+    public int EmployeeId { get; set; }
+    public string Name { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Status { get; set; } = "Active";
+    public string? EmploymentType { get; set; }
+    public bool IsPermanent { get; set; }
+    public int AssignedLeadsCount { get; set; }
+    public int WonLeadsCount { get; set; }
+    public decimal? MinimumTargetValue { get; set; }
+    public decimal? MaximumTargetValue { get; set; }
+    public decimal? ManualAchievedTargetValue { get; set; }
+    public decimal AutoAchievedTargetValue { get; set; }
+    public decimal EffectiveAchievedTargetValue { get; set; }
+    public decimal TargetCompletionPercent { get; set; }
+    public decimal? BelowTargetCommissionPercent { get; set; }
+    public decimal? AtOrAboveTargetCommissionPercent { get; set; }
+    public decimal? AppliedCommissionPercent { get; set; }
+    public decimal? EstimatedCommissionAmount { get; set; }
+    public PermanentEmployeeSalaryDetailDto? SalaryDetail { get; set; }
+}
+
+/// <summary>Salary details for a permanent employee.</summary>
+public class PermanentEmployeeSalaryDetailDto
+{
+    public int EmployeeId { get; set; }
+    public string Name { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Role { get; set; } = "";
+    public string Status { get; set; } = "Active";
+    public string? EmploymentType { get; set; }
+    public bool HasSalaryRecord { get; set; }
+    public decimal BasicSalary { get; set; }
+    public decimal Allowances { get; set; }
+    public decimal Deductions { get; set; }
+    public decimal NetSalary { get; set; }
+    public DateTime? EffectiveFrom { get; set; }
+    public string? PaymentMethod { get; set; }
+    public string? Notes { get; set; }
+}
