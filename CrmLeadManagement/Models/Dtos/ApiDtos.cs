@@ -171,6 +171,8 @@ public class LeadStatsSummaryDto
     public int WonLeads { get; set; }
     public int LostLeads { get; set; }
     public int OpenLeads { get; set; }
+    public int EligibleLeadCount { get; set; }
+    public decimal TotalEligibleLeadValue { get; set; }
     public int TotalCalls { get; set; }
     public int TotalFollowUps { get; set; }
     public int PendingFollowUps { get; set; }
@@ -199,15 +201,26 @@ public class EmployeeSummaryStatsDto
     public Dictionary<string, int> ByRole { get; set; } = new();
 }
 
-/// <summary>Sales executive target, commission, and optional salary details.</summary>
+/// <summary>Sales executive target, expected salary, commission, and optional fixed salary details.</summary>
 public class SalesExecutiveTargetDetailDto
 {
     public int EmployeeId { get; set; }
+    public string EmployeeName { get; set; } = "";
     public string Name { get; set; } = "";
     public string Email { get; set; } = "";
     public string Status { get; set; } = "Active";
     public string? EmploymentType { get; set; }
     public bool IsPermanent { get; set; }
+    public int TotalAssignedLeads { get; set; }
+    public int ConvertedLeads { get; set; }
+    public int PendingLeads { get; set; }
+    public int LostLeads { get; set; }
+    public int EligibleLeadCount { get; set; }
+    public decimal TotalEligibleLeadValue { get; set; }
+    public decimal MinimumCommissionPercentage { get; set; }
+    public decimal MaximumCommissionPercentage { get; set; }
+    public decimal MinimumExpectedSalary { get; set; }
+    public decimal MaximumExpectedSalary { get; set; }
     public int AssignedLeadsCount { get; set; }
     public int WonLeadsCount { get; set; }
     public decimal? MinimumTargetValue { get; set; }

@@ -90,11 +90,27 @@ public class AppAuthController : ControllerBase
                 (u.Role == "Admin" || u.Role == "Super Admin"));
         }
 
-        // 3. Fallback to Name
+        // 3. Fallback to Name (prioritizing Admin / Super Admin if multiple users share a display name)
         if (user == null)
         {
+            user = await _db.Users
+                .Where(u => u.Name != null && u.Name.ToLower() == inputLower)
+                .OrderByDescending(u => u.Role == "Super Admin" ? 2 : (u.Role == "Admin" ? 1 : 0))
+                .FirstOrDefaultAsync();
+        }
+
+        // 4. Short alias fallback ("admin" -> adminEmail, "superadmin" -> superAdminEmail)
+        if (user == null && string.Equals(inputLower, "admin", StringComparison.OrdinalIgnoreCase))
+        {
             user = await _db.Users.FirstOrDefaultAsync(u =>
-                u.Name != null && u.Name.ToLower() == inputLower);
+                (u.Email != null && u.Email.ToLower() == adminEmail.ToLower()) ||
+                u.Role == "Admin");
+        }
+        else if (user == null && string.Equals(inputLower, "superadmin", StringComparison.OrdinalIgnoreCase))
+        {
+            user = await _db.Users.FirstOrDefaultAsync(u =>
+                (u.Email != null && u.Email.ToLower() == superAdminEmail.ToLower()) ||
+                u.Role == "Super Admin");
         }
 
         // Auto-seed Administrator account if missing and admin credentials match
@@ -159,7 +175,10 @@ public class AppAuthController : ControllerBase
             if (password == adminPassword)
             {
                 passwordValid = true;
-                user.PasswordHash = _passwordHasher.HashPassword(user, password);
+                if (string.IsNullOrWhiteSpace(user.PasswordHash))
+                {
+                    user.PasswordHash = _passwordHasher.HashPassword(user, password);
+                }
             }
         }
 
@@ -169,7 +188,10 @@ public class AppAuthController : ControllerBase
             if (password == superAdminPassword)
             {
                 passwordValid = true;
-                user.PasswordHash = _passwordHasher.HashPassword(user, password);
+                if (string.IsNullOrWhiteSpace(user.PasswordHash))
+                {
+                    user.PasswordHash = _passwordHasher.HashPassword(user, password);
+                }
             }
         }
 
@@ -185,41 +207,9 @@ public class AppAuthController : ControllerBase
             }
         }
 
-        // Handle lockout: If password is correct, automatically unlock!
-        if (user.LockoutUntil.HasValue && user.LockoutUntil > now)
-        {
-            if (passwordValid)
-            {
-                user.LockoutUntil = null;
-                user.FailedLoginCount = 0;
-                await _db.SaveChangesAsync();
-                _logger.LogInformation("Account {Email} automatically unlocked with valid password.", user.Email);
-            }
-            else
-            {
-                var remainingMinutes = Math.Ceiling((user.LockoutUntil.Value - now).TotalMinutes);
-                _logger.LogWarning("Login attempt on locked account User {UserId} ({Email}) from IP: {IP}", user.Id, user.Email, ip);
-                return StatusCode(StatusCodes.Status423Locked, new AppApiError
-                {
-                    Message = $"Account is temporarily locked due to multiple failed login attempts. Please try again in {remainingMinutes} minute(s)."
-                });
-            }
-        }
-
         if (!passwordValid)
         {
-            user.FailedLoginCount++;
-            if (user.FailedLoginCount >= 5)
-            {
-                user.LockoutUntil = now.AddMinutes(15);
-                _logger.LogWarning("User {UserId} ({Email}) locked out for 15 minutes due to 5 failed login attempts from IP: {IP}", user.Id, user.Email, ip);
-            }
-            else
-            {
-                _logger.LogWarning("Failed password attempt #{Count} for user {UserId} ({Email}) from IP: {IP}", user.FailedLoginCount, user.Id, user.Email, ip);
-            }
-
-            await _db.SaveChangesAsync();
+            _logger.LogWarning("Failed password attempt for user {UserId} ({Email}) from IP: {IP}", user.Id, user.Email, ip);
             return Unauthorized(new AppApiError { Message = "Invalid email or password." });
         }
 

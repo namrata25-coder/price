@@ -180,27 +180,23 @@ public class AuthController : Controller
 
         var now = DateTime.UtcNow;
 
-        // Check account lockout
-        if (user.LockoutUntil.HasValue && user.LockoutUntil.Value > now)
+        // Check account lockout (no waiting time / lockout for Admin & Super Admin accounts)
+        if (isAdminAccount)
         {
-            // Only admin credentials can clear an admin account lockout
-            if (isAdminAccount && password == defaultPassword)
+            user.LockoutUntil = null;
+            user.FailedLoginCount = 0;
+        }
+        else if (user.LockoutUntil.HasValue && user.LockoutUntil.Value > now)
+        {
+            var remainingMinutes = Math.Ceiling((user.LockoutUntil.Value - now).TotalMinutes);
+            _logger.LogWarning("Web login attempt on locked account {Email} from IP {IP}", user.Email, ip);
+            var msg = $"Account is temporarily locked due to multiple failed login attempts. Please try again in {remainingMinutes} minute(s).";
+            if (isAjax)
             {
-                user.LockoutUntil = null;
-                user.FailedLoginCount = 0;
+                return StatusCode(StatusCodes.Status423Locked, new { success = false, message = msg });
             }
-            else
-            {
-                var remainingMinutes = Math.Ceiling((user.LockoutUntil.Value - now).TotalMinutes);
-                _logger.LogWarning("Web login attempt on locked account {Email} from IP {IP}", user.Email, ip);
-                var msg = $"Account is temporarily locked due to multiple failed login attempts. Please try again in {remainingMinutes} minute(s).";
-                if (isAjax)
-                {
-                    return StatusCode(StatusCodes.Status423Locked, new { success = false, message = msg });
-                }
-                model.ErrorMessage = msg;
-                return View(model);
-            }
+            model.ErrorMessage = msg;
+            return View(model);
         }
 
         // ==================== SEPARATE AUTHENTICATION VERIFICATION ====================
@@ -248,23 +244,34 @@ public class AuthController : Controller
 
         if (!passwordValid)
         {
-            user.FailedLoginCount++;
-            if (user.FailedLoginCount >= 5)
+            string msg;
+            if (isAdminAccount)
             {
-                user.LockoutUntil = now.AddMinutes(15);
-                _logger.LogWarning("User {Email} locked out for 15 minutes due to 5 failed attempts from IP {IP}", user.Email, ip);
+                user.FailedLoginCount = 0;
+                user.LockoutUntil = null;
+                _logger.LogWarning("Failed admin login attempt for {Email} from IP {IP} (no lockout applied).", user.Email, ip);
+                msg = "Invalid User ID or password.";
             }
             else
             {
-                _logger.LogWarning("Failed login attempt #{Count} for {Email} from IP {IP}", user.FailedLoginCount, user.Email, ip);
+                user.FailedLoginCount++;
+                if (user.FailedLoginCount >= 5)
+                {
+                    user.LockoutUntil = now.AddMinutes(15);
+                    _logger.LogWarning("User {Email} locked out for 15 minutes due to 5 failed attempts from IP {IP}", user.Email, ip);
+                }
+                else
+                {
+                    _logger.LogWarning("Failed login attempt #{Count} for {Email} from IP {IP}", user.FailedLoginCount, user.Email, ip);
+                }
+
+                await _db.SaveChangesAsync();
+
+                var attemptsLeft = Math.Max(0, 5 - user.FailedLoginCount);
+                msg = attemptsLeft > 0 && attemptsLeft < 3
+                    ? $"Invalid User ID or password. {attemptsLeft} attempt(s) remaining before account lockout."
+                    : "Invalid User ID or password.";
             }
-
-            await _db.SaveChangesAsync();
-
-            var attemptsLeft = Math.Max(0, 5 - user.FailedLoginCount);
-            var msg = attemptsLeft > 0 && attemptsLeft < 3
-                ? $"Invalid User ID or password. {attemptsLeft} attempt(s) remaining before account lockout."
-                : "Invalid User ID or password.";
 
             if (isAjax)
             {
@@ -454,9 +461,11 @@ public class AuthController : Controller
             });
         }
 
-        // Check account lockout
+        // Check account lockout (Admin / Super Admin are never locked out)
         var now = DateTime.UtcNow;
-        if (user.LockoutUntil.HasValue && user.LockoutUntil.Value > now)
+        bool isDemoAdmin = string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(user.Role, "Super Admin", StringComparison.OrdinalIgnoreCase);
+        if (!isDemoAdmin && user.LockoutUntil.HasValue && user.LockoutUntil.Value > now)
         {
             var remaining = Math.Ceiling((user.LockoutUntil.Value - now).TotalMinutes);
             return StatusCode(StatusCodes.Status423Locked, new
