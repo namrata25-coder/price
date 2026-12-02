@@ -49,6 +49,8 @@ public class AppProductController : ControllerBase
         {
             var term = search.Trim();
             query = query.Where(p => p.Name.Contains(term) ||
+                                     (p.ProductCode != null && p.ProductCode.Contains(term)) ||
+                                     (p.Category != null && p.Category.Contains(term)) ||
                                      p.Description.Contains(term) ||
                                      p.Features.Contains(term));
         }
@@ -81,6 +83,24 @@ public class AppProductController : ControllerBase
         if (product == null) return NotFound(AppApiErrorResponse.Fail("Product not found."));
 
         return Ok(AppApiResponse<AppProductDto>.Ok(ToDto(product), "Product retrieved successfully."));
+    }
+
+    /// <summary>GET /api/v1/app/products/categories</summary>
+    [HttpGet("categories")]
+    public async Task<IActionResult> GetCategories()
+    {
+        if (!CanPerform("View")) return Forbidden("You do not have permission to view products.");
+        var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(_db, CurrentUser());
+        return Ok(AppApiResponse<IReadOnlyList<string>>.Ok(categories, "Categories retrieved successfully."));
+    }
+
+    /// <summary>GET /api/v1/app/products/taxes (CGST, IGST, SGST only)</summary>
+    [HttpGet("taxes")]
+    public async Task<IActionResult> GetTaxes()
+    {
+        if (!CanPerform("View")) return Forbidden("You do not have permission to view products.");
+        var taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, CurrentUser());
+        return Ok(AppApiResponse<IReadOnlyList<TaxMaster>>.Ok(taxes, "Product taxes retrieved successfully."));
     }
 
     /// <summary>POST /api/v1/app/products (multipart/form-data with image upload)</summary>
@@ -137,6 +157,11 @@ public class AppProductController : ControllerBase
         if (string.IsNullOrWhiteSpace(input.Name))
             return BadRequest(AppApiErrorResponse.Fail("Product Name is required."));
 
+        var user = CurrentUser();
+        var (taxOk, taxError, resolvedTax) = await ProductLookupHelper.ResolveProductTaxAsync(
+            _db, user, input.TaxId, input.TaxType, input.TaxRate);
+        if (!taxOk) return BadRequest(AppApiErrorResponse.Fail(taxError ?? "Invalid tax selection."));
+
         var file = PortfolioImageHelper.PickFile(input.Image, input.File, Request);
         var imageError = PortfolioImageHelper.ValidateImage(file);
         if (imageError != null) return BadRequest(AppApiErrorResponse.Fail(imageError));
@@ -145,17 +170,22 @@ public class AppProductController : ControllerBase
             ? await PortfolioImageHelper.SaveImageAsync(_env, "products", file)
             : (string.IsNullOrWhiteSpace(input.ImagePath) ? null : input.ImagePath.Trim());
 
-        var user = CurrentUser();
+        var categoryName = await ProductLookupHelper.EnsureCategoryAsync(_db, user, input.Category);
         var product = new Product
         {
             AdminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId(),
             Name = input.Name.Trim(),
+            Date = ProductLookupHelper.NormalizeProductDate(input.Date),
+            Category = categoryName,
+            ProductCode = string.IsNullOrWhiteSpace(input.ProductCode) ? null : input.ProductCode.Trim(),
             Description = (input.Description ?? "").Trim(),
             Features = CleanFeatures(input.Features ?? ""),
             Price = input.Price ?? 0m,
             Url = string.IsNullOrWhiteSpace(input.Url) ? null : input.Url.Trim(),
-            ImagePath = imagePath
+            ImagePath = imagePath,
+            ShareToken = ProductLookupHelper.GenerateShareToken()
         };
+        ProductLookupHelper.ApplyTax(product, resolvedTax);
         _db.Products.Add(product);
 
         try
@@ -183,8 +213,23 @@ public class AppProductController : ControllerBase
             .FirstOrDefaultAsync(p => p.Id == id);
         if (product == null) return NotFound(AppApiErrorResponse.Fail("Product not found."));
 
+        var user = CurrentUser();
+        if (input.TaxId.HasValue || !string.IsNullOrWhiteSpace(input.TaxType))
+        {
+            var (taxOk, taxError, resolvedTax) = await ProductLookupHelper.ResolveProductTaxAsync(
+                _db, user, input.TaxId, input.TaxType, input.TaxRate);
+            if (!taxOk) return BadRequest(AppApiErrorResponse.Fail(taxError ?? "Invalid tax selection."));
+            ProductLookupHelper.ApplyTax(product, resolvedTax);
+        }
+
         if (!string.IsNullOrWhiteSpace(input.Name))
             product.Name = input.Name.Trim();
+        if (input.Date.HasValue)
+            product.Date = ProductLookupHelper.NormalizeProductDate(input.Date);
+        if (input.Category != null)
+            product.Category = await ProductLookupHelper.EnsureCategoryAsync(_db, user, input.Category);
+        if (input.ProductCode != null)
+            product.ProductCode = string.IsNullOrWhiteSpace(input.ProductCode) ? null : input.ProductCode.Trim();
         if (input.Description != null)
             product.Description = input.Description.Trim();
         if (input.Features != null)
@@ -193,6 +238,8 @@ public class AppProductController : ControllerBase
             product.Price = input.Price.Value;
         if (input.Url != null)
             product.Url = string.IsNullOrWhiteSpace(input.Url) ? null : input.Url.Trim();
+        if (string.IsNullOrWhiteSpace(product.ShareToken))
+            product.ShareToken = ProductLookupHelper.GenerateShareToken();
 
         var file = PortfolioImageHelper.PickFile(input.Image, input.File, Request);
         if (file != null)
@@ -249,22 +296,41 @@ public class AppProductController : ControllerBase
         Id = p.Id,
         AdminId = p.AdminId,
         Name = p.Name,
+        Date = p.Date,
+        Category = p.Category,
+        ProductCode = p.ProductCode,
         Description = p.Description,
         Features = p.Features,
         FeatureList = SplitFeatures(p.Features),
         Price = p.Price,
+        TaxId = p.TaxId,
+        TaxName = p.TaxName,
+        TaxType = p.TaxType,
+        TaxRate = p.TaxRate,
+        TaxAmount = ProductLookupHelper.ComputeTaxAmount(p.Price, p.TaxRate),
+        TotalPrice = ProductLookupHelper.ComputeTotalPrice(p.Price, p.TaxRate),
         Url = p.Url,
         ImagePath = p.ImagePath,
-        ImageUrl = PortfolioImageHelper.ToImageUrl(Request, p.ImagePath)
+        ImageUrl = PortfolioImageHelper.ToImageUrl(Request, p.ImagePath),
+        ShareToken = p.ShareToken,
+        ShareUrl = !string.IsNullOrWhiteSpace(p.ShareToken)
+            ? $"{Request.Scheme}://{Request.Host}/Product/Share/{p.Id}?token={Uri.EscapeDataString(p.ShareToken)}"
+            : null
     };
 }
 
 public class AppProductInputModel
 {
     public string? Name { get; set; }
+    public DateTime? Date { get; set; }
+    public string? Category { get; set; }
+    public string? ProductCode { get; set; }
     public string? Description { get; set; }
     public string? Features { get; set; }
     public decimal? Price { get; set; }
+    public int? TaxId { get; set; }
+    public string? TaxType { get; set; }
+    public decimal? TaxRate { get; set; }
     public string? Url { get; set; }
     public string? ImagePath { get; set; }
     public IFormFile? Image { get; set; }
@@ -276,13 +342,24 @@ public class AppProductDto
     public int Id { get; set; }
     public int? AdminId { get; set; }
     public string Name { get; set; } = "";
+    public DateTime? Date { get; set; }
+    public string? Category { get; set; }
+    public string? ProductCode { get; set; }
     public string Description { get; set; } = "";
     public string Features { get; set; } = "";
     public List<string> FeatureList { get; set; } = new();
     public decimal Price { get; set; }
+    public int? TaxId { get; set; }
+    public string? TaxName { get; set; }
+    public string? TaxType { get; set; }
+    public decimal TaxRate { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal TotalPrice { get; set; }
     public string? Url { get; set; }
     public string? ImagePath { get; set; }
     public string? ImageUrl { get; set; }
+    public string? ShareToken { get; set; }
+    public string? ShareUrl { get; set; }
 }
 
 public class AppProductListDto

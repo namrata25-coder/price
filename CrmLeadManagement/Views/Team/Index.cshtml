@@ -531,7 +531,7 @@
             <button type="button" class="team-modal-close" onclick="closeModal('modalMember')" title="Close">&times;</button>
         </div>
 
-        <form method="post" asp-controller="Team" asp-action="SaveMember" id="teamMemberForm" onsubmit="return validateMemberForm(event)">
+        <form method="post" asp-controller="Team" asp-action="SaveMember" id="teamMemberForm" onsubmit="return validateMemberForm(event)" novalidate>
             <input type="hidden" id="memberId" name="id" value="0" />
 
             <div class="team-modal-body">
@@ -1081,6 +1081,14 @@ function validateMemberForm(e) {
         setFieldError("memberRole", "Please select a role.");
         isValid = false;
         if (!firstInvalidField) firstInvalidField = roleInput;
+    } else if (role.toLowerCase() === "sales executive") {
+        const empTypeInput = document.getElementById("memberEmploymentType");
+        const empTypeVal = (empTypeInput ? empTypeInput.value : "").trim();
+        if (!empTypeVal) {
+            setFieldError("memberEmploymentType", "Please select Permanent or Freelancer.");
+            isValid = false;
+            if (!firstInvalidField && empTypeInput) firstInvalidField = empTypeInput;
+        }
     }
 
     // 4. Password validation

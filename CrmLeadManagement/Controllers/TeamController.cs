@@ -106,10 +106,10 @@ public class TeamController : Controller
     [HttpPost]
     public async Task<IActionResult> SaveMember(
         int id,
-        string name,
-        string email,
-        string role,
-        string status,
+        string? name,
+        string? email,
+        string? role,
+        string? status,
         string? password = null,
         string? employmentType = null,
         decimal? basicSalary = null,
@@ -181,11 +181,21 @@ public class TeamController : Controller
         var permsList = roleMaster != null ? roleMaster.GetPermissions() : RoleStore.GetDefaultMatrixTemplate();
         var modulePermsString = string.Join(",", permsList.Where(p => p.View).Select(p => p.Module));
         var assignedRole = roleMaster != null ? roleMaster.RoleName : role;
-        if (!ModelState.IsValid)
+        var numericFields = new[]
+        {
+            nameof(basicSalary),
+            nameof(salesTargetValue),
+            nameof(minimumTargetValue),
+            nameof(belowTargetCommissionPercent),
+            nameof(atOrAboveTargetCommissionPercent)
+        };
+        if (numericFields.Any(f => ModelState.TryGetValue(f, out var entry) && entry.Errors.Count > 0))
         {
             TempData["ErrorMessage"] = "Enter valid numbers for target values and commission rates.";
             return RedirectToAction(nameof(Index));
         }
+
+        employmentType = employmentType?.Trim();
 
         var employmentError = ValidateEmploymentDetails(
             assignedRole,
@@ -204,7 +214,7 @@ public class TeamController : Controller
         var isSalesExecutive = string.Equals(assignedRole, "Sales Executive", StringComparison.OrdinalIgnoreCase);
         var isPermanent = isSalesExecutive && string.Equals(employmentType, "Permanent", StringComparison.OrdinalIgnoreCase);
         var isFreelancer = isSalesExecutive && string.Equals(employmentType, "Freelancer", StringComparison.OrdinalIgnoreCase);
-        var savedEmploymentType = isSalesExecutive ? employmentType : null;
+        var savedEmploymentType = isPermanent ? "Permanent" : (isFreelancer ? "Freelancer" : null);
         var savedSalesTargetValue = isFreelancer ? salesTargetValue : null;
         var savedMinimumTargetValue = isFreelancer ? minimumTargetValue : null;
         var savedBelowTargetCommissionPercent = isFreelancer ? belowTargetCommissionPercent : null;
@@ -252,7 +262,15 @@ public class TeamController : Controller
             newUser.PasswordHash = hasher.HashPassword(newUser, password.Trim());
 
             _db.Users.Add(newUser);
-            await _db.SaveChangesAsync();
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                TempData["ErrorMessage"] = $"Unable to save member '{name}'. Please verify email uniqueness and field values.";
+                return RedirectToAction(nameof(Index));
+            }
 
             if (isPermanent && basicSalary.HasValue)
             {

@@ -27,6 +27,7 @@ public class AppDbContext : DbContext
     public DbSet<AccessToken> AccessTokens => Set<AccessToken>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductCategoryOption> ProductCategoryOptions => Set<ProductCategoryOption>();
     public DbSet<PortfolioService> PortfolioServices => Set<PortfolioService>();
     public DbSet<IndustryDemoLink> IndustryDemoLinks => Set<IndustryDemoLink>();
     public DbSet<EmployeeSalary> EmployeeSalaries => Set<EmployeeSalary>();
@@ -135,11 +136,26 @@ public class AppDbContext : DbContext
             product.ToTable("Products");
             product.HasKey(p => p.Id);
             product.Property(p => p.Price).HasPrecision(18, 2);
+            product.Property(p => p.TaxRate).HasPrecision(18, 2);
             product.Property(p => p.Name).IsRequired().HasMaxLength(200);
+            product.Property(p => p.Category).HasMaxLength(200);
+            product.Property(p => p.ProductCode).HasMaxLength(100);
+            product.Property(p => p.TaxName).HasMaxLength(100);
+            product.Property(p => p.TaxType).HasMaxLength(20);
+            product.Property(p => p.ShareToken).HasMaxLength(64);
             product.Property(p => p.Description).IsRequired().HasMaxLength(4000);
             product.Property(p => p.Features).IsRequired().HasMaxLength(4000);
             product.Property(p => p.Url).HasMaxLength(2048);
             product.HasIndex(p => p.AdminId);
+            product.HasIndex(p => p.ProductCode);
+        });
+
+        modelBuilder.Entity<ProductCategoryOption>(cat =>
+        {
+            cat.ToTable("ProductCategoryOptions");
+            cat.HasKey(c => c.Id);
+            cat.Property(c => c.Name).IsRequired().HasMaxLength(200);
+            cat.HasIndex(c => c.AdminId);
         });
 
         modelBuilder.Entity<PortfolioService>(service =>

@@ -1,14 +1,82 @@
 @model ProductInputModel
+@{
+    var categories = ViewData["Categories"] as IReadOnlyList<string> ?? Array.Empty<string>();
+    var taxes = ViewData["ProductTaxes"] as IReadOnlyList<TaxMaster> ?? Array.Empty<TaxMaster>();
+    var taxGroups = new[] { "CGST", "IGST", "SGST" };
+    var effectiveDate = (Model.Date ?? DateTime.Today).ToString("yyyy-MM-dd");
+}
 <div asp-validation-summary="ModelOnly"
      style="color:#dc2626;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:10px 12px;margin-bottom:1rem;"></div>
 
-<div style="margin-bottom:1.1rem;">
-    <label asp-for="Name" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
-        Product Name <span style="color:#ef4444;">*</span>
-    </label>
-    <input asp-for="Name" maxlength="200" placeholder="Enter product name"
-           style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;" />
-    <span asp-validation-for="Name" style="color:#ef4444;font-size:12px;display:block;"></span>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;margin-bottom:1.1rem;">
+    <div>
+        <label asp-for="Name" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
+            Product Name <span style="color:#ef4444;">*</span>
+        </label>
+        <input asp-for="Name" maxlength="200" placeholder="Enter product name"
+               style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;" />
+        <span asp-validation-for="Name" style="color:#ef4444;font-size:12px;display:block;"></span>
+    </div>
+
+    <div>
+        <label asp-for="Date" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
+            Date
+        </label>
+        <input asp-for="Date" type="date" value="@effectiveDate"
+               style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;" />
+        <span asp-validation-for="Date" style="color:#ef4444;font-size:12px;display:block;"></span>
+    </div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;margin-bottom:1.1rem;">
+    <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <label asp-for="Category" style="font-size:13px;font-weight:600;color:var(--ink-700);margin:0;">
+                Category <span style="color:#ef4444;">*</span>
+            </label>
+            <button type="button" onclick="toggleQuickAddCategory()"
+                    style="background:none;border:none;color:var(--brand-600,#2563eb);font-size:12px;font-weight:600;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:4px;">
+                <i class="bi bi-plus-circle"></i> Add Category
+            </button>
+        </div>
+        <select asp-for="Category" id="Category" required
+                style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;background:#fff;">
+            <option value="">-- Select Dynamic Category --</option>
+            @foreach (var cat in categories)
+            {
+                <option value="@cat">@cat</option>
+            }
+        </select>
+        <div id="quickCategoryBox" style="display:none;margin-top:8px;gap:6px;align-items:center;">
+            <input type="text" id="newCategoryInput" maxlength="200" placeholder="Enter new category name..."
+                   style="flex:1;padding:7px 10px;border:1.5px solid var(--brand-400,#60a5fa);border-radius:8px;font-size:12.5px;" />
+            <button type="button" onclick="saveQuickCategory()"
+                    style="padding:7px 12px;background:var(--brand-600,#2563eb);color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                Save
+            </button>
+            <button type="button" onclick="toggleQuickAddCategory(false)"
+                    style="padding:7px 10px;background:#f3f4f6;color:#374151;border:1px solid #d1d5db;border-radius:8px;font-size:12px;cursor:pointer;">
+                Cancel
+            </button>
+        </div>
+        <small id="quickCategoryStatus" style="display:none;font-size:11.5px;margin-top:4px;"></small>
+        <span asp-validation-for="Category" style="color:#ef4444;font-size:12px;display:block;"></span>
+    </div>
+
+    <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <label asp-for="ProductCode" style="font-size:13px;font-weight:600;color:var(--ink-700);margin:0;">
+                Product Code / SKU ID
+            </label>
+            <button type="button" onclick="generateSkuCode()"
+                    style="background:none;border:none;color:var(--brand-600,#2563eb);font-size:12px;font-weight:600;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:4px;">
+                <i class="bi bi-magic"></i> Auto SKU
+            </button>
+        </div>
+        <input asp-for="ProductCode" id="ProductCode" maxlength="100" placeholder="e.g. PRD-1001 / SKU-CRM-01"
+               style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;" />
+        <span asp-validation-for="ProductCode" style="color:#ef4444;font-size:12px;display:block;"></span>
+    </div>
 </div>
 
 <div style="margin-bottom:1.1rem;">
@@ -30,15 +98,40 @@
     <span asp-validation-for="Features" style="color:#ef4444;font-size:12px;display:block;"></span>
 </div>
 
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.1rem;">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin-bottom:1.1rem;">
     <div>
         <label asp-for="Price" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
-            Price <span style="color:#ef4444;">*</span>
+            Price (₹) <span style="color:#ef4444;">*</span>
         </label>
-        <input asp-for="Price" type="number" min="0" step="0.01" placeholder="0.00"
+        <input asp-for="Price" id="Price" type="number" min="0" step="0.01" placeholder="0.00"
                style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;" />
         <span asp-validation-for="Price" style="color:#ef4444;font-size:12px;display:block;"></span>
     </div>
+
+    <div>
+        <label asp-for="TaxId" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
+            Tax
+        </label>
+        <select asp-for="TaxId" id="TaxId"
+                style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;background:#fff;">
+            <option value="">-- Select Tax --</option>
+            @foreach (var taxGroup in taxGroups)
+            {
+                var groupItems = taxes.Where(t => string.Equals(t.TaxType, taxGroup, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (groupItems.Count > 0)
+                {
+                    <optgroup label="@taxGroup">
+                        @foreach (var t in groupItems)
+                        {
+                            <option value="@t.Id">@t.TaxName (@t.TaxRate.ToString("0.##")%)</option>
+                        }
+                    </optgroup>
+                }
+            }
+        </select>
+        <span asp-validation-for="TaxId" style="color:#ef4444;font-size:12px;display:block;"></span>
+    </div>
+
     <div>
         <label asp-for="Url" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
             Product URL
@@ -73,14 +166,89 @@
 </div>
 
 <script>
-    var imgInput = document.querySelector('input[type=file][name=Image]');
-    if (imgInput) {
-        imgInput.addEventListener('change', function (e) {
-            var file = e.target.files && e.target.files[0];
-            var preview = document.getElementById('imagePreview');
-            if (!file || !preview) { if (preview) preview.style.display = 'none'; return; }
-            preview.src = URL.createObjectURL(file);
-            preview.style.display = 'block';
-        });
+    (function () {
+        var imgInput = document.querySelector('input[type=file][name=Image]');
+        if (imgInput) {
+            imgInput.addEventListener('change', function (e) {
+                var file = e.target.files && e.target.files[0];
+                var preview = document.getElementById('imagePreview');
+                if (!file || !preview) { if (preview) preview.style.display = 'none'; return; }
+                preview.src = URL.createObjectURL(file);
+                preview.style.display = 'block';
+            });
+        }
+    })();
+
+    function generateSkuCode() {
+        var nameEl = document.getElementById('Name');
+        var codeEl = document.getElementById('ProductCode');
+        if (!codeEl) return;
+
+        var prefix = 'PRD';
+        if (nameEl && nameEl.value) {
+            var letters = nameEl.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 3);
+            if (letters.length >= 2) prefix = letters;
+        }
+        var rand = Math.floor(1000 + Math.random() * 9000);
+        codeEl.value = 'SKU-' + prefix + '-' + rand;
+    }
+
+    function toggleQuickAddCategory(forceShow) {
+        var box = document.getElementById('quickCategoryBox');
+        var status = document.getElementById('quickCategoryStatus');
+        if (!box) return;
+        var show = typeof forceShow === 'boolean' ? forceShow : (box.style.display === 'none' || !box.style.display);
+        box.style.display = show ? 'flex' : 'none';
+        if (status) status.style.display = 'none';
+        if (show) {
+            var inp = document.getElementById('newCategoryInput');
+            if (inp) { inp.value = ''; inp.focus(); }
+        }
+    }
+
+    async function saveQuickCategory() {
+        var inp = document.getElementById('newCategoryInput');
+        var sel = document.getElementById('Category');
+        var status = document.getElementById('quickCategoryStatus');
+        if (!inp || !sel) return;
+
+        var name = (inp.value || '').trim();
+        if (!name) {
+            if (status) { status.textContent = 'Enter a category name.'; status.style.color = '#dc2626'; status.style.display = 'block'; }
+            return;
+        }
+
+        var tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+        var body = new URLSearchParams();
+        body.append('name', name);
+        if (tokenInput) body.append('__RequestVerificationToken', tokenInput.value);
+
+        try {
+            var res = await fetch('/Product/AddCategory', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: body.toString()
+            });
+            var data = await res.json();
+            if (!res.ok || !data.success) {
+                if (status) { status.textContent = data.message || 'Could not save category.'; status.style.color = '#dc2626'; status.style.display = 'block'; }
+                return;
+            }
+
+            // Rebuild options from server response and select the newly added category
+            sel.innerHTML = '<option value="">-- Select Dynamic Category --</option>';
+            (data.categories || []).forEach(function (c) {
+                var opt = document.createElement('option');
+                opt.value = c;
+                opt.textContent = c;
+                if (c.toLowerCase() === (data.category || '').toLowerCase()) opt.selected = true;
+                sel.appendChild(opt);
+            });
+
+            toggleQuickAddCategory(false);
+            if (status) { status.textContent = 'Category "' + data.category + '" added & selected.'; status.style.color = '#059669'; status.style.display = 'block'; }
+        } catch (err) {
+            if (status) { status.textContent = 'Network error while saving category.'; status.style.color = '#dc2626'; status.style.display = 'block'; }
+        }
     }
 </script>

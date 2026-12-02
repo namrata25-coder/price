@@ -9,4 +9,6 @@ public class ProductListViewModel
     public int TotalCount { get; set; }
     public int TotalPages { get; set; }
     public ProductInputModel Input { get; set; } = new();
+    public IReadOnlyList<string> Categories { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<TaxMaster> Taxes { get; set; } = Array.Empty<TaxMaster>();
 }

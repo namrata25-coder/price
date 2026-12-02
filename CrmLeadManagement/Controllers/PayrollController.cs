@@ -1,5 +1,6 @@
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Security;
+using CrmLeadManagement.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +33,7 @@ public class PayrollController : Controller
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
         var (selectedMonth, selectedYear) = GetPeriod(month, year);
+        await PayrollAchievementService.SyncMonthlyAchievementsAsync(_db, adminId, new[] { (selectedMonth, selectedYear) });
         var records = await _db.PayrollRecords.AsNoTracking()
             .Where(r => r.AdminId == adminId && r.PeriodMonth == selectedMonth && r.PeriodYear == selectedYear)
             .OrderBy(r => r.EmployeeName)
@@ -51,6 +53,7 @@ public class PayrollController : Controller
     public async Task<IActionResult> EmployeeSalary(int? editId = null)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        await PayrollAchievementService.SyncMonthlyAchievementsAsync(_db, adminId);
         var model = new PayrollPageViewModel
         {
             Employees = await GetEmployees(adminId),
@@ -165,12 +168,11 @@ public class PayrollController : Controller
         decimal? minimumTarget,
         decimal? maximumTarget,
         decimal? belowTargetPercent,
-        decimal? aboveTargetPercent,
-        decimal? achievedTarget)
+        decimal? aboveTargetPercent)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
 
-        if (minimumTarget < 0 || maximumTarget < 0 || achievedTarget < 0)
+        if (minimumTarget < 0 || maximumTarget < 0)
         {
             TempData["ErrorMessage"] = "Target values cannot be negative.";
             return RedirectToAction(nameof(EmployeeSalary));
@@ -197,10 +199,12 @@ public class PayrollController : Controller
         freelancer.SalesTargetValue = maximumTarget;
         freelancer.BelowTargetCommissionPercent = belowTargetPercent;
         freelancer.AtOrAboveTargetCommissionPercent = aboveTargetPercent;
-        freelancer.AchievedTargetValue = achievedTarget;
         await _db.SaveChangesAsync();
 
-        TempData["SuccessMessage"] = $"Freelancer target & commission profile saved for {freelancer.Name}.";
+        // Keep Achieved Target & unpaid payroll synced automatically from invoice payments
+        await PayrollAchievementService.SyncMonthlyAchievementsAsync(_db, adminId);
+
+        TempData["SuccessMessage"] = $"Freelancer target & commission profile saved for {freelancer.Name}. Achieved Target is synced automatically from received payments.";
         return RedirectToAction(nameof(EmployeeSalary));
     }
 
@@ -529,6 +533,7 @@ public class PayrollController : Controller
             }
         }
 
+        await PayrollAchievementService.SyncMonthlyAchievementsAsync(_db, adminId, new[] { (month, year) });
         var freelancers = await BuildFreelancerPayrollRowsAsync(adminId, month, year, new List<PayrollRecord>());
         foreach (var freelancer in freelancers.Where(f => !existingSet.Contains(f.EmployeeId)))
         {
@@ -580,21 +585,13 @@ public class PayrollController : Controller
     public async Task<IActionResult> SaveFreelancerPayroll(
         int employeeId,
         int month,
-        int year,
-        decimal? achievedTarget,
-        bool useAuto = false)
+        int year)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
         if (!IsValidPeriod(month, year))
         {
             TempData["ErrorMessage"] = "Select a valid payroll month and year.";
             return RedirectToAction(nameof(Index));
-        }
-
-        if (!useAuto && (!achievedTarget.HasValue || achievedTarget.Value < 0))
-        {
-            TempData["ErrorMessage"] = "Achieved target must be zero or greater.";
-            return RedirectToAction(nameof(Index), new { month, year });
         }
 
         var freelancer = await _db.Users.FirstOrDefaultAsync(u =>
@@ -618,16 +615,14 @@ public class PayrollController : Controller
             return RedirectToAction(nameof(Index), new { month, year });
         }
 
-        decimal finalAchieved;
-        if (useAuto)
+        // Always calculate Achieved Target dynamically from received invoice payments for the selected month/year
+        var autoRows = await BuildFreelancerPayrollRowsAsync(adminId, month, year, new List<PayrollRecord>());
+        var row = autoRows.FirstOrDefault(r => r.EmployeeId == employeeId);
+        var finalAchieved = row?.AutoAchievedTarget ?? 0m;
+
+        var now = DateTime.Today;
+        if (month == now.Month && year == now.Year)
         {
-            freelancer.AchievedTargetValue = null;
-            var autoRows = await BuildFreelancerPayrollRowsAsync(adminId, month, year, new List<PayrollRecord>());
-            finalAchieved = autoRows.FirstOrDefault(r => r.EmployeeId == employeeId)?.AutoAchievedTarget ?? 0m;
-        }
-        else
-        {
-            finalAchieved = achievedTarget!.Value;
             freelancer.AchievedTargetValue = finalAchieved;
         }
 
@@ -683,8 +678,7 @@ public class PayrollController : Controller
         }
 
         await _db.SaveChangesAsync();
-        var modeLabel = useAuto ? "Dynamic CRM Sales" : "Manual";
-        TempData["SuccessMessage"] = $"Freelancer payroll updated for {freelancer.Name} ({modeLabel}): Achieved ₹{finalAchieved:N2} × {appliedRate:0.##}% = ₹{calculatedSalary:N2}.";
+        TempData["SuccessMessage"] = $"Freelancer payroll synced from received payments for {freelancer.Name}: Achieved ₹{finalAchieved:N2} × {appliedRate:0.##}% = ₹{calculatedSalary:N2}.";
         return RedirectToAction(nameof(Index), new { month, year });
     }
 
@@ -818,111 +812,12 @@ public class PayrollController : Controller
     private static bool IsValidInputDate(DateTime value) =>
         value.Year >= 2000 && value.Year <= DateTime.Today.Year + 5;
 
-    private async Task<List<FreelancerPayrollRow>> BuildFreelancerPayrollRowsAsync(
+    private Task<List<FreelancerPayrollRow>> BuildFreelancerPayrollRowsAsync(
         int adminId,
         int month,
         int year,
-        List<PayrollRecord> existingRecords)
-    {
-        var freelancers = await _db.Users.AsNoTracking()
-            .Where(u => u.AdminId == adminId &&
-                        u.Status == "Active" &&
-                        u.EmploymentType == "Freelancer")
-            .OrderBy(u => u.Name)
-            .ToListAsync();
-
-        if (freelancers.Count == 0)
-            return new List<FreelancerPayrollRow>();
-
-        var leads = await _db.Leads.AsNoTracking()
-            .Where(l => l.AdminId == adminId && l.AssignedTo != null && l.AssignedTo != "")
-            .Select(l => new { l.LeadId, l.LeadName, l.AssignedTo })
-            .ToListAsync();
-
-        var invoices = await _db.WorkInvoices.AsNoTracking()
-            .Include(i => i.Payments)
-            .Where(i => i.AdminId == adminId)
-            .ToListAsync();
-
-        var freelancerSales = new Dictionary<int, decimal>();
-        foreach (var freelancer in freelancers)
-        {
-            var fName = (freelancer.Name ?? "").Trim();
-            var fEmail = (freelancer.Email ?? "").Trim();
-            var assignedLeads = leads.Where(l =>
-                string.Equals(l.AssignedTo?.Trim(), fName, StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrEmpty(fEmail) && string.Equals(l.AssignedTo?.Trim(), fEmail, StringComparison.OrdinalIgnoreCase)))
-                .ToList();
-
-            var leadIds = assignedLeads.Select(l => l.LeadId).Where(id => !string.IsNullOrWhiteSpace(id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var leadNames = assignedLeads.Select(l => l.LeadName).Where(n => !string.IsNullOrWhiteSpace(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            decimal total = 0m;
-            foreach (var inv in invoices)
-            {
-                bool matchesLead = (!string.IsNullOrWhiteSpace(inv.ClientId) && leadIds.Contains(inv.ClientId.Trim())) ||
-                                   (!string.IsNullOrWhiteSpace(inv.ClientName) && leadNames.Contains(inv.ClientName.Trim()));
-                if (!matchesLead) continue;
-
-                if (inv.Payments != null && inv.Payments.Count > 0)
-                {
-                    foreach (var p in inv.Payments)
-                    {
-                        if (DateTime.TryParse(p.PaymentDate, out var pDate) && pDate.Month == month && pDate.Year == year)
-                        {
-                            total += p.Amount;
-                        }
-                    }
-                }
-                else if (inv.PaidAmount > 0)
-                {
-                    var dateStr = !string.IsNullOrWhiteSpace(inv.PaymentDate) ? inv.PaymentDate : inv.InvoiceDate;
-                    if (DateTime.TryParse(dateStr, out var iDate) && iDate.Month == month && iDate.Year == year)
-                    {
-                        total += inv.PaidAmount;
-                    }
-                }
-            }
-
-            freelancerSales[freelancer.Id] = total;
-        }
-
-        var recordMap = existingRecords.ToDictionary(r => r.EmployeeId, r => r);
-        var rows = new List<FreelancerPayrollRow>(freelancers.Count);
-        foreach (var freelancer in freelancers)
-        {
-            var autoAchieved = freelancerSales.GetValueOrDefault(freelancer.Id, 0m);
-            var isManual = freelancer.AchievedTargetValue.HasValue;
-            var achieved = isManual ? freelancer.AchievedTargetValue!.Value : autoAchieved;
-            var minTarget = freelancer.MinimumTargetValue ?? 0m;
-            var maxTarget = freelancer.SalesTargetValue ?? 0m;
-            var belowPct = freelancer.BelowTargetCommissionPercent ?? 8m;
-            var abovePct = freelancer.AtOrAboveTargetCommissionPercent ?? 10m;
-            var appliedRate = achieved >= minTarget ? abovePct : belowPct;
-            var calculatedSalary = decimal.Round(achieved * appliedRate / 100m, 2, MidpointRounding.AwayFromZero);
-
-            recordMap.TryGetValue(freelancer.Id, out var existingRecord);
-            rows.Add(new FreelancerPayrollRow
-            {
-                EmployeeId = freelancer.Id,
-                EmployeeName = freelancer.Name ?? "",
-                EmployeeEmail = freelancer.Email ?? "",
-                MinimumTarget = minTarget,
-                MaximumTarget = maxTarget,
-                BelowTargetPercent = belowPct,
-                AboveTargetPercent = abovePct,
-                AutoAchievedTarget = autoAchieved,
-                AchievedTarget = achieved,
-                IsManualOverride = isManual,
-                AppliedRatePercent = appliedRate,
-                CalculatedSalary = calculatedSalary,
-                IsAlreadyProcessed = existingRecord != null,
-                IsPaid = existingRecord != null && existingRecord.Status == "Paid"
-            });
-        }
-
-        return rows;
-    }
+        List<PayrollRecord> existingRecords) =>
+        PayrollAchievementService.BuildFreelancerPayrollRowsAsync(_db, adminId, month, year, existingRecords);
 
     private void SetPage(string title, string activePage)
     {

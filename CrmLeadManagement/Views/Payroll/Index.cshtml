@@ -117,7 +117,7 @@
                 <div class="payroll-panel-heading">
                     <div>
                         <h2>Freelancer Target &amp; Commission</h2>
-                        <p>Enter Achieved Target to calculate Freelancer salary. Rate: &ge; Min Target &rarr; Above %, &lt; Min Target &rarr; Below %.</p>
+                        <p>Achieved Target is calculated automatically each month from received invoice payments. Rate: &ge; Min Target &rarr; Above %, &lt; Min Target &rarr; Below %.</p>
                     </div>
                     <span class="payroll-count">@Model.Freelancers.Count freelancer(s)</span>
                 </div>
@@ -129,7 +129,7 @@
                                 <th class="text-end">Min Target</th>
                                 <th class="text-end">Max Target</th>
                                 <th class="text-end">Below / Above %</th>
-                                <th style="min-width:170px;">Achieved Target</th>
+                                <th class="text-end" style="min-width:170px;">Achieved Target (Auto)</th>
                                 <th class="text-end">Rate</th>
                                 <th class="text-end">Calculated Salary</th>
                                 <th>Action</th>
@@ -138,10 +138,7 @@
                         <tbody>
                         @foreach (var f in Model.Freelancers)
                         {
-                            var invCulture = System.Globalization.CultureInfo.InvariantCulture;
-                            <tr data-min-target="@f.MinimumTarget.ToString(invCulture)"
-                                data-below-pct="@f.BelowTargetPercent.ToString(invCulture)"
-                                data-above-pct="@f.AboveTargetPercent.ToString(invCulture)">
+                            <tr>
                                 <td>
                                     <div class="payroll-person">
                                         <span class="payroll-avatar">@(string.IsNullOrWhiteSpace(f.EmployeeName) ? "?" : f.EmployeeName.Substring(0, 1).ToUpperInvariant())</span>
@@ -151,24 +148,12 @@
                                 <td class="text-end">₹@f.MinimumTarget.ToString("N2", currency)</td>
                                 <td class="text-end">₹@f.MaximumTarget.ToString("N2", currency)</td>
                                 <td class="text-end">@f.BelowTargetPercent.ToString("0.##")% / @f.AboveTargetPercent.ToString("0.##")%</td>
-                                <td>
-                                    <form asp-action="SaveFreelancerPayroll" method="post" id="freelancerForm-@f.EmployeeId" style="display:flex;gap:6px;align-items:center;">
-                                        <input type="hidden" name="employeeId" value="@f.EmployeeId" />
-                                        <input type="hidden" name="month" value="@Model.Month" />
-                                        <input type="hidden" name="year" value="@Model.Year" />
-                                        <input type="number"
-                                               name="achievedTarget"
-                                               value="@f.AchievedTarget.ToString("0.##", invCulture)"
-                                               min="0"
-                                               step="0.01"
-                                               class="form-control form-control-sm"
-                                               style="width:130px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font-weight:600;"
-                                               oninput="recalcFreelancerRow(this)"
-                                               @(f.IsPaid ? "readonly" : "") />
-                                    </form>
+                                <td class="text-end">
+                                    <div style="font-weight:700;color:var(--ink-900);">₹@f.AchievedTarget.ToString("N2", currency)</div>
+                                    <div style="font-size:11px;color:#059669;font-weight:600;">Auto (Paid Invoices)</div>
                                 </td>
-                                <td class="text-end js-freelancer-rate" style="font-weight:700;color:#2563eb;">@f.AppliedRatePercent.ToString("0.##")%</td>
-                                <td class="text-end payroll-amount js-freelancer-salary">₹@f.CalculatedSalary.ToString("N2", currency)</td>
+                                <td class="text-end" style="font-weight:700;color:#2563eb;">@f.AppliedRatePercent.ToString("0.##")%</td>
+                                <td class="text-end payroll-amount">₹@f.CalculatedSalary.ToString("N2", currency)</td>
                                 <td>
                                     @if (f.IsPaid)
                                     {
@@ -176,9 +161,14 @@
                                     }
                                     else
                                     {
-                                        <button type="submit" form="freelancerForm-@f.EmployeeId" class="btn btn-sm btn-primary">
-                                            <i class="bi bi-check2"></i> Update
-                                        </button>
+                                        <form asp-action="SaveFreelancerPayroll" method="post" style="display:inline;">
+                                            <input type="hidden" name="employeeId" value="@f.EmployeeId" />
+                                            <input type="hidden" name="month" value="@Model.Month" />
+                                            <input type="hidden" name="year" value="@Model.Year" />
+                                            <button type="submit" class="btn btn-sm btn-primary">
+                                                <i class="bi bi-arrow-repeat"></i> Sync
+                                            </button>
+                                        </form>
                                     }
                                 </td>
                             </tr>
@@ -345,7 +335,7 @@
             <div class="payroll-panel-heading">
                 <div>
                     <h2>Freelancer salary &amp; target profiles</h2>
-                    <p>Manage Minimum Target, Maximum Target, Commission %, and Achieved Target for Freelancers.</p>
+                    <p>Manage Minimum Target, Maximum Target, and Commission % for Freelancers. Achieved Target is calculated automatically from received invoice payments.</p>
                 </div>
                 <span class="payroll-count">@Model.Freelancers.Count freelancer(s)</span>
             </div>
@@ -358,7 +348,7 @@
                             <th style="min-width:120px;">Max Target (₹)</th>
                             <th style="min-width:95px;">Below %</th>
                             <th style="min-width:95px;">Above %</th>
-                            <th style="min-width:125px;">Achieved (₹)</th>
+                            <th class="text-end" style="min-width:135px;">Achieved (Auto)</th>
                             <th class="text-end">Rate</th>
                             <th class="text-end">Est. Salary</th>
                             <th>Action</th>
@@ -388,7 +378,10 @@
                             <td><input type="number" form="flProfile-@f.EmployeeId" name="maximumTarget" value="@f.MaximumTarget.ToString("0.##", invCulture)" min="0" step="0.01" class="form-control form-control-sm" style="width:110px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;" /></td>
                             <td><input type="number" form="flProfile-@f.EmployeeId" name="belowTargetPercent" value="@f.BelowTargetPercent.ToString("0.##", invCulture)" min="0" max="100" step="0.01" class="form-control form-control-sm" style="width:85px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;" /></td>
                             <td><input type="number" form="flProfile-@f.EmployeeId" name="aboveTargetPercent" value="@f.AboveTargetPercent.ToString("0.##", invCulture)" min="0" max="100" step="0.01" class="form-control form-control-sm" style="width:85px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;" /></td>
-                            <td><input type="number" form="flProfile-@f.EmployeeId" name="achievedTarget" value="@f.AchievedTarget.ToString("0.##", invCulture)" min="0" step="0.01" class="form-control form-control-sm" style="width:115px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;" /></td>
+                            <td class="text-end">
+                                <div style="font-weight:700;color:var(--ink-900);">₹@f.AchievedTarget.ToString("N2", currency)</div>
+                                <div style="font-size:11px;color:#059669;font-weight:600;">Auto (Monthly)</div>
+                            </td>
                             <td class="text-end" style="font-weight:700;color:#2563eb;">@f.AppliedRatePercent.ToString("0.##")%</td>
                             <td class="text-end payroll-amount">₹@f.CalculatedSalary.ToString("N2", currency)</td>
                             <td><button type="submit" form="flProfile-@f.EmployeeId" class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> Save</button></td>

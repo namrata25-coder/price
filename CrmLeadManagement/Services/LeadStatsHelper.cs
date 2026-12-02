@@ -14,10 +14,6 @@ namespace CrmLeadManagement.Services;
 /// </summary>
 public static class LeadStatsHelper
 {
-    // Existing CRM fallback commission percentages (matching PayrollController.cs defaults)
-    private const decimal DefaultMinCommissionPercent = 8m;
-    private const decimal DefaultMaxCommissionPercent = 10m;
-
     public static async Task<LeadStatsResponseDto> BuildStatsAsync(
         AppDbContext db,
         ClaimsPrincipal principal,
@@ -38,14 +34,17 @@ public static class LeadStatsHelper
         var (productCount, serviceCount, industryCount) =
             await LoadPortfolioCountsAsync(db, currentUser, isSuperAdmin, scopedAdminFilter);
 
-        // 3. Employees, Sales Executive targets & expected salary, and Permanent employee salaries
+        // 3. Employees, Sales Executive targets & expected/total/remaining values, and Permanent employee salaries
         var employees = await LoadScopedEmployeesAsync(db, currentUser, isSuperAdmin, scopedAdminFilter, filter);
         var salariesByEmpId = await LoadLatestSalariesAsync(db, employees);
+        var payrollTotals = await LoadEmployeePayrollTotalsAsync(
+            db, employees, isSuperAdmin, effectiveAdminId, filter.Month, filter.Year);
 
         var employeeStats = BuildEmployeeStats(employees);
         var salesExecutives = BuildSalesExecutiveDetails(
-            employees, leads, salariesByEmpId, invoices, filter.Month, filter.Year);
+            employees, leads, salariesByEmpId, invoices, payrollTotals, filter.Month, filter.Year);
         var permanentSalaries = BuildPermanentSalaryDetails(employees, salariesByEmpId);
+        var freelancerStatistics = BuildFreelancerStatistics(employees, leads, payrollTotals);
 
         return new LeadStatsResponseDto
         {
@@ -59,7 +58,8 @@ public static class LeadStatsHelper
             IndustryCount = industryCount,
             EmployeeStats = employeeStats,
             SalesExecutives = salesExecutives,
-            PermanentEmployeeSalaries = permanentSalaries
+            PermanentEmployeeSalaries = permanentSalaries,
+            FreelancerStatistics = freelancerStatistics
         };
     }
 
@@ -234,6 +234,55 @@ public static class LeadStatsHelper
             .ToDictionary(g => g.Key, g => g.First());
     }
 
+    private static async Task<Dictionary<int, decimal>> LoadEmployeePayrollTotalsAsync(
+        AppDbContext db,
+        List<UserRoleEntry> employees,
+        bool isSuperAdmin,
+        int? effectiveAdminId,
+        int? month,
+        int? year)
+    {
+        var employeeIds = employees
+            .Select(e => e.Id)
+            .Distinct()
+            .ToList();
+
+        if (employeeIds.Count == 0)
+            return new Dictionary<int, decimal>();
+
+        var query = db.PayrollRecords.AsNoTracking()
+            .Where(r => employeeIds.Contains(r.EmployeeId));
+
+        if (effectiveAdminId.HasValue)
+        {
+            query = query.Where(r => r.AdminId == effectiveAdminId.Value);
+        }
+        else if (!isSuperAdmin)
+        {
+            return new Dictionary<int, decimal>();
+        }
+
+        if (month.HasValue && month.Value >= 1 && month.Value <= 12)
+        {
+            query = query.Where(r => r.PeriodMonth == month.Value);
+        }
+
+        if (year.HasValue && year.Value >= 2000)
+        {
+            query = query.Where(r => r.PeriodYear == year.Value);
+        }
+
+        var records = await query
+            .Select(r => new { r.Id, r.AdminId, r.EmployeeId, r.PeriodYear, r.PeriodMonth, r.BasicSalary })
+            .ToListAsync();
+
+        return records
+            .DistinctBy(r => r.Id)
+            .DistinctBy(r => (r.AdminId, r.EmployeeId, r.PeriodYear, r.PeriodMonth))
+            .GroupBy(r => r.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.Sum(r => Math.Max(0m, r.BasicSalary)));
+    }
+
     private static async Task<List<WorkInvoice>> LoadScopedInvoicesAsync(
         AppDbContext db,
         bool isSuperAdmin,
@@ -272,11 +321,19 @@ public static class LeadStatsHelper
         List<Lead> leads,
         Dictionary<int, EmployeeSalary> salariesByEmpId,
         List<WorkInvoice> invoices,
+        Dictionary<int, decimal> payrollTotalByEmpId,
         int? month,
         int? year)
     {
         var executives = employees
-            .Where(e => string.Equals(e.Role, "Sales Executive", StringComparison.OrdinalIgnoreCase))
+            .Where(e => !string.Equals(e.Role, "Admin", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(e.Role, "Super Admin", StringComparison.OrdinalIgnoreCase) &&
+                        (string.Equals(e.Role, "Sales Executive", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(e.EmploymentType, "Freelancer", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(e.EmploymentType, "Permanent", StringComparison.OrdinalIgnoreCase) ||
+                         salariesByEmpId.ContainsKey(e.Id)))
+            .DistinctBy(e => e.Id)
+            .OrderBy(e => e.Name)
             .ToList();
 
         var results = new List<SalesExecutiveTargetDetailDto>(executives.Count);
@@ -289,75 +346,204 @@ public static class LeadStatsHelper
 
             // Eligible leads: all non-Lost leads generated/assigned to this executive
             var eligibleLeads = execLeads.Where(l => !IsLostLead(l)).ToList();
-            var eligibleLeadValue = eligibleLeads.Sum(l => ResolveLeadValue(l, invoices));
-
-            // Reuse CRM configured min/max commission rates (or CRM Payroll defaults 8% / 10%)
-            var (minCommissionPct, maxCommissionPct) = ResolveCommissionRates(exec);
-            var minExpectedSalary = decimal.Round(eligibleLeadValue * minCommissionPct / 100m, 2, MidpointRounding.AwayFromZero);
-            var maxExpectedSalary = decimal.Round(eligibleLeadValue * maxCommissionPct / 100m, 2, MidpointRounding.AwayFromZero);
-
-            var autoAchieved = CalculateAutoAchievedSales(execLeads, invoices, month, year);
-            var effectiveAchieved = exec.AchievedTargetValue ?? autoAchieved;
-
-            var maxTarget = exec.SalesTargetValue;
-            var minTarget = exec.MinimumTargetValue;
-            var completionPct = maxTarget.HasValue && maxTarget.Value > 0m
-                ? decimal.Round((effectiveAchieved / maxTarget.Value) * 100m, 2, MidpointRounding.AwayFromZero)
-                : 0m;
-
-            bool isFreelancer = string.Equals(exec.EmploymentType, "Freelancer", StringComparison.OrdinalIgnoreCase);
-            bool isPermanent = string.Equals(exec.EmploymentType, "Permanent", StringComparison.OrdinalIgnoreCase);
-
-            decimal? appliedRate = null;
-            decimal? estimatedCommission = null;
-            if (isFreelancer)
-            {
-                appliedRate = effectiveAchieved >= (minTarget ?? 0m) ? maxCommissionPct : minCommissionPct;
-                estimatedCommission = decimal.Round(effectiveAchieved * appliedRate.Value / 100m, 2, MidpointRounding.AwayFromZero);
-            }
 
             salariesByEmpId.TryGetValue(exec.Id, out var salary);
-            PermanentEmployeeSalaryDetailDto? salaryDetail = (isPermanent || salary != null)
+            bool isFreelancer = string.Equals(exec.EmploymentType, "Freelancer", StringComparison.OrdinalIgnoreCase);
+            bool isPermanent = string.Equals(exec.EmploymentType, "Permanent", StringComparison.OrdinalIgnoreCase) ||
+                               (!isFreelancer && salary != null);
+
+            decimal? monthlyMinTarget = null;
+            decimal? monthlyMaxTarget = null;
+            decimal? achievedTarget = null;
+            decimal? belowPct = null;
+            decimal? abovePct = null;
+            decimal? expectedValue = null;
+            decimal? totalValue = null;
+            decimal? remainingValue = null;
+
+            if (isFreelancer)
+            {
+                var autoAchieved = CalculateAutoAchievedSales(execLeads, invoices, month, year);
+                achievedTarget = decimal.Round(
+                    (month.HasValue || year.HasValue) ? autoAchieved : (exec.AchievedTargetValue ?? autoAchieved),
+                    2,
+                    MidpointRounding.AwayFromZero);
+
+                // ExpectedValue = 10% of Requirement Form Budget (never Payroll target)
+                var requirementBudget = eligibleLeads.Sum(ResolveRequirementBudget);
+                expectedValue = decimal.Round(requirementBudget * 10m / 100m, 2, MidpointRounding.AwayFromZero);
+
+                // TotalValue = already calculated Payroll salary from existing PayrollRecords
+                totalValue = decimal.Round(payrollTotalByEmpId.GetValueOrDefault(exec.Id, 0m), 2, MidpointRounding.AwayFromZero);
+                remainingValue = decimal.Round(expectedValue.Value - totalValue.Value, 2, MidpointRounding.AwayFromZero);
+
+                monthlyMinTarget = exec.MinimumTargetValue;
+                monthlyMaxTarget = exec.SalesTargetValue;
+                belowPct = exec.BelowTargetCommissionPercent;
+                abovePct = exec.AtOrAboveTargetCommissionPercent;
+            }
+
+            PermanentEmployeeSalaryDetailDto? salaryDetail = !isFreelancer && (isPermanent || salary != null)
                 ? ToSalaryDto(exec, salary)
                 : null;
 
-            var execName = exec.Name ?? "";
+            var leadDetails = execLeads.Select(l => new SalesExecutiveLeadDetailDto
+            {
+                Id = l.Id,
+                LeadId = l.LeadId,
+                LeadName = l.LeadName,
+                CompanyName = l.CompanyName,
+                MobileNumber = l.MobileNumber,
+                Email = l.Email,
+                Location = l.Location,
+                LeadStatus = l.LeadStatus,
+                Priority = l.Priority,
+                Source = l.Source,
+                AssignedTo = l.AssignedTo,
+                CreatedDate = l.CreatedDate,
+                AssignedDate = l.AssignedDate,
+                FollowUpDate = l.FollowUpDate,
+                RequirementBudget = ResolveRequirementBudget(l),
+                Requirements = l.Requirements?.DistinctBy(r => r.Id).ToList() ?? new List<RequirementEntry>()
+            }).ToList();
+
             results.Add(new SalesExecutiveTargetDetailDto
             {
                 EmployeeId = exec.Id,
-                EmployeeName = execName,
-                Name = execName,
+                EmployeeName = exec.Name ?? "",
                 Email = exec.Email ?? "",
                 Status = exec.Status ?? "Active",
-                EmploymentType = exec.EmploymentType,
+                EmploymentType = exec.EmploymentType ?? (isPermanent ? "Permanent" : null),
                 IsPermanent = isPermanent,
                 TotalAssignedLeads = execLeads.Count,
                 ConvertedLeads = convertedCount,
                 PendingLeads = pendingCount,
                 LostLeads = lostCount,
                 EligibleLeadCount = eligibleLeads.Count,
-                TotalEligibleLeadValue = eligibleLeadValue,
-                MinimumCommissionPercentage = minCommissionPct,
-                MaximumCommissionPercentage = maxCommissionPct,
-                MinimumExpectedSalary = minExpectedSalary,
-                MaximumExpectedSalary = maxExpectedSalary,
-                AssignedLeadsCount = execLeads.Count,
-                WonLeadsCount = convertedCount,
-                MinimumTargetValue = minTarget,
-                MaximumTargetValue = maxTarget,
-                ManualAchievedTargetValue = exec.AchievedTargetValue,
-                AutoAchievedTargetValue = autoAchieved,
-                EffectiveAchievedTargetValue = effectiveAchieved,
-                TargetCompletionPercent = completionPct,
-                BelowTargetCommissionPercent = exec.BelowTargetCommissionPercent,
-                AtOrAboveTargetCommissionPercent = exec.AtOrAboveTargetCommissionPercent,
-                AppliedCommissionPercent = appliedRate,
-                EstimatedCommissionAmount = estimatedCommission,
-                SalaryDetail = salaryDetail
+                MonthlyMinimumTarget = monthlyMinTarget,
+                MonthlyMaximumTarget = monthlyMaxTarget,
+                AchievedTarget = achievedTarget,
+                BelowTargetCommissionPercent = belowPct,
+                AtOrAboveTargetCommissionPercent = abovePct,
+                ExpectedValue = expectedValue,
+                TotalValue = totalValue,
+                RemainingValue = remainingValue,
+                SalaryDetail = salaryDetail,
+                Leads = leadDetails
             });
         }
 
         return results;
+    }
+
+    private static List<FreelancerLeadStatDto> BuildFreelancerStatistics(
+        List<UserRoleEntry> employees,
+        List<Lead> leads,
+        Dictionary<int, decimal> payrollTotalByEmpId)
+    {
+        var freelancers = employees
+            .Where(e => string.Equals(e.EmploymentType, "Freelancer", StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(e => e.Id)
+            .OrderBy(e => e.Name)
+            .ToList();
+
+        if (freelancers.Count == 0)
+            return new List<FreelancerLeadStatDto>();
+
+        var budgetByFreelancerId = freelancers.ToDictionary(f => f.Id, _ => 0m);
+
+        // Assign each eligible qualified (non-Lost) lead to at most one Freelancer to avoid duplicates.
+        foreach (var lead in leads.DistinctBy(l => l.Id))
+        {
+            if (!IsEligibleQualifiedLead(lead))
+                continue;
+
+            var matchedFreelancerId = ResolveAssignedFreelancerId(lead, freelancers);
+            if (!matchedFreelancerId.HasValue)
+                continue;
+
+            var requirementBudget = ResolveRequirementBudget(lead);
+            if (requirementBudget > 0m)
+            {
+                budgetByFreelancerId[matchedFreelancerId.Value] += requirementBudget;
+            }
+        }
+
+        var results = new List<FreelancerLeadStatDto>(freelancers.Count);
+        foreach (var f in freelancers)
+        {
+            var totalBudget = budgetByFreelancerId.GetValueOrDefault(f.Id, 0m);
+            var expectedValue = decimal.Round(totalBudget * 10m / 100m, 2, MidpointRounding.AwayFromZero);
+            var totalValue = decimal.Round(payrollTotalByEmpId.GetValueOrDefault(f.Id, 0m), 2, MidpointRounding.AwayFromZero);
+            var remainingValue = decimal.Round(expectedValue - totalValue, 2, MidpointRounding.AwayFromZero);
+
+            results.Add(new FreelancerLeadStatDto
+            {
+                EmployeeId = f.Id,
+                EmployeeName = f.Name ?? "",
+                EmploymentType = "Freelancer",
+                ExpectedValue = expectedValue,
+                TotalValue = totalValue,
+                RemainingValue = remainingValue
+            });
+        }
+
+        return results;
+    }
+
+    private static int? ResolveAssignedFreelancerId(Lead lead, List<UserRoleEntry> freelancers)
+    {
+        var assigned = lead.AssignedTo?.Trim();
+        if (string.IsNullOrWhiteSpace(assigned))
+            return null;
+
+        var scoped = freelancers
+            .Where(f => !lead.AdminId.HasValue || !f.AdminId.HasValue || f.AdminId == lead.AdminId)
+            .ToList();
+
+        var byId = scoped.FirstOrDefault(f =>
+            string.Equals(f.Id.ToString(CultureInfo.InvariantCulture), assigned, StringComparison.OrdinalIgnoreCase));
+        if (byId != null) return byId.Id;
+
+        var byEmail = scoped.FirstOrDefault(f =>
+            !string.IsNullOrWhiteSpace(f.Email) &&
+            string.Equals(f.Email.Trim(), assigned, StringComparison.OrdinalIgnoreCase));
+        if (byEmail != null) return byEmail.Id;
+
+        var byName = scoped.FirstOrDefault(f =>
+            !string.IsNullOrWhiteSpace(f.Name) &&
+            string.Equals(f.Name.Trim(), assigned, StringComparison.OrdinalIgnoreCase));
+        return byName?.Id;
+    }
+
+    private static bool IsEligibleQualifiedLead(Lead lead)
+    {
+        if (IsLostLead(lead))
+            return false;
+
+        var status = lead.LeadStatus?.Trim();
+        if (string.IsNullOrWhiteSpace(status))
+            return false;
+
+        return string.Equals(status, "Qualified", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(status, "Proposal Sent", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(status, "Negotiation", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(status, "Won", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(status, "Converted", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static decimal ResolveRequirementBudget(Lead lead)
+    {
+        if (lead.Requirements == null || lead.Requirements.Count == 0)
+            return 0m;
+
+        return lead.Requirements
+            .DistinctBy(r => r.Id)
+            .Where(r => !string.Equals(r.Status?.Trim(), "Lost", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(r.Status?.Trim(), "Cancelled", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(r.Status?.Trim(), "Canceled", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(r.Status?.Trim(), "Rejected", StringComparison.OrdinalIgnoreCase))
+            .Sum(r => ParseMoney(r.Budget));
     }
 
     private static List<PermanentEmployeeSalaryDetailDto> BuildPermanentSalaryDetails(
@@ -408,13 +594,6 @@ public static class LeadStatsHelper
         var status = lead.LeadStatus?.Trim();
         return string.Equals(status, "Won", StringComparison.OrdinalIgnoreCase) ||
                string.Equals(status, "Converted", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static (decimal MinRate, decimal MaxRate) ResolveCommissionRates(UserRoleEntry exec)
-    {
-        var rawMin = exec.BelowTargetCommissionPercent ?? DefaultMinCommissionPercent;
-        var rawMax = exec.AtOrAboveTargetCommissionPercent ?? DefaultMaxCommissionPercent;
-        return rawMin <= rawMax ? (rawMin, rawMax) : (rawMax, rawMin);
     }
 
     /// <summary>

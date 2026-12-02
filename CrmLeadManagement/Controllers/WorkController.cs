@@ -773,9 +773,10 @@ public class WorkController : Controller
         var tax = Math.Round(taxableAmount * (taxRate / 100m), 2);
         var grandTotal = taxableAmount + tax;
 
+        WorkInvoice? savedInv;
         if (invoiceId == 0)
         {
-            var inv = new WorkInvoice
+            savedInv = new WorkInvoice
             {
                 ProjectId     = projectId,
                 MilestoneId   = milestoneId > 0 ? milestoneId : null,
@@ -795,38 +796,41 @@ public class WorkController : Controller
                 CreatedDate   = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm"),
                 AdminId       = project?.AdminId ?? currentUser?.GetEffectiveAdminId()
             };
-            _db.WorkInvoices.Add(inv);
+            _db.WorkInvoices.Add(savedInv);
         }
         else
         {
-            var inv = await _db.WorkInvoices.FindAsync(invoiceId);
-            if (inv is not null)
+            savedInv = await _db.WorkInvoices.Include(i => i.Payments).FirstOrDefaultAsync(i => i.Id == invoiceId);
+            if (savedInv is not null)
             {
-                inv.MilestoneId   = milestoneId > 0 ? milestoneId : null;
-                inv.InvoiceDate   = invoiceDate?.Trim() ?? inv.InvoiceDate;
-                inv.DueDate       = dueDate?.Trim() ?? "";
-                inv.Amount        = amount;
-                inv.TaxRate       = taxRate;
-                inv.Tax           = tax;
-                inv.Discount      = discount;
-                inv.GrandTotal    = grandTotal;
-                inv.PaymentStatus = string.IsNullOrWhiteSpace(paymentStatus) ? inv.PaymentStatus : paymentStatus;
-                inv.PaymentDate   = paymentDate?.Trim() ?? "";
-                inv.Notes         = notes?.Trim() ?? "";
+                savedInv.MilestoneId   = milestoneId > 0 ? milestoneId : null;
+                savedInv.InvoiceDate   = invoiceDate?.Trim() ?? savedInv.InvoiceDate;
+                savedInv.DueDate       = dueDate?.Trim() ?? "";
+                savedInv.Amount        = amount;
+                savedInv.TaxRate       = taxRate;
+                savedInv.Tax           = tax;
+                savedInv.Discount      = discount;
+                savedInv.GrandTotal    = grandTotal;
+                savedInv.PaymentStatus = string.IsNullOrWhiteSpace(paymentStatus) ? savedInv.PaymentStatus : paymentStatus;
+                savedInv.PaymentDate   = paymentDate?.Trim() ?? "";
+                savedInv.Notes         = notes?.Trim() ?? "";
             }
         }
         await _db.SaveChangesAsync();
+        await CrmLeadManagement.Services.PayrollAchievementService.SyncForInvoiceAsync(_db, savedInv);
         return RedirectToAction(nameof(ProjectDetails), new { id = projectId, tab = "invoice" });
     }
 
     [HttpPost]
     public async Task<IActionResult> DeleteInvoice(int id, int projectId)
     {
-        var inv = await _db.WorkInvoices.FindAsync(id);
+        var inv = await _db.WorkInvoices.Include(i => i.Payments).FirstOrDefaultAsync(i => i.Id == id);
         if (inv is not null)
         {
+            var paymentDates = inv.Payments.Select(p => p.PaymentDate).ToArray();
             _db.WorkInvoices.Remove(inv);
             await _db.SaveChangesAsync();
+            await CrmLeadManagement.Services.PayrollAchievementService.SyncForInvoiceAsync(_db, inv, paymentDates);
         }
         return RedirectToAction(nameof(ProjectDetails), new { id = projectId, tab = "invoice" });
     }
@@ -1278,7 +1282,7 @@ public class WorkController : Controller
     }
 
     [HttpPost]
-    public async Task<IActionResult> SaveMember(int id, string name, string email, string role, string status, string? password = null, string? returnUrl = null)
+    public async Task<IActionResult> SaveMember(int id, string? name, string? email, string? role, string? status, string? password = null, string? returnUrl = null)
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = await _db.Users.FirstOrDefaultAsync(u => u.Email == authEmail);
@@ -1311,6 +1315,25 @@ public class WorkController : Controller
         role = string.IsNullOrWhiteSpace(role) ? "Team Member" : role.Trim();
         status = string.IsNullOrWhiteSpace(status) ? "Active" : status.Trim();
 
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            TempData["ErrorMessage"] = "Full name is required.";
+            return RedirectToAction(nameof(Members));
+        }
+
+        if (string.IsNullOrWhiteSpace(email) || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email))
+        {
+            TempData["ErrorMessage"] = "A valid email address is required.";
+            return RedirectToAction(nameof(Members));
+        }
+
+        var duplicateEmail = await _db.Users.AnyAsync(u => u.Email != null && u.Email.ToLower() == email && u.Id != id);
+        if (duplicateEmail)
+        {
+            TempData["ErrorMessage"] = $"Email address '{email}' is already in use by another team member.";
+            return RedirectToAction(nameof(Members));
+        }
+
         if (id != 0)
         {
             var targetUser = await _db.Users.FindAsync(id);
@@ -1322,41 +1345,67 @@ public class WorkController : Controller
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(name))
+        var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<UserRoleEntry>();
+        if (id == 0)
         {
-            var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<UserRoleEntry>();
-            if (id == 0)
+            var effectiveAdminId = currentUser?.GetEffectiveAdminId();
+            if (effectiveAdminId.HasValue && effectiveAdminId.Value > 0)
             {
-                var newUser = new UserRoleEntry
+                var (allowed, reason, _, _) = await _limitService.CanAddUserAsync(effectiveAdminId.Value);
+                if (!allowed)
                 {
-                    Name = name,
-                    Email = email,
-                    Role = role,
-                    Status = status,
-                    AdminId = currentUser?.GetEffectiveAdminId(),
-                    CreatedAt = DateTime.UtcNow
-                };
-                var pw = !string.IsNullOrWhiteSpace(password) ? password.Trim() : CrmLeadManagement.Security.PasswordGenerator.Generate();
-                newUser.PasswordHash = hasher.HashPassword(newUser, pw);
-                _db.Users.Add(newUser);
-            }
-            else
-            {
-                var user = await _db.Users.FindAsync(id);
-                if (user is not null)
-                {
-                    user.Name = name;
-                    user.Email = email;
-                    user.Role = role;
-                    user.Status = status;
-                    if (!string.IsNullOrWhiteSpace(password))
-                    {
-                        user.PasswordHash = hasher.HashPassword(user, password.Trim());
-                        user.LastPasswordChangeAt = DateTime.UtcNow;
-                    }
+                    TempData["ErrorMessage"] = reason;
+                    return RedirectToAction(nameof(Members));
                 }
             }
+
+            var roleMaster = await _db.RoleMasters.FirstOrDefaultAsync(r => r.RoleName.ToLower() == role.ToLower());
+            var permsList = roleMaster != null ? roleMaster.GetPermissions() : RoleStore.GetDefaultMatrixTemplate();
+            var modulePermsString = string.Join(",", permsList.Where(p => p.View).Select(p => p.Module));
+
+            var newUser = new UserRoleEntry
+            {
+                Name = name,
+                Email = email,
+                Role = role,
+                Status = status,
+                ModulePermissions = modulePermsString,
+                AdminId = effectiveAdminId,
+                AdminCode = currentUser?.AdminCode,
+                CompanyName = currentUser?.CompanyName,
+                CreatedAt = DateTime.UtcNow
+            };
+            var pw = !string.IsNullOrWhiteSpace(password) ? password.Trim() : CrmLeadManagement.Security.PasswordGenerator.Generate();
+            newUser.PasswordHash = hasher.HashPassword(newUser, pw);
+            _db.Users.Add(newUser);
+        }
+        else
+        {
+            var user = await _db.Users.FindAsync(id);
+            if (user is not null)
+            {
+                user.Name = name;
+                user.Email = email;
+                user.Role = role;
+                user.Status = status;
+                if (!string.IsNullOrWhiteSpace(password))
+                {
+                    user.PasswordHash = hasher.HashPassword(user, password.Trim());
+                    user.LastPasswordChangeAt = DateTime.UtcNow;
+                }
+            }
+        }
+
+        try
+        {
             await _db.SaveChangesAsync();
+            TempData["SuccessMessage"] = id == 0
+                ? $"Team member '{name}' added successfully."
+                : $"Team member '{name}' updated successfully.";
+        }
+        catch (DbUpdateException)
+        {
+            TempData["ErrorMessage"] = $"Unable to save member '{name}'. Please ensure the email is unique.";
         }
 
         if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))

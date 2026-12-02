@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using CrmLeadManagement.Models;
+using CrmLeadManagement.Models.Dtos;
 using CrmLeadManagement.Security;
 using CrmLeadManagement.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -20,6 +21,14 @@ public class LeadController : Controller
         _db = db;
         _paymentService = paymentService;
         _limitService = limitService;
+    }
+
+    // GET /Lead/Stats - Web endpoint returning LeadStatsResponseDto with tenant & role scoping
+    [HttpGet]
+    public async Task<IActionResult> Stats([FromQuery] LeadStatsRequest? filter)
+    {
+        var stats = await LeadStatsHelper.BuildStatsAsync(_db, User, filter);
+        return Json(stats);
     }
 
     private void PopulateTenantQuotaInfo(UserRoleEntry? currentUser, int? overrideAdminId = null)

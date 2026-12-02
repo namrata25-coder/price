@@ -1,13 +1,24 @@
 @model Product
+@using CrmLeadManagement.Services
 @{
     ViewData["Title"] = "Product Details";
     ViewData["ActivePage"] = "PortfolioProduct";
     var canEdit   = ViewData["CanEditProduct"] is true;
     var canDelete = ViewData["CanDeleteProduct"] is true;
+    var shareUrl  = ViewData["ShareUrl"] as string ?? Url.Action("Share", "Product", new { id = Model.Id, token = Model.ShareToken }, Context.Request.Scheme) ?? "";
     var featureLines = (Model.Features ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var taxAmount = ProductLookupHelper.ComputeTaxAmount(Model.Price, Model.TaxRate);
+    var totalPrice = ProductLookupHelper.ComputeTotalPrice(Model.Price, Model.TaxRate);
+    var taxDisplay = !string.IsNullOrWhiteSpace(Model.TaxType)
+        ? $"{Model.TaxName} ({Model.TaxType} - {Model.TaxRate:0.##}%)"
+        : "No Tax (0%)";
+    var waShareText = $"*{Model.Name}*" + (!string.IsNullOrWhiteSpace(Model.ProductCode) ? $" ({Model.ProductCode})" : "")
+        + (!string.IsNullOrWhiteSpace(Model.Category) ? $"\nCategory: {Model.Category}" : "")
+        + (Model.Date.HasValue ? $"\nDate: {Model.Date.Value:dd MMM yyyy}" : "")
+        + $"\nBase Price: ₹{Model.Price:N2}\nTax: {taxDisplay}\nFinal Price: ₹{totalPrice:N2}\n\nView full product details:\n{shareUrl}";
 }
 
-<div style="max-width:860px;margin:0 auto;padding:1.75rem 1.75rem;">
+<div style="max-width:920px;margin:0 auto;padding:1.75rem 1.75rem;">
 
     @* ── Header ── *@
     <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;">
@@ -21,28 +32,67 @@
                 <i class="bi bi-chevron-right" style="font-size:10px;"></i>
                 <span style="color:var(--ink-700);">Product Details</span>
             </nav>
-            <h1 style="font-size:1.55rem;font-weight:800;color:var(--ink-900);margin:0;display:flex;align-items:center;gap:10px;">
+            <h1 style="font-size:1.55rem;font-weight:800;color:var(--ink-900);margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                 <span style="width:38px;height:38px;background:linear-gradient(135deg,#10b981,#34d399);border-radius:10px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:17px;flex-shrink:0;">
                     <i class="bi bi-box-seam"></i>
                 </span>
                 @Model.Name
+                @if (!string.IsNullOrWhiteSpace(Model.ProductCode))
+                {
+                    <span style="font-size:12px;font-family:monospace;padding:3px 10px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;color:#334155;">@Model.ProductCode</span>
+                }
             </h1>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
             @if (canEdit)
             {
                 <a asp-action="Edit" asp-route-id="@Model.Id"
-                   style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;background:var(--brand-600,#2563eb);color:#fff;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none;transition:background .15s;"
-                   onmouseover="this.style.background='var(--brand-700,#1d4ed8)'" onmouseout="this.style.background='var(--brand-600,#2563eb)'">
+                   style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;background:var(--brand-600,#2563eb);color:#fff;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none;">
                     <i class="bi bi-pencil-fill"></i> Edit
                 </a>
             }
             <a asp-action="Index"
-               style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;background:#fff;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;font-weight:600;color:var(--ink-700);text-decoration:none;"
-               onmouseover="this.style.background='#f9fafb'" onmouseout="this.style.background='#fff'">
+               style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;background:#fff;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;font-weight:600;color:var(--ink-700);text-decoration:none;">
                 <i class="bi bi-arrow-left"></i> Back
             </a>
         </div>
+    </div>
+
+    @* ── Quick Share Full Detail Page Toolbar ── *@
+    <div style="background:linear-gradient(135deg,#eff6ff,#ecfdf5);border:1px solid #bfdbfe;border-radius:12px;padding:1rem 1.25rem;margin-bottom:1.25rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+            <div>
+                <div style="font-size:13.5px;font-weight:800;color:#1e3a8a;display:flex;align-items:center;gap:7px;">
+                    <i class="bi bi-share-fill" style="color:#2563eb;"></i> Quick Share Full Product Detail Page
+                </div>
+                <div style="font-size:12px;color:#475569;margin-top:2px;">
+                    Share this public full detail page link directly with clients or leads (no login required to view).
+                </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <button type="button" onclick="copyDetailShareUrl()"
+                        style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;">
+                    <i class="bi bi-clipboard"></i> <span id="copyDetailBtnText">Copy Share Link</span>
+                </button>
+                <a href="https://wa.me/?text=@Uri.EscapeDataString(waShareText)" target="_blank" rel="noopener noreferrer"
+                   style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;background:#16a34a;color:#fff;border-radius:8px;font-size:12.5px;font-weight:600;text-decoration:none;">
+                    <i class="bi bi-whatsapp"></i> WhatsApp
+                </a>
+                <a href="mailto:?subject=@Uri.EscapeDataString($"Product Details: {Model.Name}")&body=@Uri.EscapeDataString(waShareText)"
+                   style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;background:#0284c7;color:#fff;border-radius:8px;font-size:12.5px;font-weight:600;text-decoration:none;">
+                    <i class="bi bi-envelope-fill"></i> Email
+                </a>
+                <button type="button" onclick="nativeDetailShare()"
+                        style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;">
+                    <i class="bi bi-send-fill"></i> Quick Share
+                </button>
+                <a href="@shareUrl" target="_blank" rel="noopener noreferrer"
+                   style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;font-weight:600;text-decoration:none;">
+                    <i class="bi bi-box-arrow-up-right"></i> Public View
+                </a>
+            </div>
+        </div>
+        <input id="detailShareUrlInput" type="hidden" value="@shareUrl" />
     </div>
 
     @* ── Main Card ── *@
@@ -68,21 +118,49 @@
             </div>
         }
 
-        @* Top Row: Name + Price *@
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;border-bottom:1px solid var(--line,#e5e7eb);">
-            <div style="padding:1.25rem 1.5rem;border-right:1px solid var(--line,#e5e7eb);">
-                <div style="font-size:11px;font-weight:700;color:var(--ink-400);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;display:flex;align-items:center;gap:6px;">
-                    <i class="bi bi-box-seam" style="color:var(--brand-600,#2563eb);"></i> Product Name
-                </div>
-                <div style="font-size:1.1rem;font-weight:800;color:var(--ink-900);">@Model.Name</div>
+        @* Meta Grid: Name, SKU, Category, Date *@
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));border-bottom:1px solid var(--line,#e5e7eb);">
+            <div style="padding:1.15rem 1.5rem;border-right:1px solid var(--line,#e5e7eb);">
+                <div style="font-size:11px;font-weight:700;color:var(--ink-400);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;">Product Name</div>
+                <div style="font-size:1.05rem;font-weight:800;color:var(--ink-900);">@Model.Name</div>
             </div>
-            <div style="padding:1.25rem 1.5rem;">
-                <div style="font-size:11px;font-weight:700;color:var(--ink-400);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;display:flex;align-items:center;gap:6px;">
-                    <i class="bi bi-currency-dollar" style="color:#10b981;"></i> Price
+            <div style="padding:1.15rem 1.5rem;border-right:1px solid var(--line,#e5e7eb);">
+                <div style="font-size:11px;font-weight:700;color:var(--ink-400);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;">Product Code / SKU ID</div>
+                <div style="font-size:14px;font-weight:700;color:var(--ink-800);font-family:monospace;">@(string.IsNullOrWhiteSpace(Model.ProductCode) ? "—" : Model.ProductCode)</div>
+            </div>
+            <div style="padding:1.15rem 1.5rem;border-right:1px solid var(--line,#e5e7eb);">
+                <div style="font-size:11px;font-weight:700;color:var(--ink-400);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;">Category</div>
+                <div>
+                    @if (!string.IsNullOrWhiteSpace(Model.Category))
+                    {
+                        <span style="display:inline-block;padding:3px 10px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:14px;font-size:12.5px;font-weight:600;">@Model.Category</span>
+                    }
+                    else
+                    {
+                        <span style="color:var(--ink-400);">—</span>
+                    }
                 </div>
-                <div style="font-size:1.5rem;font-weight:800;color:var(--ink-900);">
-                    ₹@Model.Price.ToString("N2")
-                </div>
+            </div>
+            <div style="padding:1.15rem 1.5rem;">
+                <div style="font-size:11px;font-weight:700;color:var(--ink-400);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;">Date</div>
+                <div style="font-size:14px;font-weight:600;color:var(--ink-800);">@(Model.Date.HasValue ? Model.Date.Value.ToString("dd MMM yyyy") : "—")</div>
+            </div>
+        </div>
+
+        @* Pricing & Tax Breakdown *@
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));border-bottom:1px solid var(--line,#e5e7eb);background:#fafdfc;">
+            <div style="padding:1.15rem 1.5rem;border-right:1px solid var(--line,#e5e7eb);">
+                <div style="font-size:11px;font-weight:700;color:var(--ink-400);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;">Base Price</div>
+                <div style="font-size:1.3rem;font-weight:800;color:var(--ink-900);">₹@Model.Price.ToString("N2")</div>
+            </div>
+            <div style="padding:1.15rem 1.5rem;border-right:1px solid var(--line,#e5e7eb);">
+                <div style="font-size:11px;font-weight:700;color:var(--ink-400);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;">Tax (CGST / IGST / SGST)</div>
+                <div style="font-size:14px;font-weight:700;color:#2563eb;">@taxDisplay</div>
+                <div style="font-size:12px;color:var(--ink-500);margin-top:2px;">Tax Amount: ₹@taxAmount.ToString("N2")</div>
+            </div>
+            <div style="padding:1.15rem 1.5rem;">
+                <div style="font-size:11px;font-weight:700;color:var(--ink-400);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;">Final Price (Incl. Tax)</div>
+                <div style="font-size:1.45rem;font-weight:800;color:#059669;">₹@totalPrice.ToString("N2")</div>
             </div>
         </div>
 
@@ -153,8 +231,7 @@
                       onsubmit="return confirm('Are you sure you want to permanently delete &quot;@Html.Raw(Model.Name.Replace("\"","\\\""))&quot;? This action cannot be undone.');">
                     @Html.AntiForgeryToken()
                     <button type="submit"
-                            style="display:inline-flex;align-items:center;gap:7px;padding:9px 18px;background:#dc2626;color:#fff;border:none;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s;"
-                            onmouseover="this.style.background='#b91c1c'" onmouseout="this.style.background='#dc2626'">
+                            style="display:inline-flex;align-items:center;gap:7px;padding:9px 18px;background:#dc2626;color:#fff;border:none;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;">
                         <i class="bi bi-trash3-fill"></i> Delete Product
                     </button>
                 </form>
@@ -162,3 +239,30 @@
         </div>
     }
 </div>
+
+<script>
+    function copyDetailShareUrl() {
+        var val = document.getElementById('detailShareUrlInput').value;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(val);
+        }
+        var txt = document.getElementById('copyDetailBtnText');
+        if (txt) {
+            txt.textContent = 'Copied!';
+            setTimeout(function () { txt.textContent = 'Copy Share Link'; }, 2000);
+        }
+    }
+
+    function nativeDetailShare() {
+        var val = document.getElementById('detailShareUrlInput').value;
+        if (navigator.share) {
+            navigator.share({
+                title: '@Html.Raw(Model.Name.Replace("'", "\\'")) - Product Details',
+                text: 'Check out @Html.Raw(Model.Name.Replace("'", "\\'"))',
+                url: val
+            }).catch(function () { });
+        } else {
+            copyDetailShareUrl();
+        }
+    }
+</script>

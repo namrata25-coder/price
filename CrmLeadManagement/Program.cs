@@ -387,17 +387,53 @@ using (var scope = app.Services.CreateScope())
                         Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         AdminId INT NULL,
                         Name NVARCHAR(200) NOT NULL,
+                        Date DATETIME2 NULL,
+                        Category NVARCHAR(200) NULL,
+                        ProductCode NVARCHAR(100) NULL,
                         Description NVARCHAR(4000) NOT NULL,
                         Features NVARCHAR(4000) NOT NULL,
                         Price DECIMAL(18,2) NOT NULL,
+                        TaxId INT NULL,
+                        TaxName NVARCHAR(100) NULL,
+                        TaxType NVARCHAR(20) NULL,
+                        TaxRate DECIMAL(18,2) NOT NULL DEFAULT 0,
                         Url NVARCHAR(2048) NULL,
-                        ImagePath NVARCHAR(500) NULL
+                        ImagePath NVARCHAR(500) NULL,
+                        ShareToken NVARCHAR(64) NULL
                     );
                     CREATE INDEX IX_Products_AdminId ON Products (AdminId);
+                    CREATE INDEX IX_Products_ProductCode ON Products (ProductCode);
                 END
 
                 IF COL_LENGTH('Products', 'ImagePath') IS NULL
                     ALTER TABLE Products ADD ImagePath NVARCHAR(500) NULL;
+                IF COL_LENGTH('Products', 'Date') IS NULL
+                    ALTER TABLE Products ADD Date DATETIME2 NULL;
+                IF COL_LENGTH('Products', 'Category') IS NULL
+                    ALTER TABLE Products ADD Category NVARCHAR(200) NULL;
+                IF COL_LENGTH('Products', 'ProductCode') IS NULL
+                    ALTER TABLE Products ADD ProductCode NVARCHAR(100) NULL;
+                IF COL_LENGTH('Products', 'TaxId') IS NULL
+                    ALTER TABLE Products ADD TaxId INT NULL;
+                IF COL_LENGTH('Products', 'TaxName') IS NULL
+                    ALTER TABLE Products ADD TaxName NVARCHAR(100) NULL;
+                IF COL_LENGTH('Products', 'TaxType') IS NULL
+                    ALTER TABLE Products ADD TaxType NVARCHAR(20) NULL;
+                IF COL_LENGTH('Products', 'TaxRate') IS NULL
+                    ALTER TABLE Products ADD TaxRate DECIMAL(18,2) NOT NULL DEFAULT 0;
+                IF COL_LENGTH('Products', 'ShareToken') IS NULL
+                    ALTER TABLE Products ADD ShareToken NVARCHAR(64) NULL;
+
+                IF OBJECT_ID(N'ProductCategoryOptions', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE ProductCategoryOptions (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NULL,
+                        Name NVARCHAR(200) NOT NULL,
+                        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE()
+                    );
+                    CREATE INDEX IX_ProductCategoryOptions_AdminId ON ProductCategoryOptions (AdminId);
+                END
             ");
 
             db.Database.ExecuteSqlRaw(@"

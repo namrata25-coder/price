@@ -8,6 +8,16 @@ public class ProductInputModel : IValidatableObject
     [StringLength(200, ErrorMessage = "Product name can be at most 200 characters.")]
     public string Name { get; set; } = "";
 
+    [DataType(DataType.Date)]
+    public DateTime? Date { get; set; } = DateTime.Today;
+
+    [Required(ErrorMessage = "Please select a category.")]
+    [StringLength(200, ErrorMessage = "Category can be at most 200 characters.")]
+    public string? Category { get; set; }
+
+    [StringLength(100, ErrorMessage = "Product Code / SKU ID can be at most 100 characters.")]
+    public string? ProductCode { get; set; }
+
     [Required(ErrorMessage = "Description is required.")]
     [StringLength(4000, ErrorMessage = "Description can be at most 4000 characters.")]
     public string Description { get; set; } = "";
@@ -19,6 +29,13 @@ public class ProductInputModel : IValidatableObject
     [Required(ErrorMessage = "Price is required.")]
     [Range(typeof(decimal), "0", "9999999999999999.99", ErrorMessage = "Price must be 0 or more.")]
     public decimal Price { get; set; }
+
+    public int? TaxId { get; set; }
+
+    [StringLength(20)]
+    public string? TaxType { get; set; }
+
+    public decimal? TaxRate { get; set; }
 
     private string? _url;
 

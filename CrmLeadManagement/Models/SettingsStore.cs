@@ -536,6 +536,7 @@ public static class SettingsStore
                 new TaxMaster { TaxName = "GST 12%", TaxType = "GST", TaxRate = 12.00m, Description = "12% GST (CGST 6% + SGST 6%)", Status = "Active" },
                 new TaxMaster { TaxName = "GST 5%", TaxType = "GST", TaxRate = 5.00m, Description = "5% Concessional GST (CGST 2.5% + SGST 2.5%)", Status = "Active" },
                 new TaxMaster { TaxName = "GST 28%", TaxType = "GST", TaxRate = 28.00m, Description = "28% Luxury GST (CGST 14% + SGST 14%)", Status = "Active" },
+                new TaxMaster { TaxName = "CGST 18%", TaxType = "CGST", TaxRate = 18.00m, Description = "Central GST (18% intra-state)", Status = "Active" },
                 new TaxMaster { TaxName = "CGST 9%", TaxType = "CGST", TaxRate = 9.00m, Description = "Central GST (9% intra-state)", Status = "Active" },
                 new TaxMaster { TaxName = "SGST 9%", TaxType = "SGST", TaxRate = 9.00m, Description = "State GST (9% intra-state)", Status = "Active" },
                 new TaxMaster { TaxName = "CGST 6%", TaxType = "CGST", TaxRate = 6.00m, Description = "Central GST (6% intra-state)", Status = "Active" },
@@ -544,10 +545,33 @@ public static class SettingsStore
                 new TaxMaster { TaxName = "SGST 2.5%", TaxType = "SGST", TaxRate = 2.50m, Description = "State GST (2.5% intra-state)", Status = "Active" },
                 new TaxMaster { TaxName = "IGST 18%", TaxType = "IGST", TaxRate = 18.00m, Description = "Integrated GST (18% inter-state)", Status = "Active" },
                 new TaxMaster { TaxName = "IGST 12%", TaxType = "IGST", TaxRate = 12.00m, Description = "Integrated GST (12% inter-state)", Status = "Active" },
+                new TaxMaster { TaxName = "IGST 9%", TaxType = "IGST", TaxRate = 9.00m, Description = "Integrated GST (9% inter-state)", Status = "Active" },
                 new TaxMaster { TaxName = "IGST 5%", TaxType = "IGST", TaxRate = 5.00m, Description = "Integrated GST (5% inter-state)", Status = "Active" },
                 new TaxMaster { TaxName = "IGST 28%", TaxType = "IGST", TaxRate = 28.00m, Description = "Integrated GST (28% inter-state)", Status = "Active" },
                 new TaxMaster { TaxName = "Zero Tax 0%", TaxType = "GST", TaxRate = 0.00m, Description = "Zero Tax / Tax Exempt", Status = "Active" }
             });
+        }
+
+        if (!db.ProductCategoryOptions.Any())
+        {
+            db.ProductCategoryOptions.AddRange(new[]
+            {
+                "Software / SaaS",
+                "Web Application",
+                "Mobile App",
+                "CRM / ERP",
+                "E-Commerce",
+                "AI & Automation",
+                "Cloud & Hosting",
+                "Hardware",
+                "Digital Service",
+                "Other"
+            }.Select(name => new ProductCategoryOption
+            {
+                Name = name,
+                AdminId = null,
+                CreatedAt = DateTime.UtcNow
+            }));
         }
 
         // Seed Subscription Plans
