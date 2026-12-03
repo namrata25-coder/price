@@ -238,6 +238,9 @@ public class SalesExecutiveTargetDetailDto
     public decimal? ExpectedValue { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? ExpectedSalary { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public decimal? TotalValue { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -287,13 +290,14 @@ public class PermanentEmployeeSalaryDetailDto
     public string? Notes { get; set; }
 }
 
-/// <summary>Financial metrics for a Freelancer Sales Executive: 10% of qualified lead requirement budget, Payroll calculated salary, and remaining balance.</summary>
+/// <summary>Financial metrics for a Freelancer Sales Executive: total requirement budget, 10% expected salary, earned value, and remaining balance.</summary>
 public class FreelancerLeadStatDto
 {
     public int EmployeeId { get; set; }
     public string EmployeeName { get; set; } = "";
     public string EmploymentType { get; set; } = "Freelancer";
     public decimal ExpectedValue { get; set; }
+    public decimal ExpectedSalary { get; set; }
     public decimal TotalValue { get; set; }
     public decimal RemainingValue { get; set; }
 }
