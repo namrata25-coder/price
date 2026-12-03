@@ -39,8 +39,16 @@ public static class LeadStatsHelper
         var salariesByEmpId = await LoadLatestSalariesAsync(db, employees);
 
         var employeeStats = BuildEmployeeStats(employees);
+
+        // Achieved Target must match the Payroll page exactly, so reuse the same
+        // PayrollAchievementService calculation (recorded payments in the month).
+        var today = DateTime.Today;
+        var targetMonth = filter.Month is >= 1 and <= 12 ? filter.Month.Value : today.Month;
+        var targetYear = filter.Year is >= 2000 ? filter.Year.Value : today.Year;
+        var achievedByEmpId = await LoadPayrollAchievedAsync(db, employees, targetMonth, targetYear);
+
         var (salesExecutives, calculatedTotalByEmpId) = BuildSalesExecutiveDetails(
-            employees, leads, salariesByEmpId, invoices, projectsById, allTenantLeadIds, filter.Month, filter.Year);
+            employees, leads, salariesByEmpId, achievedByEmpId);
         var permanentSalaries = BuildPermanentSalaryDetails(employees, salariesByEmpId);
         var freelancerStatistics = BuildFreelancerStatistics(employees, leads, calculatedTotalByEmpId);
 
@@ -318,15 +326,42 @@ public static class LeadStatsHelper
         };
     }
 
+    /// <summary>
+    /// Achieved Target per employee for the given month, using the same
+    /// PayrollAchievementService logic as the Payroll page (one call per tenant).
+    /// </summary>
+    private static async Task<Dictionary<int, decimal>> LoadPayrollAchievedAsync(
+        AppDbContext db,
+        List<UserRoleEntry> employees,
+        int month,
+        int year)
+    {
+        var result = new Dictionary<int, decimal>();
+        var adminIds = employees
+            .Where(e => string.Equals(e.EmploymentType?.Trim(), "Freelancer", StringComparison.OrdinalIgnoreCase))
+            .Select(e => e.AdminId)
+            .Where(a => a.HasValue)
+            .Select(a => a!.Value)
+            .Distinct()
+            .ToList();
+
+        foreach (var adminId in adminIds)
+        {
+            var achieved = await PayrollAchievementService.CalculateMonthlyAchievedTargetsAsync(db, adminId, month, year);
+            foreach (var kv in achieved)
+            {
+                result[kv.Key] = kv.Value;
+            }
+        }
+
+        return result;
+    }
+
     private static (List<SalesExecutiveTargetDetailDto> Details, Dictionary<int, decimal> CalculatedTotalByEmpId) BuildSalesExecutiveDetails(
         List<UserRoleEntry> employees,
         List<Lead> leads,
         Dictionary<int, EmployeeSalary> salariesByEmpId,
-        List<WorkInvoice> invoices,
-        Dictionary<int, InvoiceProjectInfo> projectsById,
-        HashSet<string> allTenantLeadIds,
-        int? month,
-        int? year)
+        Dictionary<int, decimal> achievedByEmpId)
     {
         var executives = employees
             .Where(e => !string.Equals(e.Role?.Trim(), "Admin", StringComparison.OrdinalIgnoreCase) &&
@@ -368,11 +403,7 @@ public static class LeadStatsHelper
 
             if (isFreelancer)
             {
-                var now = DateTime.Today;
-                var targetMonth = month is >= 1 and <= 12 ? month.Value : now.Month;
-                var targetYear = year is >= 2000 ? year.Value : now.Year;
-                var autoAchieved = CalculateAutoAchievedSales(
-                    exec, execLeads, invoices, projectsById, allTenantLeadIds, targetMonth, targetYear);
+                var autoAchieved = achievedByEmpId.GetValueOrDefault(exec.Id, 0m);
                 achievedTarget = decimal.Round(autoAchieved, 2, MidpointRounding.AwayFromZero);
 
                 // ExpectedValue = total Requirement Budget from Lead Requirement Form
