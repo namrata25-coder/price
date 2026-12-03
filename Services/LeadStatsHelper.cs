@@ -376,19 +376,17 @@ public static class LeadStatsHelper
                 achievedTarget = decimal.Round(autoAchieved, 2, MidpointRounding.AwayFromZero);
 
                 // ExpectedValue = total Requirement Budget from Lead Requirement Form
-                // ExpectedSalary = 10% of ExpectedValue
                 var requirementBudget = eligibleLeads.Sum(ResolveRequirementBudget);
                 expectedValue = decimal.Round(requirementBudget, 2, MidpointRounding.AwayFromZero);
-                expectedSalary = decimal.Round(expectedValue.Value * 10m / 100m, 2, MidpointRounding.AwayFromZero);
 
-                // TotalValue = AchievedTarget * applied commission % (MonthlyMinimumTarget threshold)
                 var minTarget = exec.MinimumTargetValue ?? 0m;
                 var belowRate = exec.BelowTargetCommissionPercent ?? 8m;
                 var aboveRate = exec.AtOrAboveTargetCommissionPercent ?? 10m;
-                var appliedRate = achievedTarget.Value >= minTarget ? aboveRate : belowRate;
 
-                totalValue = decimal.Round(achievedTarget.Value * appliedRate / 100m, 2, MidpointRounding.AwayFromZero);
-                remainingValue = decimal.Round(expectedSalary.Value - totalValue.Value, 2, MidpointRounding.AwayFromZero);
+                // Apply the same MinimumTarget commission rule to both ExpectedValue and AchievedTarget
+                expectedSalary = CalculateTargetCommission(expectedValue.Value, minTarget, belowRate, aboveRate);
+                totalValue = CalculateTargetCommission(achievedTarget.Value, minTarget, belowRate, aboveRate);
+                remainingValue = Math.Max(0m, decimal.Round(expectedSalary.Value - totalValue.Value, 2, MidpointRounding.AwayFromZero));
                 calculatedTotalByEmpId[exec.Id] = totalValue.Value;
 
                 monthlyMinTarget = exec.MinimumTargetValue;
@@ -489,9 +487,12 @@ public static class LeadStatsHelper
         {
             var totalBudget = budgetByFreelancerId.GetValueOrDefault(f.Id, 0m);
             var expectedValue = decimal.Round(totalBudget, 2, MidpointRounding.AwayFromZero);
-            var expectedSalary = decimal.Round(expectedValue * 10m / 100m, 2, MidpointRounding.AwayFromZero);
+            var minTarget = f.MinimumTargetValue ?? 0m;
+            var belowRate = f.BelowTargetCommissionPercent ?? 8m;
+            var aboveRate = f.AtOrAboveTargetCommissionPercent ?? 10m;
+            var expectedSalary = CalculateTargetCommission(expectedValue, minTarget, belowRate, aboveRate);
             var totalValue = decimal.Round(calculatedTotalByEmpId.GetValueOrDefault(f.Id, 0m), 2, MidpointRounding.AwayFromZero);
-            var remainingValue = decimal.Round(expectedSalary - totalValue, 2, MidpointRounding.AwayFromZero);
+            var remainingValue = Math.Max(0m, decimal.Round(expectedSalary - totalValue, 2, MidpointRounding.AwayFromZero));
 
             results.Add(new FreelancerLeadStatDto
             {
@@ -506,6 +507,17 @@ public static class LeadStatsHelper
         }
 
         return results;
+    }
+
+    private static decimal CalculateTargetCommission(
+        decimal amount,
+        decimal minTarget,
+        decimal belowRate,
+        decimal aboveRate)
+    {
+        if (amount <= 0m) return 0m;
+        var percent = amount >= minTarget ? aboveRate : belowRate;
+        return decimal.Round(amount * percent / 100m, 2, MidpointRounding.AwayFromZero);
     }
 
     private static int? ResolveAssignedFreelancerId(Lead lead, List<UserRoleEntry> freelancers)
