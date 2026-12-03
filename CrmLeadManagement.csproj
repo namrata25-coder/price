@@ -34,6 +34,11 @@
     <Compile Remove="Migrations\2026100*.cs" />
     <Compile Remove="Migrations\20261012*.cs" />
     <Compile Remove="Controllers\Api\AppLeadsController.cs" />
+    <!-- Exclude the nested CrmLeadManagement subfolder (it's a separate copy of the project) -->
+    <Compile Remove="CrmLeadManagement\**" />
+    <Content Remove="CrmLeadManagement\**" />
+    <EmbeddedResource Remove="CrmLeadManagement\**" />
+    <None Remove="CrmLeadManagement\**" />
   </ItemGroup>
 
   <Target Name="CleanObsoleteFiles" BeforeTargets="BeforeBuild">

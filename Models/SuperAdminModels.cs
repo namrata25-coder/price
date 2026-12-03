@@ -17,6 +17,7 @@ public class SaaSSubscriptionPlan
     public string BillingInterval { get; set; } = "Monthly"; // Monthly | Yearly
     public int MaxLeads { get; set; } = 10; // 10 for Trial, 100 for Starter, 500 for Pro, 2500 for Enterprise
     public int MaxTeamMembers { get; set; } = 3; // Max users
+    public int MaxProjects { get; set; } = 5; // 5 for Trial, 15 for Starter, 50 for Pro, 200 for Enterprise
     public int TrialDays { get; set; } = 7;
     public string? Description { get; set; } = "";
     public string Features { get; set; } = ""; // Line-separated features list
@@ -43,6 +44,7 @@ public class CompanySubscription
     public DateTime? PurchaseDate { get; set; }
     public int MaxUsers { get; set; } = 3;
     public int MaxLeads { get; set; } = 10;
+    public int MaxProjects { get; set; } = 5;
     public decimal AmountPaid { get; set; } = 0m;
     public string PaymentMethod { get; set; } = "Free Trial";
     public string PaymentStatus { get; set; } = "Pending"; // Pending | Success | Failed | Cancelled | Refunded
@@ -155,6 +157,7 @@ public class AdminSubscriptionViewModel
     public int CurrentLeadsCount { get; set; }
     public int MaxLeads { get; set; } = 10;
     public int CurrentProjectsCount { get; set; }
+    public int MaxProjects { get; set; } = 5;
     public SaaSPlatformSettings PlatformSettings { get; set; } = new();
     public string CompanyName { get; set; } = "";
     public string AdminCode { get; set; } = "";

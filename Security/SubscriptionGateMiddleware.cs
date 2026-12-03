@@ -34,6 +34,10 @@ public class SubscriptionGateMiddleware
         if (path.StartsWith("/subscription") ||
             path.StartsWith("/auth/logout") ||
             path.StartsWith("/auth/login") ||
+            path.StartsWith("/api/auth") ||
+            path.StartsWith("/api/v1/app/auth") ||
+            path.Equals("/login") ||
+            path.Equals("/logout") ||
             path.StartsWith("/superadmin") ||
             path.StartsWith("/api/subscription") ||
             path.StartsWith("/css") ||

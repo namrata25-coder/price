@@ -166,6 +166,7 @@
                         <input type="number" name="maxUsers" id="plan_maxMembers" value="10" style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:6px;font-size:13.5px;" oninput="document.getElementById('plan_maxMembers_compat').value=this.value;" />
                         <input type="hidden" name="maxTeamMembers" id="plan_maxMembers_compat" value="10" />
                         <input type="hidden" name="maxLeads" id="plan_maxLeads" value="1000" />
+                        <input type="hidden" name="maxProjects" id="plan_maxProjects" value="500" />
                     </div>
                     <div>
                         <label style="display:block;font-size:13px;font-weight:700;color:var(--ink-800);margin-bottom:6px;">Trial Days</label>
@@ -231,6 +232,7 @@
         interval = p.BillingInterval ?? "Monthly",
         maxMembers = p.MaxTeamMembers,
         maxLeads = p.MaxLeads,
+        maxProjects = p.MaxProjects,
         trialDays = p.TrialDays,
         description = p.Description ?? "",
         features = p.Features ?? "",
@@ -324,6 +326,7 @@
         document.getElementById('plan_interval').value = 'Monthly';
         document.getElementById('plan_maxMembers').value = '10';
         document.getElementById('plan_maxLeads').value = '100';
+        document.getElementById('plan_maxProjects').value = '10';
         document.getElementById('plan_trialDays').value = '0';
         document.getElementById('plan_description').value = '';
         document.getElementById('plan_isPopular').checked = false;
@@ -353,6 +356,7 @@
         document.getElementById('plan_interval').value = plan.interval;
         document.getElementById('plan_maxMembers').value = plan.maxMembers || 10;
         document.getElementById('plan_maxLeads').value = plan.maxLeads || 100;
+        document.getElementById('plan_maxProjects').value = plan.maxProjects || 10;
         document.getElementById('plan_trialDays').value = plan.trialDays;
         document.getElementById('plan_description').value = plan.description;
         document.getElementById('plan_isPopular').checked = plan.isPopular;

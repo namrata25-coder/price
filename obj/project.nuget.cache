@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "P9uF1bzGcbI=",
+  "dgSpecHash": "2y06OOlbu/I=",
   "success": true,
-  "projectFilePath": "C:\\Users\\admin\\Downloads\\AddPricing-plan-fixed\\AddPricing-plan\\deploy_changes_file\\CrmLeadManagement\\CrmLeadManagement.csproj",
+  "projectFilePath": "C:\\Users\\admin\\Downloads\\addpricingssms_fixed\\deploy_changes_file\\CrmLeadManagement.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\admin\\.nuget\\packages\\humanizer.core\\2.14.1\\humanizer.core.2.14.1.nupkg.sha512",
     "C:\\Users\\admin\\.nuget\\packages\\microsoft.bcl.asyncinterfaces\\7.0.0\\microsoft.bcl.asyncinterfaces.7.0.0.nupkg.sha512",

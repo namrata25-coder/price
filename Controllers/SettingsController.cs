@@ -117,7 +117,7 @@ public class SettingsController : Controller
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        bool isAdmin = CrmLeadManagement.Security.PermissionChecker.IsAdmin(User, currentUser);
+        bool isAdmin = User.IsInRole("Admin") || (currentUser != null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
 
         if (!isAdmin && !CheckPermission("Users & Roles", "Create"))
         {
@@ -177,7 +177,7 @@ public class SettingsController : Controller
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        bool isAdmin = CrmLeadManagement.Security.PermissionChecker.IsAdmin(User, currentUser);
+        bool isAdmin = User.IsInRole("Admin") || (currentUser != null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
 
         if (!isAdmin && !CheckPermission("Users & Roles", "Delete"))
         {

@@ -26,6 +26,7 @@ public class CompanyItemViewModel
     public string PlanStatus { get; set; } = "Trial";
     public int MaxUsers { get; set; } = 3;
     public int MaxLeads { get; set; } = 100;
+    public int MaxProjects { get; set; } = 10;
     public int LeadsCount { get; set; }
     public int ProjectsCount { get; set; }
     public int MembersCount { get; set; }
@@ -73,6 +74,7 @@ public class CompanySubscriptionItemVm
     public int LeadsUsed { get; set; }
     public int MaxUsers { get; set; }
     public int UsersCount { get; set; }
+    public int MaxProjects { get; set; }
     public int ProjectsUsed { get; set; }
     public decimal PlanPrice { get; set; }
     public DateTime? PurchaseDate { get; set; }
@@ -117,7 +119,7 @@ public class UpdateCompanySubscriptionDto
     public int PlanId { get; set; }
     public string Status { get; set; } = "Active";
     public int ExtendDays { get; set; } = 30;
-    public int? CustomMaxUsers { get; set; }
+    public int? CustomMaxLeads { get; set; }
 }
 
 #endregion
@@ -305,6 +307,7 @@ public class SuperAdminController : Controller
 
             var maxUsers = planUsers;
             var maxLeads = planEntity?.MaxLeads > 0 ? planEntity.MaxLeads : (sub?.MaxLeads > 0 ? sub.MaxLeads : 100);
+            var maxProjects = planEntity?.MaxProjects > 0 ? planEntity.MaxProjects : (sub?.MaxProjects > 0 ? sub.MaxProjects : 10);
 
             if (sub != null && sub.MaxUsers != maxUsers)
             {
@@ -324,6 +327,7 @@ public class SuperAdminController : Controller
                 PlanStatus = sub?.Status ?? "Trial",
                 MaxUsers = maxUsers,
                 MaxLeads = maxLeads,
+                MaxProjects = maxProjects,
                 LeadsCount = leadsCount,
                 ProjectsCount = projectsCount,
                 MembersCount = membersCount,
@@ -463,6 +467,7 @@ public class SuperAdminController : Controller
                         { "PlanName", sub.PlanName },
                         { "LeadLimit", sub.MaxLeads.ToString("N0") },
                         { "MaxUsers", sub.MaxUsers.ToString("N0") },
+                        { "MaxProjects", sub.MaxProjects.ToString("N0") },
                         { "ExpiryDate", sub.EndDate.ToString("dd MMM yyyy") }
                     });
             }
@@ -675,6 +680,7 @@ public class SuperAdminController : Controller
                 ?? plans.FirstOrDefault(p => string.Equals(p.Name, sub.PlanName, StringComparison.OrdinalIgnoreCase));
             var maxUsers = sub.MaxUsers > 0 ? sub.MaxUsers : (currentPlan?.MaxTeamMembers ?? 3);
             var maxLeads = sub.MaxLeads > 0 ? sub.MaxLeads : (currentPlan?.MaxLeads ?? 100);
+            var maxProjects = sub.MaxProjects > 0 ? sub.MaxProjects : (currentPlan?.MaxProjects ?? 10);
 
             subItems.Add(new CompanySubscriptionItemVm
             {
@@ -694,6 +700,7 @@ public class SuperAdminController : Controller
                 LeadsUsed = leadsUsed,
                 MaxUsers = maxUsers,
                 UsersCount = memberCount + 1,
+                MaxProjects = maxProjects,
                 ProjectsUsed = projectsUsed,
                 PlanPrice = sub.PlanPrice > 0 ? sub.PlanPrice : (currentPlan?.Price ?? 0m),
                 PurchaseDate = sub.PurchaseDate,
@@ -764,8 +771,7 @@ public class SuperAdminController : Controller
             sub.PlanId = plan.Id;
             sub.PlanName = plan.Name;
             sub.Status = dto.Status;
-            sub.MaxUsers = dto.CustomMaxUsers.HasValue && dto.CustomMaxUsers.Value > 0 ? dto.CustomMaxUsers.Value : plan.MaxTeamMembers;
-            sub.MaxLeads = plan.MaxLeads; // leads are not limited per plan
+            sub.MaxLeads = dto.CustomMaxLeads.HasValue && dto.CustomMaxLeads.Value > 0 ? dto.CustomMaxLeads.Value : plan.MaxLeads;
             
             if (dto.ExtendDays > 0)
             {
@@ -794,6 +800,7 @@ public class SuperAdminController : Controller
                                 { "PlanName", sub.PlanName },
                                 { "LeadLimit", sub.MaxLeads.ToString("N0") },
                                 { "MaxUsers", sub.MaxUsers.ToString("N0") },
+                                { "MaxProjects", sub.MaxProjects.ToString("N0") },
                                 { "ExpiryDate", sub.EndDate.ToString("dd MMM yyyy") }
                             });
                     }
@@ -804,7 +811,7 @@ public class SuperAdminController : Controller
                 });
             }
 
-            TempData["SuccessMessage"] = $"Subscription updated for company! Plan: {sub.PlanName}, Max Users: {sub.MaxUsers:N0}, Leads: Unlimited.";
+            TempData["SuccessMessage"] = $"Subscription updated for company! Plan: {sub.PlanName}, Max Leads: {sub.MaxLeads:N0}.";
         }
 
         return RedirectToAction(nameof(Subscriptions));
@@ -1038,7 +1045,7 @@ public class SuperAdminController : Controller
     [HttpPost]
     [Route("SuperAdmin/Cms/SavePlan")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SavePlan(int id, string name, string code, decimal price, string billingInterval, int? maxUsers, int maxTeamMembers, int? maxLeads, int trialDays, string description, string features, bool isPopular, bool isActive, int displayOrder)
+    public async Task<IActionResult> SavePlan(int id, string name, string code, decimal price, string billingInterval, int? maxUsers, int maxTeamMembers, int? maxLeads, int? maxProjects, int trialDays, string description, string features, bool isPopular, bool isActive, int displayOrder)
     {
         var superAdmin = GetCurrentSuperAdmin();
         if (superAdmin == null) return RedirectToAction(nameof(Dashboard));
@@ -1051,6 +1058,7 @@ public class SuperAdminController : Controller
 
         var usersCap = maxUsers.HasValue && maxUsers.Value > 0 ? maxUsers.Value : (maxTeamMembers > 0 ? maxTeamMembers : 5);
         var leadsCap = maxLeads.HasValue && maxLeads.Value > 0 ? maxLeads.Value : 100;
+        var projectsCap = maxProjects.HasValue && maxProjects.Value > 0 ? maxProjects.Value : 10;
 
         if (id == 0)
         {
@@ -1062,6 +1070,7 @@ public class SuperAdminController : Controller
                 BillingInterval = string.IsNullOrWhiteSpace(billingInterval) ? "Monthly" : billingInterval.Trim(),
                 MaxLeads = leadsCap,
                 MaxTeamMembers = usersCap,
+                MaxProjects = projectsCap,
                 TrialDays = trialDays,
                 Description = description?.Trim() ?? "",
                 Features = features?.Trim() ?? "",
@@ -1084,6 +1093,7 @@ public class SuperAdminController : Controller
                 plan.BillingInterval = string.IsNullOrWhiteSpace(billingInterval) ? plan.BillingInterval : billingInterval.Trim();
                 plan.MaxLeads = leadsCap;
                 plan.MaxTeamMembers = usersCap;
+                plan.MaxProjects = projectsCap;
                 plan.TrialDays = trialDays;
                 plan.Description = description?.Trim() ?? "";
                 plan.Features = features?.Trim() ?? "";
@@ -1341,6 +1351,7 @@ public class SuperAdminController : Controller
                 PurchaseDate = DateTime.UtcNow,
                 MaxUsers = plan?.MaxTeamMembers ?? 3,
                 MaxLeads = plan?.MaxLeads ?? 100,
+                MaxProjects = plan?.MaxProjects ?? 10,
                 AmountPaid = req.Amount,
                 PaymentMethod = "Bank Transfer",
                 Notes = $"Bank transfer #{req.Id} approved by {superAdmin.Email}"
@@ -1359,6 +1370,7 @@ public class SuperAdminController : Controller
             sub.PurchaseDate = DateTime.UtcNow;
             sub.MaxUsers = plan?.MaxTeamMembers ?? 3;
             sub.MaxLeads = plan?.MaxLeads ?? 100;
+            sub.MaxProjects = plan?.MaxProjects ?? 10;
             sub.AmountPaid = req.Amount;
             sub.PaymentMethod = "Bank Transfer";
             sub.Notes = $"Bank transfer #{req.Id} approved by {superAdmin.Email}";

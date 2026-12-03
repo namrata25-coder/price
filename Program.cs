@@ -13,11 +13,13 @@ using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Render sets the PORT environment variable (default 10000).
-// When PORT is set (Render/Docker), bind to 0.0.0.0:{port} so reverse proxies can route traffic.
-// In local development, bind to localhost:5000 so browsers (Chrome/Edge) can open the site without ERR_ADDRESS_INVALID.
+// Keep local development restricted to localhost; production uses PORT for reverse-proxy access.
 var port = Environment.GetEnvironmentVariable("PORT");
-if (!string.IsNullOrEmpty(port))
+if (builder.Environment.IsDevelopment())
+{
+    builder.WebHost.UseUrls("http://localhost:5000");
+}
+else if (!string.IsNullOrEmpty(port))
 {
     builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 }
@@ -74,7 +76,7 @@ else if (!string.IsNullOrWhiteSpace(configConn))
             if (builder.Environment.IsDevelopment())
             {
                 var before = connectionString;
-                connectionString = PreferIpv4Safe(connectionString);
+                connectionString = ConnectionStringHelper.PreferIpv4(connectionString);
                 if (!string.Equals(before, connectionString, StringComparison.Ordinal))
                     connectionSource += " (IPv4)";
             }
@@ -99,7 +101,7 @@ else
         if (builder.Environment.IsDevelopment())
         {
             var before = connectionString;
-            connectionString = PreferIpv4Safe(connectionString);
+            connectionString = ConnectionStringHelper.PreferIpv4(connectionString);
             if (!string.Equals(before, connectionString, StringComparison.Ordinal))
                 connectionSource += " (IPv4)";
         }
@@ -385,18 +387,211 @@ using (var scope = app.Services.CreateScope())
                         Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         AdminId INT NULL,
                         Name NVARCHAR(200) NOT NULL,
+                        Date DATETIME2 NULL,
+                        Category NVARCHAR(200) NULL,
+                        ProductCode NVARCHAR(100) NULL,
                         Description NVARCHAR(4000) NOT NULL,
                         Features NVARCHAR(4000) NOT NULL,
                         Price DECIMAL(18,2) NOT NULL,
-                        Url NVARCHAR(2048) NULL
+                        TaxId INT NULL,
+                        TaxName NVARCHAR(100) NULL,
+                        TaxType NVARCHAR(20) NULL,
+                        TaxRate DECIMAL(18,2) NOT NULL DEFAULT 0,
+                        Url NVARCHAR(2048) NULL,
+                        ImagePath NVARCHAR(500) NULL,
+                        ShareToken NVARCHAR(64) NULL
                     );
                     CREATE INDEX IX_Products_AdminId ON Products (AdminId);
+                    CREATE INDEX IX_Products_ProductCode ON Products (ProductCode);
                 END
+
+                IF COL_LENGTH('Products', 'ImagePath') IS NULL
+                    ALTER TABLE Products ADD ImagePath NVARCHAR(500) NULL;
+                IF COL_LENGTH('Products', 'Date') IS NULL
+                    ALTER TABLE Products ADD Date DATETIME2 NULL;
+                IF COL_LENGTH('Products', 'Category') IS NULL
+                    ALTER TABLE Products ADD Category NVARCHAR(200) NULL;
+                IF COL_LENGTH('Products', 'ProductCode') IS NULL
+                    ALTER TABLE Products ADD ProductCode NVARCHAR(100) NULL;
+                IF COL_LENGTH('Products', 'TaxId') IS NULL
+                    ALTER TABLE Products ADD TaxId INT NULL;
+                IF COL_LENGTH('Products', 'TaxName') IS NULL
+                    ALTER TABLE Products ADD TaxName NVARCHAR(100) NULL;
+                IF COL_LENGTH('Products', 'TaxType') IS NULL
+                    ALTER TABLE Products ADD TaxType NVARCHAR(20) NULL;
+                IF COL_LENGTH('Products', 'TaxRate') IS NULL
+                    ALTER TABLE Products ADD TaxRate DECIMAL(18,2) NOT NULL DEFAULT 0;
+                IF COL_LENGTH('Products', 'ShareToken') IS NULL
+                    ALTER TABLE Products ADD ShareToken NVARCHAR(64) NULL;
+
+                IF OBJECT_ID(N'ProductCategoryOptions', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE ProductCategoryOptions (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NULL,
+                        Name NVARCHAR(200) NOT NULL,
+                        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE()
+                    );
+                    CREATE INDEX IX_ProductCategoryOptions_AdminId ON ProductCategoryOptions (AdminId);
+                END
+            ");
+
+            db.Database.ExecuteSqlRaw(@"
+                IF OBJECT_ID(N'PortfolioServices', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE PortfolioServices (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NULL,
+                        ProjectName NVARCHAR(200) NOT NULL,
+                        Category NVARCHAR(200) NOT NULL,
+                        Type NVARCHAR(20) NOT NULL,
+                        Description NVARCHAR(4000) NOT NULL,
+                        Features NVARCHAR(4000) NOT NULL,
+                        Price DECIMAL(18,2) NOT NULL,
+                        DemoLink NVARCHAR(2048) NULL,
+                        ImagePath NVARCHAR(500) NULL
+                    );
+                    CREATE INDEX IX_PortfolioServices_AdminId ON PortfolioServices (AdminId);
+                END
+
+                IF COL_LENGTH('PortfolioServices', 'Category') IS NULL
+                    ALTER TABLE PortfolioServices ADD Category NVARCHAR(200) NOT NULL
+                        CONSTRAINT DF_PortfolioServices_Category DEFAULT N'';
+                IF COL_LENGTH('PortfolioServices', 'ImagePath') IS NULL
+                    ALTER TABLE PortfolioServices ADD ImagePath NVARCHAR(500) NULL;
+            ");
+
+            db.Database.ExecuteSqlRaw(@"
+                IF OBJECT_ID(N'IndustryDemoLinks', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE IndustryDemoLinks (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NULL,
+                        Category NVARCHAR(200) NOT NULL,
+                        DemoLink NVARCHAR(2048) NOT NULL,
+                        ImagePath NVARCHAR(500) NULL
+                    );
+                    CREATE INDEX IX_IndustryDemoLinks_AdminId ON IndustryDemoLinks (AdminId);
+                    CREATE INDEX IX_IndustryDemoLinks_AdminId_Category ON IndustryDemoLinks (AdminId, Category);
+                END
+
+                IF COL_LENGTH('IndustryDemoLinks', 'ImagePath') IS NULL
+                    ALTER TABLE IndustryDemoLinks ADD ImagePath NVARCHAR(500) NULL;
+            ");
+
+            db.Database.ExecuteSqlRaw(@"
+                IF OBJECT_ID(N'EmployeeSalaries', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE EmployeeSalaries (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NOT NULL,
+                        EmployeeId INT NOT NULL,
+                        EmployeeName NVARCHAR(200) NOT NULL,
+                        BasicSalary DECIMAL(18,2) NOT NULL,
+                        Allowances DECIMAL(18,2) NOT NULL,
+                        Deductions DECIMAL(18,2) NOT NULL,
+                        EffectiveFrom DATETIME2 NOT NULL,
+                        PaymentMethod NVARCHAR(40) NOT NULL,
+                        Notes NVARCHAR(1000) NULL
+                    );
+                    CREATE UNIQUE INDEX IX_EmployeeSalaries_AdminId_EmployeeId
+                        ON EmployeeSalaries (AdminId, EmployeeId);
+                    CREATE INDEX IX_EmployeeSalaries_AdminId ON EmployeeSalaries (AdminId);
+                END
+
+                IF OBJECT_ID(N'PayrollRecords', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE PayrollRecords (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NOT NULL,
+                        EmployeeId INT NOT NULL,
+                        EmployeeName NVARCHAR(200) NOT NULL,
+                        PeriodYear INT NOT NULL,
+                        PeriodMonth INT NOT NULL,
+                        BasicSalary DECIMAL(18,2) NOT NULL,
+                        Allowances DECIMAL(18,2) NOT NULL,
+                        OvertimePay DECIMAL(18,2) NOT NULL,
+                        Deductions DECIMAL(18,2) NOT NULL,
+                        GrossPay DECIMAL(18,2) NOT NULL,
+                        NetPay DECIMAL(18,2) NOT NULL,
+                        Status NVARCHAR(20) NOT NULL,
+                        ProcessedAt DATETIME2 NOT NULL,
+                        PaidAt DATETIME2 NULL,
+                        Notes NVARCHAR(1000) NULL
+                    );
+                    CREATE UNIQUE INDEX IX_PayrollRecords_AdminId_EmployeeId_PeriodYear_PeriodMonth
+                        ON PayrollRecords (AdminId, EmployeeId, PeriodYear, PeriodMonth);
+                    CREATE INDEX IX_PayrollRecords_AdminId ON PayrollRecords (AdminId);
+                END
+
+                IF OBJECT_ID(N'PayrollExpenses', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE PayrollExpenses (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NOT NULL,
+                        ExpenseDate DATETIME2 NOT NULL,
+                        Category NVARCHAR(80) NOT NULL,
+                        Description NVARCHAR(250) NOT NULL,
+                        Amount DECIMAL(18,2) NOT NULL,
+                        EmployeeId INT NULL,
+                        EmployeeName NVARCHAR(200) NULL,
+                        PaymentMethod NVARCHAR(40) NOT NULL,
+                        Status NVARCHAR(20) NOT NULL,
+                        Notes NVARCHAR(1000) NULL,
+                        CreatedAt DATETIME2 NOT NULL
+                    );
+                    CREATE INDEX IX_PayrollExpenses_AdminId_ExpenseDate
+                        ON PayrollExpenses (AdminId, ExpenseDate);
+                END
+
+                IF OBJECT_ID(N'OvertimeRequests', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE OvertimeRequests (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NOT NULL,
+                        EmployeeId INT NOT NULL,
+                        EmployeeName NVARCHAR(200) NOT NULL,
+                        WorkDate DATETIME2 NOT NULL,
+                        Hours DECIMAL(8,2) NOT NULL,
+                        HourlyRate DECIMAL(18,2) NOT NULL,
+                        TotalAmount DECIMAL(18,2) NOT NULL,
+                        Reason NVARCHAR(500) NOT NULL,
+                        Status NVARCHAR(20) NOT NULL,
+                        PayrollRecordId INT NULL,
+                        ReviewedAt DATETIME2 NULL,
+                        CreatedAt DATETIME2 NOT NULL,
+                        CONSTRAINT FK_OvertimeRequests_PayrollRecords_PayrollRecordId
+                            FOREIGN KEY (PayrollRecordId) REFERENCES PayrollRecords (Id)
+                    );
+                    CREATE INDEX IX_OvertimeRequests_AdminId_WorkDate
+                        ON OvertimeRequests (AdminId, WorkDate);
+                    CREATE INDEX IX_OvertimeRequests_PayrollRecordId
+                        ON OvertimeRequests (PayrollRecordId);
+                END
+            ");
+
+            db.Database.ExecuteSqlRaw(@"
+                IF COL_LENGTH('Users', 'EmploymentType') IS NULL
+                    ALTER TABLE Users ADD EmploymentType NVARCHAR(20) NULL;
+                IF COL_LENGTH('Users', 'SalesTargetValue') IS NULL
+                    ALTER TABLE Users ADD SalesTargetValue DECIMAL(18,2) NULL;
+                IF COL_LENGTH('Users', 'MinimumTargetValue') IS NULL
+                    ALTER TABLE Users ADD MinimumTargetValue DECIMAL(18,2) NULL;
+                IF COL_LENGTH('Users', 'AchievedTargetValue') IS NULL
+                    ALTER TABLE Users ADD AchievedTargetValue DECIMAL(18,2) NULL;
+                IF COL_LENGTH('Users', 'BelowTargetCommissionPercent') IS NULL
+                    ALTER TABLE Users ADD BelowTargetCommissionPercent DECIMAL(5,2) NULL;
+                IF COL_LENGTH('Users', 'AtOrAboveTargetCommissionPercent') IS NULL
+                    ALTER TABLE Users ADD AtOrAboveTargetCommissionPercent DECIMAL(5,2) NULL;
             ");
 
             try
             {
                 db.Database.ExecuteSqlRaw(@"
+                    IF COL_LENGTH('SubscriptionPlans', 'MaxProjects') IS NULL
+                        ALTER TABLE SubscriptionPlans ADD MaxProjects INT NOT NULL DEFAULT 5;
+                    IF COL_LENGTH('CompanySubscriptions', 'MaxProjects') IS NULL
+                        ALTER TABLE CompanySubscriptions ADD MaxProjects INT NOT NULL DEFAULT 5;
                     IF COL_LENGTH('CompanySubscriptions', 'MaxUsers') IS NULL
                         ALTER TABLE CompanySubscriptions ADD MaxUsers INT NOT NULL DEFAULT 3;
                     IF COL_LENGTH('CompanySubscriptions', 'PlanPrice') IS NULL
@@ -446,22 +641,6 @@ using (var scope = app.Services.CreateScope())
 
             // Ensure all required tables, columns, and indexes exist in PostgreSQL (even if migration was skipped due to baseline)
             DatabaseSchemaSync.EnsureAllTablesExist(dbConn, startupLogger);
-
-            // Make sure newer CompanySubscriptions columns exist in PostgreSQL (mirrors the SQL Server sync above).
-            try
-            {
-                db.Database.ExecuteSqlRaw(@"
-                    ALTER TABLE ""CompanySubscriptions"" ADD COLUMN IF NOT EXISTS ""MaxUsers"" integer NOT NULL DEFAULT 3;
-                    ALTER TABLE ""CompanySubscriptions"" ADD COLUMN IF NOT EXISTS ""PlanPrice"" numeric(18,2) NOT NULL DEFAULT 0;
-                    ALTER TABLE ""CompanySubscriptions"" ADD COLUMN IF NOT EXISTS ""PurchaseDate"" timestamp with time zone NULL;
-                    ALTER TABLE ""CompanySubscriptions"" ADD COLUMN IF NOT EXISTS ""PaymentStatus"" text NOT NULL DEFAULT 'Pending';
-                ");
-                startupLogger.LogInformation("CompanySubscriptions columns verified in PostgreSQL.");
-            }
-            catch (Exception ex)
-            {
-                startupLogger.LogWarning(ex, "Column synchronization notice for PostgreSQL.");
-            }
 
             LeadStore.SeedIfEmpty(db);
             SettingsStore.SeedIfEmpty(db, builder.Configuration, startupLogger);
@@ -684,21 +863,4 @@ static bool IsRelationAlreadyExistsException(Exception ex)
         return true;
     }
     return false;
-}
-
-// Neon routes connections by SNI hostname. If the host is replaced by a raw IP,
-// Neon fails with "Endpoint ID is not specified". So keep the hostname for *.neon.tech.
-static string PreferIpv4Safe(string connectionString)
-{
-    try
-    {
-        var csb = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
-        var host = csb.Host ?? "";
-
-        if (host.EndsWith(".neon.tech", StringComparison.OrdinalIgnoreCase))
-            return connectionString;
-    }
-    catch { /* fall through to the normal behavior */ }
-
-    return ConnectionStringHelper.PreferIpv4(connectionString);
 }

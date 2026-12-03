@@ -1,7 +1,14 @@
 @model ProductListViewModel
+@using CrmLeadManagement.Services
 @{
     ViewData["Title"] = "Product Management";
     ViewData["ActivePage"] = "PortfolioProduct";
+    var canCreate = ViewData["CanCreateProduct"] as bool? ?? true;
+    var canEdit = ViewData["CanEditProduct"] as bool? ?? true;
+    var canDelete = ViewData["CanDeleteProduct"] as bool? ?? true;
+    var currentUserEntry = ViewData["CurrentUserEntry"] as CrmLeadManagement.Models.UserRoleEntry;
+    var justSavedProduct = ViewData["JustSavedProduct"] as Product;
+    var justSavedShareUrl = ViewData["JustSavedShareUrl"] as string ?? "";
 }
 
 <div style="max-width:1440px;margin:0 auto;padding:1.5rem 1.75rem;">
@@ -12,7 +19,7 @@
                 <i class="bi bi-box-seam" style="color:var(--brand-600);margin-right:8px;"></i>Product Management
             </h1>
         </div>
-        @if (ViewData["CanCreateProduct"] is true)
+        @if (canCreate)
         {
             <a asp-action="Create" class="btn btn-primary" style="display:inline-flex;align-items:center;gap:6px;font-weight:600;">
                 <i class="bi bi-plus-lg"></i> Add Product
@@ -29,9 +36,83 @@
         <div class="alert alert-danger" role="alert">@errorMessage</div>
     }
 
+    @* ── Post-Save Quick Share Full Detail Page Banner ── *@
+    @if (justSavedProduct != null)
+    {
+        var savedTaxAmount = ProductLookupHelper.ComputeTaxAmount(justSavedProduct.Price, justSavedProduct.TaxRate);
+        var savedTotalPrice = ProductLookupHelper.ComputeTotalPrice(justSavedProduct.Price, justSavedProduct.TaxRate);
+        var savedTaxSummary = !string.IsNullOrWhiteSpace(justSavedProduct.TaxType)
+            ? $"{justSavedProduct.TaxName} ({justSavedProduct.TaxRate:0.##}%)"
+            : "No Tax (0%)";
+        <div id="postSaveShareBanner"
+             style="background:linear-gradient(135deg,#ecfdf5,#eff6ff);border:1.5px solid #86efac;border-radius:12px;padding:1.1rem 1.35rem;margin-bottom:1.5rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;box-shadow:0 2px 8px rgba(16,185,129,.1);">
+            <div>
+                <div style="font-size:13px;font-weight:800;color:#065f46;display:flex;align-items:center;gap:7px;">
+                    <i class="bi bi-check-circle-fill" style="color:#10b981;font-size:16px;"></i>
+                    Ready to Share: @justSavedProduct.Name
+                    @if (!string.IsNullOrWhiteSpace(justSavedProduct.ProductCode))
+                    {
+                        <span style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #a7f3d0;border-radius:12px;color:#047857;">@justSavedProduct.ProductCode</span>
+                    }
+                </div>
+                <div style="font-size:12.5px;color:#334155;margin-top:4px;">
+                    Quickly share the full product detail page (Category: <strong>@(justSavedProduct.Category ?? "—")</strong>, Total: <strong>₹@savedTotalPrice.ToString("N2")</strong> incl. @savedTaxSummary).
+                </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <button type="button"
+                        class="btn btn-primary btn-sm"
+                        data-id="@justSavedProduct.Id"
+                        data-name="@justSavedProduct.Name"
+                        data-code="@(justSavedProduct.ProductCode ?? "")"
+                        data-category="@(justSavedProduct.Category ?? "")"
+                        data-date="@(justSavedProduct.Date?.ToString("dd MMM yyyy") ?? "")"
+                        data-price="@justSavedProduct.Price.ToString("0.00")"
+                        data-tax="@savedTaxSummary"
+                        data-tax-amount="@savedTaxAmount.ToString("0.00")"
+                        data-total="@savedTotalPrice.ToString("0.00")"
+                        data-share-url="@justSavedShareUrl"
+                        onclick="openProductShareModal(this)"
+                        style="display:inline-flex;align-items:center;gap:6px;font-weight:600;">
+                    <i class="bi bi-share-fill"></i> Quick Share Full Detail Page
+                </button>
+                <a asp-action="Details" asp-route-id="@justSavedProduct.Id" class="btn btn-outline btn-sm" style="background:#fff;display:inline-flex;align-items:center;gap:5px;">
+                    <i class="bi bi-eye"></i> View Full Details
+                </a>
+                <a href="@justSavedShareUrl" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="background:#fff;display:inline-flex;align-items:center;gap:5px;">
+                    <i class="bi bi-box-arrow-up-right"></i> Open Share Page
+                </a>
+            </div>
+        </div>
+    }
+
+    @if (canCreate)
+    {
+        <section style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:1.5rem;margin-bottom:1.5rem;box-shadow:0 1px 3px rgba(0,0,0,.03);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;">
+                <h2 style="font-size:1.15rem;font-weight:700;color:var(--ink-800);margin:0;display:flex;align-items:center;gap:8px;">
+                    <span style="width:32px;height:32px;background:linear-gradient(135deg,var(--brand-600,#2563eb),var(--brand-500,#3b82f6));border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:15px;">
+                        <i class="bi bi-box-seam"></i>
+                    </span>
+                    Add Product
+                </h2>
+                <span style="font-size:12px;color:var(--ink-400);">Fields marked <span style="color:#ef4444;">*</span> are required</span>
+            </div>
+            <form asp-action="Create" method="post" enctype="multipart/form-data" novalidate>
+                @Html.AntiForgeryToken()
+                <partial name="_ProductForm" model="Model.Input" />
+                <div style="display:flex;gap:10px;margin-top:1.25rem;">
+                    <button type="submit" class="btn btn-primary" style="font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:10px 22px;">
+                        <i class="bi bi-plus-lg"></i> Save Product
+                    </button>
+                </div>
+            </form>
+        </section>
+    }
+
     <form method="get" asp-action="Index" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:10px;padding:.75rem 1rem;margin-bottom:1rem;">
         <label for="productSearch" style="font-size:13px;font-weight:600;color:var(--ink-600);">Search</label>
-        <input id="productSearch" name="search" value="@Model.Search" type="search" placeholder="Search products..."
+        <input id="productSearch" name="search" value="@Model.Search" type="search" placeholder="Search by product name, SKU, category..."
                style="min-width:220px;flex:1;max-width:420px;padding:8px 11px;border:1px solid var(--line);border-radius:8px;font-size:13px;" />
         <button type="submit" class="btn btn-outline"><i class="bi bi-search"></i> Search</button>
         @if (!string.IsNullOrEmpty(Model.Search))
@@ -43,14 +124,18 @@
 
     <div style="background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.03);">
         <div style="overflow-x:auto;">
-            <table class="table-custom" style="width:100%;min-width:1050px;border-collapse:collapse;text-align:left;font-size:13px;">
+            <table class="table-custom" style="width:100%;min-width:1280px;border-collapse:collapse;text-align:left;font-size:13px;">
                 <thead style="background:#f8fafc;border-bottom:1px solid var(--line);">
                     <tr>
                         <th style="padding:12px 14px;">S.No.</th>
+                        <th style="padding:12px 14px;">Image</th>
+                        <th style="padding:12px 14px;">Code / SKU ID</th>
                         <th style="padding:12px 14px;">Product Name</th>
+                        <th style="padding:12px 14px;">Category</th>
+                        <th style="padding:12px 14px;">Date</th>
                         <th style="padding:12px 14px;">Description</th>
                         <th style="padding:12px 14px;">Features</th>
-                        <th style="padding:12px 14px;text-align:right;">Price</th>
+                        <th style="padding:12px 14px;text-align:right;">Price &amp; Tax</th>
                         <th style="padding:12px 14px;">URL</th>
                         <th style="padding:12px 14px;text-align:center;">Actions</th>
                     </tr>
@@ -59,7 +144,7 @@
                     @if (Model.Products.Count == 0)
                     {
                         <tr>
-                            <td colspan="7" style="padding:3rem;text-align:center;color:var(--ink-500);">
+                            <td colspan="11" style="padding:3rem;text-align:center;color:var(--ink-500);">
                                 No products found. Add a product to get started.
                             </td>
                         </tr>
@@ -69,13 +154,63 @@
                         @for (var index = 0; index < Model.Products.Count; index++)
                         {
                             var product = Model.Products[index];
+                            var taxAmt = ProductLookupHelper.ComputeTaxAmount(product.Price, product.TaxRate);
+                            var totalAmt = ProductLookupHelper.ComputeTotalPrice(product.Price, product.TaxRate);
+                            var taxLabel = !string.IsNullOrWhiteSpace(product.TaxType)
+                                ? $"{product.TaxName} ({product.TaxRate:0.##}%)"
+                                : "No Tax (0%)";
+                            var shareUrl = Url.Action("Share", "Product", new { id = product.Id, token = product.ShareToken }, Context.Request.Scheme)
+                                ?? $"{Context.Request.Scheme}://{Context.Request.Host}/Product/Share/{product.Id}?token={Uri.EscapeDataString(product.ShareToken ?? "")}";
                             <tr style="border-bottom:1px solid var(--line);">
                                 <td style="padding:12px 14px;">@((Model.Page - 1) * Model.PageSize + index + 1)</td>
+                                <td style="padding:8px 14px;">
+                                    @if (!string.IsNullOrWhiteSpace(product.ImagePath))
+                                    {
+                                        <img src="@product.ImagePath" alt="@product.Name"
+                                             style="width:48px;height:48px;border-radius:8px;border:1px solid var(--line);object-fit:cover;" />
+                                    }
+                                    else
+                                    {
+                                        <span style="display:inline-flex;width:48px;height:48px;align-items:center;justify-content:center;background:#f1f5f9;border:1px solid var(--line);border-radius:8px;color:var(--ink-400);">
+                                            <i class="bi bi-image"></i>
+                                        </span>
+                                    }
+                                </td>
+                                <td style="padding:12px 14px;white-space:nowrap;">
+                                    @if (!string.IsNullOrWhiteSpace(product.ProductCode))
+                                    {
+                                        <span style="font-family:monospace;font-size:12px;font-weight:700;padding:3px 8px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;color:#334155;">@product.ProductCode</span>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:var(--ink-400);">—</span>
+                                    }
+                                </td>
                                 <td style="padding:12px 14px;font-weight:700;color:var(--ink-900);">@product.Name</td>
-                                <td style="padding:12px 14px;max-width:260px;white-space:pre-line;">@product.Description</td>
-                                <td style="padding:12px 14px;max-width:220px;white-space:pre-line;">@product.Features</td>
-                                <td style="padding:12px 14px;text-align:right;white-space:nowrap;">@product.Price.ToString("0.00")</td>
-                                <td style="padding:12px 14px;max-width:200px;overflow-wrap:anywhere;">
+                                <td style="padding:12px 14px;white-space:nowrap;">
+                                    @if (!string.IsNullOrWhiteSpace(product.Category))
+                                    {
+                                        <span style="font-size:11.5px;font-weight:600;padding:3px 9px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:14px;">@product.Category</span>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:var(--ink-400);">—</span>
+                                    }
+                                </td>
+                                <td style="padding:12px 14px;white-space:nowrap;color:var(--ink-600);">
+                                    @(product.Date.HasValue ? product.Date.Value.ToString("dd MMM yyyy") : "—")
+                                </td>
+                                <td style="padding:12px 14px;max-width:220px;white-space:pre-line;">@product.Description</td>
+                                <td style="padding:12px 14px;max-width:200px;white-space:pre-line;">@product.Features</td>
+                                <td style="padding:12px 14px;text-align:right;white-space:nowrap;">
+                                    <div style="font-weight:700;color:var(--ink-900);">₹@product.Price.ToString("N2")</div>
+                                    @if (!string.IsNullOrWhiteSpace(product.TaxType))
+                                    {
+                                        <div style="font-size:11px;color:#0369a1;margin-top:2px;">+@product.TaxType @product.TaxRate.ToString("0.##")% (₹@taxAmt.ToString("N2"))</div>
+                                        <div style="font-size:11.5px;font-weight:700;color:#059669;">Total: ₹@totalAmt.ToString("N2")</div>
+                                    }
+                                </td>
+                                <td style="padding:12px 14px;max-width:180px;overflow-wrap:anywhere;">
                                     @if (!string.IsNullOrWhiteSpace(product.Url))
                                     {
                                         <a href="@product.Url" target="_blank" rel="noopener noreferrer">@product.Url</a>
@@ -86,12 +221,34 @@
                                     }
                                 </td>
                                 <td style="padding:10px 12px;text-align:center;white-space:nowrap;">
-                                    <a asp-action="Details" asp-route-id="@product.Id" title="View product" class="btn btn-sm btn-outline"><i class="bi bi-eye"></i></a>
-                                    @if (ViewData["CanEditProduct"] is true)
+                                    <a asp-action="Details" asp-route-id="@product.Id" title="View full details" class="btn btn-sm btn-outline"><i class="bi bi-eye"></i></a>
+                                    <button type="button"
+                                            title="Quick Share Full Detail Page"
+                                            class="btn btn-sm btn-outline"
+                                            style="color:#059669;border-color:#a7f3d0;"
+                                            data-id="@product.Id"
+                                            data-name="@product.Name"
+                                            data-code="@(product.ProductCode ?? "")"
+                                            data-category="@(product.Category ?? "")"
+                                            data-date="@(product.Date?.ToString("dd MMM yyyy") ?? "")"
+                                            data-price="@product.Price.ToString("0.00")"
+                                            data-tax="@taxLabel"
+                                            data-tax-amount="@taxAmt.ToString("0.00")"
+                                            data-total="@totalAmt.ToString("0.00")"
+                                            data-share-url="@shareUrl"
+                                            onclick="openProductShareModal(this)">
+                                        <i class="bi bi-share-fill"></i>
+                                    </button>
+                                    @{ var ownsProduct = CrmLeadManagement.Security.ProductDataScope.CanModify(currentUserEntry, product.AdminId); }
+                                    @if (product.AdminId == null && !ownsProduct)
+                                    {
+                                        <span title="Shared by platform" style="font-size:11px;font-weight:600;color:var(--brand-600);background:var(--brand-50,#eff6ff);border-radius:6px;padding:2px 6px;margin-left:4px;">Global</span>
+                                    }
+                                    @if (canEdit && ownsProduct)
                                     {
                                         <a asp-action="Edit" asp-route-id="@product.Id" title="Edit product" class="btn btn-sm btn-outline"><i class="bi bi-pencil"></i></a>
                                     }
-                                    @if (ViewData["CanDeleteProduct"] is true)
+                                    @if (canDelete && ownsProduct)
                                     {
                                         <form asp-action="Delete" asp-route-id="@product.Id" method="post" style="display:inline;" onsubmit="return confirm('Delete this product?');">
                                             <button type="submit" title="Delete product" class="btn btn-sm btn-outline" style="color:#dc2626;"><i class="bi bi-trash"></i></button>
@@ -121,3 +278,142 @@
         </nav>
     }
 </div>
+
+@* ── Quick Share Full Detail Page Modal ── *@
+<div id="productShareModal"
+     style="display:none;position:fixed;inset:0;z-index:1050;background:rgba(15,23,42,.55);align-items:center;justify-content:center;padding:1rem;">
+    <div style="background:#fff;border-radius:16px;max-width:540px;width:100%;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.22);">
+        <div style="padding:1rem 1.35rem;background:linear-gradient(135deg,#2563eb,#10b981);color:#fff;display:flex;align-items:center;justify-content:space-between;">
+            <div style="display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;">
+                <i class="bi bi-share-fill"></i> Share Product Full Detail Page
+            </div>
+            <button type="button" onclick="closeProductShareModal()" style="background:none;border:none;color:#fff;font-size:20px;line-height:1;cursor:pointer;">&times;</button>
+        </div>
+        <div style="padding:1.35rem;">
+            <div id="shareModalSummary" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:.9rem 1rem;margin-bottom:1rem;">
+                <div id="shareModalTitle" style="font-size:15px;font-weight:800;color:#0f172a;"></div>
+                <div id="shareModalMeta" style="font-size:12.5px;color:#475569;margin-top:4px;"></div>
+            </div>
+
+            <label style="display:block;font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;margin-bottom:6px;">
+                Shareable Full Detail Link
+            </label>
+            <div style="display:flex;gap:8px;margin-bottom:1rem;">
+                <input id="shareModalUrlInput" type="text" readonly
+                       style="flex:1;padding:9px 11px;border:1.5px solid #cbd5e1;border-radius:9px;font-size:12.5px;background:#f8fafc;color:#0f172a;" />
+                <button type="button" onclick="copyShareModalLink()"
+                        style="padding:9px 14px;background:#2563eb;color:#fff;border:none;border-radius:9px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;">
+                    <i class="bi bi-clipboard"></i> Copy Link
+                </button>
+            </div>
+            <div id="shareCopyFeedback" style="display:none;font-size:12px;color:#059669;font-weight:600;margin-top:-8px;margin-bottom:10px;">
+                Link copied to clipboard!
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;">
+                <a id="shareWhatsAppBtn" href="#" target="_blank" rel="noopener noreferrer"
+                   style="display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;background:#16a34a;color:#fff;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none;">
+                    <i class="bi bi-whatsapp"></i> WhatsApp
+                </a>
+                <a id="shareEmailBtn" href="#"
+                   style="display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;background:#0284c7;color:#fff;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none;">
+                    <i class="bi bi-envelope-fill"></i> Email
+                </a>
+                <button type="button" onclick="nativeShareProduct()"
+                        style="display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;background:#7c3aed;color:#fff;border:none;border-radius:9px;font-size:13px;font-weight:600;cursor:pointer;">
+                    <i class="bi bi-send-fill"></i> Quick Share
+                </button>
+                <a id="shareOpenPageBtn" href="#" target="_blank" rel="noopener noreferrer"
+                   style="display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none;">
+                    <i class="bi bi-box-arrow-up-right"></i> Open Page
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    var _currentSharePayload = { title: '', text: '', url: '' };
+
+    function openProductShareModal(btn) {
+        var name = btn.getAttribute('data-name') || 'Product';
+        var code = btn.getAttribute('data-code') || '';
+        var category = btn.getAttribute('data-category') || '';
+        var date = btn.getAttribute('data-date') || '';
+        var price = btn.getAttribute('data-price') || '0.00';
+        var tax = btn.getAttribute('data-tax') || 'No Tax';
+        var total = btn.getAttribute('data-total') || price;
+        var shareUrl = btn.getAttribute('data-share-url') || '';
+
+        document.getElementById('shareModalTitle').textContent = name + (code ? ' [' + code + ']' : '');
+        var metaParts = [];
+        if (category) metaParts.push('Category: ' + category);
+        if (date) metaParts.push('Date: ' + date);
+        metaParts.push('Price: ₹' + price);
+        metaParts.push('Tax: ' + tax);
+        metaParts.push('Total: ₹' + total);
+        document.getElementById('shareModalMeta').textContent = metaParts.join(' • ');
+
+        document.getElementById('shareModalUrlInput').value = shareUrl;
+        document.getElementById('shareCopyFeedback').style.display = 'none';
+
+        var lines = [
+            '*' + name + '*' + (code ? ' (' + code + ')' : ''),
+            category ? 'Category: ' + category : '',
+            date ? 'Date: ' + date : '',
+            'Base Price: ₹' + price,
+            'Tax: ' + tax,
+            'Final Price: ₹' + total,
+            '',
+            'View full product details:',
+            shareUrl
+        ].filter(Boolean);
+        var shareText = lines.join('\n');
+
+        _currentSharePayload = { title: name + ' - Product Details', text: shareText, url: shareUrl };
+
+        document.getElementById('shareWhatsAppBtn').href = 'https://wa.me/?text=' + encodeURIComponent(shareText);
+        document.getElementById('shareEmailBtn').href = 'mailto:?subject=' + encodeURIComponent('Product Details: ' + name) + '&body=' + encodeURIComponent(shareText);
+        document.getElementById('shareOpenPageBtn').href = shareUrl;
+
+        document.getElementById('productShareModal').style.display = 'flex';
+    }
+
+    function closeProductShareModal() {
+        document.getElementById('productShareModal').style.display = 'none';
+    }
+
+    function copyShareModalLink() {
+        var inp = document.getElementById('shareModalUrlInput');
+        if (!inp) return;
+        inp.select();
+        inp.setSelectionRange(0, 99999);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(inp.value);
+        } else {
+            document.execCommand('copy');
+        }
+        document.getElementById('shareCopyFeedback').style.display = 'block';
+    }
+
+    function nativeShareProduct() {
+        if (navigator.share) {
+            navigator.share(_currentSharePayload).catch(function () { });
+        } else {
+            copyShareModalLink();
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var modal = document.getElementById('productShareModal');
+        if (modal) {
+            modal.addEventListener('click', function (e) {
+                if (e.target === modal) closeProductShareModal();
+            });
+        }
+        var postSaveBtn = document.querySelector('#postSaveShareBanner button[data-share-url]');
+        if (postSaveBtn) {
+            openProductShareModal(postSaveBtn);
+        }
+    });
+</script>

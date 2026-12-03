@@ -252,6 +252,8 @@ public static class RoleStore
                     item.View = true; item.Create = true; item.Edit = true; item.Delete = false;
                     break;
                 case "Product":
+                case "Service":
+                case "Industry":
                     item.View = true; item.Create = true; item.Edit = true; item.Delete = false;
                     break;
                 case "Invoice":
@@ -307,7 +309,7 @@ public static class RoleStore
         var list = GetDefaultMatrixTemplate();
         foreach (var item in list)
         {
-            if (item.Section == "LEADS" || item.Section == "FINANCE")
+            if (item.Section == "LEADS" || item.Section == "FINANCE" || item.Section == "PORTFOLIO MANAGEMENT")
             {
                 item.View = true; item.Create = true; item.Edit = true; item.Delete = true;
                 item.Extra = true;
@@ -357,6 +359,10 @@ public static class RoleStore
             if (item.Module == "Lead List" || item.Module == "Assigned Leads" || item.Module == "Calls" || item.Module == "Follow-ups" || item.Module == "Requirements")
             {
                 item.View = true; item.Create = true; item.Edit = true; item.Delete = false;
+            }
+            else if (item.Section == "PORTFOLIO MANAGEMENT" || item.Module == "Product")
+            {
+                item.View = true; item.Create = false; item.Edit = false; item.Delete = false; item.Extra = false;
             }
             else
             {

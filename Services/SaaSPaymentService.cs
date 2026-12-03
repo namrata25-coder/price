@@ -253,6 +253,7 @@ public class SaaSPaymentService : ISaaSPaymentService
                 PurchaseDate = DateTime.UtcNow,
                 MaxUsers = plan.MaxTeamMembers,
                 MaxLeads = plan.MaxLeads,
+                MaxProjects = plan.MaxProjects,
                 AmountPaid = paidAmount,
                 PaymentMethod = "Razorpay",
                 Notes = $"Paid via Razorpay. Order: {razorpayOrderId}, Payment: {razorpayPaymentId}"
@@ -271,6 +272,7 @@ public class SaaSPaymentService : ISaaSPaymentService
             sub.PurchaseDate = DateTime.UtcNow;
             sub.MaxUsers = plan.MaxTeamMembers;
             sub.MaxLeads = plan.MaxLeads;
+            sub.MaxProjects = plan.MaxProjects;
             sub.AmountPaid = paidAmount;
             sub.PaymentMethod = "Razorpay";
             sub.Notes = $"Paid via Razorpay. Order: {razorpayOrderId}, Payment: {razorpayPaymentId}";
@@ -317,6 +319,7 @@ public class SaaSPaymentService : ISaaSPaymentService
                             { "PlanName", plan.Name },
                             { "LeadLimit", plan.MaxLeads.ToString("N0") },
                             { "UserLimit", plan.MaxTeamMembers.ToString("N0") },
+                            { "ProjectLimit", plan.MaxProjects.ToString("N0") },
                             { "ExpiryDate", sub.EndDate.ToString("dd MMM yyyy") }
                         });
                 }

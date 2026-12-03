@@ -24,11 +24,11 @@ public class SubscriptionUsageSummary
     public int LeadsUsed { get; set; }
     public int MaxLeads { get; set; }
     public int ProjectsUsed { get; set; }
+    public int MaxProjects { get; set; }
 
     public bool HasReachedUserLimit => UsersUsed >= MaxUsers;
-    // Plans are limited by users only. Leads are unlimited (MaxLeads <= 0 means unlimited).
-    public bool LeadsUnlimited => MaxLeads <= 0;
-    public bool HasReachedLeadLimit => false;
+    public bool HasReachedLeadLimit => LeadsUsed >= MaxLeads;
+    public bool HasReachedProjectLimit => ProjectsUsed >= MaxProjects;
 
     public List<SubscriptionPaymentRecord> RecentPayments { get; set; } = new();
     public BankTransferRequest? PendingBankRequest { get; set; }
@@ -38,6 +38,7 @@ public interface ISubscriptionLimitService
 {
     Task<(bool Allowed, string Reason, int CurrentCount, int MaxAllowed)> CanAddLeadAsync(int adminId);
     Task<(bool Allowed, string Reason, int CurrentCount, int MaxAllowed)> CanAddUserAsync(int adminId);
+    Task<(bool Allowed, string Reason, int CurrentCount, int MaxAllowed)> CanAddProjectAsync(int adminId);
     Task<SubscriptionUsageSummary> GetUsageAsync(int adminId);
 }
 
@@ -70,6 +71,7 @@ public class SubscriptionLimitService : ISubscriptionLimitService
                 EndDate = DateTime.UtcNow.AddDays(defaultPlan?.TrialDays > 0 ? defaultPlan.TrialDays : 7),
                 MaxUsers = defaultPlan?.MaxTeamMembers ?? 3,
                 MaxLeads = defaultPlan?.MaxLeads ?? 10,
+                MaxProjects = defaultPlan?.MaxProjects ?? 5,
                 AmountPaid = 0m,
                 PaymentMethod = "Free Trial",
                 Notes = "Auto-created trial subscription"
@@ -107,8 +109,7 @@ public class SubscriptionLimitService : ISubscriptionLimitService
 
         var sub = await EnsureSubscriptionAsync(adminId);
         int currentCount = await _db.Leads.CountAsync(l => l.AdminId == adminId);
-        // Leads are unlimited on every plan - subscription is based on number of users only.
-        const int maxAllowed = 0; // 0 = unlimited
+        int maxAllowed = sub.MaxLeads > 0 ? sub.MaxLeads : 10;
 
         if (sub.IsExpired)
         {
@@ -119,6 +120,11 @@ public class SubscriptionLimitService : ISubscriptionLimitService
             string.Equals(sub.Status, "Suspended", StringComparison.OrdinalIgnoreCase))
         {
             return (false, $"Your subscription is currently {sub.Status}. Please reactivate your plan to add leads.", currentCount, maxAllowed);
+        }
+
+        if (currentCount >= maxAllowed)
+        {
+            return (false, $"Lead limit reached ({currentCount} / {maxAllowed} Leads). Please upgrade your subscription plan to add more leads.", currentCount, maxAllowed);
         }
 
         return (true, "", currentCount, maxAllowed);
@@ -152,6 +158,33 @@ public class SubscriptionLimitService : ISubscriptionLimitService
         if (currentCount >= maxAllowed)
         {
             return (false, $"User limit reached ({currentCount} / {maxAllowed} Users). Please upgrade your subscription plan to add more team members.", currentCount, maxAllowed);
+        }
+
+        return (true, "", currentCount, maxAllowed);
+    }
+
+    public async Task<(bool Allowed, string Reason, int CurrentCount, int MaxAllowed)> CanAddProjectAsync(int adminId)
+    {
+        if (adminId <= 0) return (true, "", 0, 999);
+
+        var sub = await EnsureSubscriptionAsync(adminId);
+        int currentCount = await _db.WorkProjects.CountAsync(p => p.AdminId == adminId);
+        int maxAllowed = sub.MaxProjects > 0 ? sub.MaxProjects : 5;
+
+        if (sub.IsExpired)
+        {
+            return (false, "Your subscription plan has expired. Please renew or upgrade your plan to create new projects.", currentCount, maxAllowed);
+        }
+
+        if (string.Equals(sub.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(sub.Status, "Suspended", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, $"Your subscription is currently {sub.Status}. Please reactivate your plan to create projects.", currentCount, maxAllowed);
+        }
+
+        if (currentCount >= maxAllowed)
+        {
+            return (false, $"Project limit reached ({currentCount} / {maxAllowed} Projects). Please upgrade your subscription plan to create more projects.", currentCount, maxAllowed);
         }
 
         return (true, "", currentCount, maxAllowed);
@@ -205,8 +238,9 @@ public class SubscriptionLimitService : ISubscriptionLimitService
             UsersUsed = usersUsed,
             MaxUsers = resolvedMaxUsers,
             LeadsUsed = leadsUsed,
-            MaxLeads = 0, // unlimited - plans are limited by users only
+            MaxLeads = sub.MaxLeads > 0 ? sub.MaxLeads : (plan?.MaxLeads ?? 10),
             ProjectsUsed = projectsUsed,
+            MaxProjects = sub.MaxProjects > 0 ? sub.MaxProjects : (plan?.MaxProjects ?? 5),
             RecentPayments = recentPayments,
             PendingBankRequest = pendingBank
         };

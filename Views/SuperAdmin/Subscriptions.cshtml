@@ -140,7 +140,7 @@
                                 <span>Users: @s.UsersCount / @s.MaxUsers</span>
                             </div>
                             <div style="font-size:12px;color:var(--ink-500);margin-top:2px;">
-                                Leads: @s.LeadsUsed (Unlimited)
+                                Active Leads: @s.LeadsUsed
                             </div>
                         </td>
                         <td style="padding:14px 18px;white-space:nowrap;">
@@ -187,7 +187,7 @@
                                 </a>
 
                                 <!-- Change Plan / Extend Trial modal button -->
-                                <button type="button" class="btn btn-sm" onclick="openSubModal(@s.AdminId, '@s.CompanyName.Replace("'", "\\'") ', @s.PlanId, '@s.Status', @s.MaxUsers)" style="background:#f1f5f9;color:var(--ink-700);border:1px solid #cbd5e1;padding:6px 10px;border-radius:6px;cursor:pointer;" title="Upgrade or extend trial">
+                                <button type="button" class="btn btn-sm" onclick="openSubModal(@s.AdminId, '@s.CompanyName.Replace("'", "\\'") ', @s.PlanId, '@s.Status', @s.MaxLeads)" style="background:#f1f5f9;color:var(--ink-700);border:1px solid #cbd5e1;padding:6px 10px;border-radius:6px;cursor:pointer;" title="Upgrade or extend trial">
                                     <i class="bi bi-gear"></i>
                                 </button>
                             </div>
@@ -239,7 +239,7 @@
                 </div>
                 <div>
                     <label style="display:block;font-size:13px;font-weight:700;color:var(--ink-800);margin-bottom:6px;">Company Max Users Limit <span style="font-weight:normal;color:var(--ink-400);">(Optional)</span></label>
-                    <input type="number" name="CustomMaxUsers" id="sub_MaxLeads" placeholder="Leave blank to use plan default" style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:6px;font-size:13.5px;" />
+                    <input type="number" name="CustomMaxLeads" id="sub_MaxLeads" placeholder="Leave blank to use plan default" style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:6px;font-size:13.5px;" />
                 </div>
             </div>
             <div style="padding:16px 22px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;align-items:center;justify-content:flex-end;gap:10px;">

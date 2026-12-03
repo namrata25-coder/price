@@ -1,382 +1,254 @@
 @model ProductInputModel
-
-@* ── Validation Summary ── *@
 @{
-    var hasSummaryErrors = !ViewData.ModelState.IsValid && ViewData.ModelState.Values.Any(v => v.Errors.Count > 0);
+    var categories = ViewData["Categories"] as IReadOnlyList<string> ?? Array.Empty<string>();
+    var taxes = ViewData["ProductTaxes"] as IReadOnlyList<TaxMaster> ?? Array.Empty<TaxMaster>();
+    var taxGroups = new[] { "CGST", "IGST", "SGST" };
+    var effectiveDate = (Model.Date ?? DateTime.Today).ToString("yyyy-MM-dd");
 }
-@if (hasSummaryErrors)
-{
-    <div class="pf-alert pf-alert--error" role="alert">
-        <i class="bi bi-exclamation-triangle-fill" style="font-size:16px;"></i>
-        <div>
-            <div style="font-weight:700;margin-bottom:4px;">Please fix the following errors:</div>
-            <div asp-validation-summary="ModelOnly"></div>
-        </div>
-    </div>
-}
+<div asp-validation-summary="ModelOnly"
+     style="color:#dc2626;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:10px 12px;margin-bottom:1rem;"></div>
 
-<style>
-/* ── Product Form Styles ── */
-.pf-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.25rem 1.75rem;
-}
-@@media (max-width: 680px) { .pf-grid { grid-template-columns: 1fr; } }
-
-.pf-field { display: flex; flex-direction: column; gap: 5px; }
-.pf-field--full { grid-column: 1 / -1; }
-
-.pf-label {
-    font-size: 12.5px;
-    font-weight: 700;
-    color: var(--ink-600, #374151);
-    text-transform: uppercase;
-    letter-spacing: .4px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-.pf-label .pf-label-icon {
-    width: 22px; height: 22px;
-    background: var(--brand-50, #eff6ff);
-    border-radius: 6px;
-    display: inline-flex; align-items: center; justify-content: center;
-    color: var(--brand-600, #2563eb);
-    font-size: 12px;
-    flex-shrink: 0;
-}
-.pf-required { color: #ef4444; margin-left: 2px; font-size: 14px; line-height: 1; }
-.pf-hint { font-size: 11.5px; color: var(--ink-400, #9ca3af); margin-top: 1px; }
-
-.pf-input-wrap { position: relative; }
-.pf-input-prefix {
-    position: absolute; left: 0; top: 0; bottom: 0;
-    width: 42px;
-    display: flex; align-items: center; justify-content: center;
-    color: var(--ink-400, #9ca3af);
-    font-size: 13px;
-    font-weight: 600;
-    background: #f9fafb;
-    border-right: 1px solid var(--line, #e5e7eb);
-    border-radius: 10px 0 0 10px;
-    pointer-events: none;
-}
-.pf-input, .pf-textarea {
-    width: 100%;
-    padding: 10px 14px;
-    border: 1.5px solid var(--line, #e5e7eb);
-    border-radius: 10px;
-    font-size: 13.5px;
-    color: var(--ink-900, #111827);
-    background: #fff;
-    transition: border-color .18s, box-shadow .18s;
-    outline: none;
-    font-family: inherit;
-    box-sizing: border-box;
-}
-.pf-input.has-prefix { padding-left: 50px; }
-.pf-input:focus, .pf-textarea:focus {
-    border-color: var(--brand-500, #3b82f6);
-    box-shadow: 0 0 0 3px rgba(59,130,246,.12);
-}
-.pf-input.input-validation-error,
-.pf-textarea.input-validation-error {
-    border-color: #ef4444;
-    box-shadow: 0 0 0 3px rgba(239,68,68,.10);
-}
-.pf-textarea { resize: vertical; min-height: 110px; line-height: 1.6; }
-.pf-error { font-size: 12px; color: #ef4444; display: flex; align-items: center; gap: 4px; }
-
-.pf-features-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; min-height: 0; }
-.pf-tag {
-    display: inline-flex; align-items: center; gap: 5px;
-    background: var(--brand-50, #eff6ff);
-    color: var(--brand-700, #1d4ed8);
-    border: 1px solid var(--brand-200, #bfdbfe);
-    border-radius: 20px;
-    padding: 3px 10px 3px 10px;
-    font-size: 12px; font-weight: 600;
-}
-.pf-tag-remove {
-    background: none; border: none; cursor: pointer;
-    color: var(--brand-400, #60a5fa);
-    padding: 0; line-height: 1; font-size: 14px;
-    display: flex; align-items: center;
-}
-.pf-tag-remove:hover { color: #ef4444; }
-
-.pf-features-add-row { display: flex; gap: 8px; align-items: center; }
-.pf-features-add-input {
-    flex: 1;
-    padding: 8px 13px;
-    border: 1.5px solid var(--line, #e5e7eb);
-    border-radius: 8px;
-    font-size: 13px; font-family: inherit;
-    outline: none;
-    transition: border-color .18s;
-}
-.pf-features-add-input:focus { border-color: var(--brand-500, #3b82f6); }
-.pf-features-add-btn {
-    padding: 8px 14px;
-    background: var(--brand-600, #2563eb);
-    color: #fff;
-    border: none; border-radius: 8px;
-    font-size: 13px; font-weight: 600;
-    cursor: pointer; display: flex; align-items: center; gap: 5px;
-    transition: background .15s;
-    white-space: nowrap;
-}
-.pf-features-add-btn:hover { background: var(--brand-700, #1d4ed8); }
-
-.pf-alert {
-    display: flex; align-items: flex-start; gap: 10px;
-    padding: 12px 16px;
-    border-radius: 10px;
-    margin-bottom: 1.25rem;
-    font-size: 13px;
-}
-.pf-alert--error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
-
-.pf-divider {
-    grid-column: 1 / -1;
-    border: none; border-top: 1px solid var(--line, #e5e7eb);
-    margin: .25rem 0;
-}
-
-.pf-section-label {
-    grid-column: 1 / -1;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--ink-400, #9ca3af);
-    text-transform: uppercase;
-    letter-spacing: .6px;
-    display: flex; align-items: center; gap: 8px;
-}
-.pf-section-label::after {
-    content: "";
-    flex: 1;
-    height: 1px;
-    background: var(--line, #e5e7eb);
-}
-
-.pf-action-bar {
-    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--line, #e5e7eb);
-    margin-top: .75rem;
-}
-.pf-btn-save {
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 10px 22px;
-    background: var(--brand-600, #2563eb);
-    color: #fff;
-    border: none; border-radius: 10px;
-    font-size: 14px; font-weight: 700;
-    cursor: pointer;
-    transition: background .15s, transform .1s;
-    letter-spacing: .2px;
-}
-.pf-btn-save:hover { background: var(--brand-700, #1d4ed8); transform: translateY(-1px); }
-.pf-btn-save:active { transform: translateY(0); }
-.pf-btn-cancel {
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 10px 20px;
-    background: #fff;
-    color: var(--ink-700, #374151);
-    border: 1.5px solid var(--line, #e5e7eb);
-    border-radius: 10px;
-    font-size: 14px; font-weight: 600;
-    text-decoration: none;
-    transition: background .15s, border-color .15s;
-}
-.pf-btn-cancel:hover { background: #f9fafb; border-color: #d1d5db; color: var(--ink-900,#111827); }
-</style>
-
-<div class="pf-grid">
-
-    @* ── Basic Info ── *@
-    <div class="pf-section-label">Basic Information</div>
-
-    <div class="pf-field">
-        <label class="pf-label" asp-for="Name">
-            <span class="pf-label-icon"><i class="bi bi-box-seam"></i></span>
-            Product Name <span class="pf-required">*</span>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;margin-bottom:1.1rem;">
+    <div>
+        <label asp-for="Name" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
+            Product Name <span style="color:#ef4444;">*</span>
         </label>
-        <div class="pf-input-wrap">
-            <input asp-for="Name" class="pf-input" maxlength="200" autocomplete="off"
-                   placeholder="e.g. CRM Pro Suite" required />
-        </div>
-        <span asp-validation-for="Name" class="pf-error"><i class="bi bi-exclamation-circle"></i> <span></span></span>
+        <input asp-for="Name" maxlength="200" placeholder="Enter product name"
+               style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;" />
+        <span asp-validation-for="Name" style="color:#ef4444;font-size:12px;display:block;"></span>
     </div>
 
-    <div class="pf-field">
-        <label class="pf-label" asp-for="Price">
-            <span class="pf-label-icon"><i class="bi bi-currency-dollar"></i></span>
-            Price <span class="pf-required">*</span>
+    <div>
+        <label asp-for="Date" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
+            Date
         </label>
-        <div class="pf-input-wrap">
-            <span class="pf-input-prefix">₹</span>
-            <input asp-for="Price" type="number" class="pf-input has-prefix"
-                   min="0" max="9999999999999999.99" step="0.01"
-                   placeholder="0.00" required />
-        </div>
-        <span asp-validation-for="Price" class="pf-error"><i class="bi bi-exclamation-circle"></i> <span></span></span>
+        <input asp-for="Date" type="date" value="@effectiveDate"
+               style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;" />
+        <span asp-validation-for="Date" style="color:#ef4444;font-size:12px;display:block;"></span>
     </div>
+</div>
 
-    <div class="pf-field pf-field--full">
-        <label class="pf-label" asp-for="Description">
-            <span class="pf-label-icon"><i class="bi bi-text-left"></i></span>
-            Description <span class="pf-required">*</span>
-        </label>
-        <textarea asp-for="Description" class="pf-textarea" rows="4" maxlength="4000"
-                  placeholder="Describe what this product offers, its purpose and key highlights…" required></textarea>
-        <span asp-validation-for="Description" class="pf-error"><i class="bi bi-exclamation-circle"></i> <span></span></span>
-    </div>
-
-    <hr class="pf-divider" />
-
-    @* ── Features ── *@
-    <div class="pf-section-label">Product Features</div>
-
-    <div class="pf-field pf-field--full" id="pf-features-wrapper">
-        <label class="pf-label">
-            <span class="pf-label-icon"><i class="bi bi-stars"></i></span>
-            Features <span class="pf-required">*</span>
-        </label>
-
-        @* tag display *@
-        <div class="pf-features-tags" id="pf-tags-container"></div>
-
-        @* add-feature input *@
-        <div class="pf-features-add-row">
-            <input id="pf-feature-input" class="pf-features-add-input"
-                   type="text" maxlength="300"
-                   placeholder="Type a feature and press Enter or click Add…" />
-            <button type="button" class="pf-features-add-btn" onclick="pfAddFeature()">
-                <i class="bi bi-plus-lg"></i> Add
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;margin-bottom:1.1rem;">
+    <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <label asp-for="Category" style="font-size:13px;font-weight:600;color:var(--ink-700);margin:0;">
+                Category <span style="color:#ef4444;">*</span>
+            </label>
+            <button type="button" onclick="toggleQuickAddCategory()"
+                    style="background:none;border:none;color:var(--brand-600,#2563eb);font-size:12px;font-weight:600;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:4px;">
+                <i class="bi bi-plus-circle"></i> Add Category
             </button>
         </div>
-        <div class="pf-hint" style="margin-top:4px;">
-            <i class="bi bi-info-circle"></i> Press <kbd style="font-size:11px;padding:1px 5px;border:1px solid #d1d5db;border-radius:4px;background:#f9fafb;">Enter</kbd> or click Add after each feature.
+        <select asp-for="Category" id="Category" required
+                style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;background:#fff;">
+            <option value="">-- Select Dynamic Category --</option>
+            @foreach (var cat in categories)
+            {
+                <option value="@cat">@cat</option>
+            }
+        </select>
+        <div id="quickCategoryBox" style="display:none;margin-top:8px;gap:6px;align-items:center;">
+            <input type="text" id="newCategoryInput" maxlength="200" placeholder="Enter new category name..."
+                   style="flex:1;padding:7px 10px;border:1.5px solid var(--brand-400,#60a5fa);border-radius:8px;font-size:12.5px;" />
+            <button type="button" onclick="saveQuickCategory()"
+                    style="padding:7px 12px;background:var(--brand-600,#2563eb);color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                Save
+            </button>
+            <button type="button" onclick="toggleQuickAddCategory(false)"
+                    style="padding:7px 10px;background:#f3f4f6;color:#374151;border:1px solid #d1d5db;border-radius:8px;font-size:12px;cursor:pointer;">
+                Cancel
+            </button>
         </div>
-
-        @* hidden textarea carries the actual value *@
-        <textarea asp-for="Features" id="pf-features-hidden"
-                  style="display:none;" maxlength="4000" required></textarea>
-        <span asp-validation-for="Features" class="pf-error" id="pf-features-error">
-            <i class="bi bi-exclamation-circle"></i> <span>At least one feature is required.</span>
-        </span>
+        <small id="quickCategoryStatus" style="display:none;font-size:11.5px;margin-top:4px;"></small>
+        <span asp-validation-for="Category" style="color:#ef4444;font-size:12px;display:block;"></span>
     </div>
 
-    <hr class="pf-divider" />
+    <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <label asp-for="ProductCode" style="font-size:13px;font-weight:600;color:var(--ink-700);margin:0;">
+                Product Code / SKU ID
+            </label>
+            <button type="button" onclick="generateSkuCode()"
+                    style="background:none;border:none;color:var(--brand-600,#2563eb);font-size:12px;font-weight:600;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:4px;">
+                <i class="bi bi-magic"></i> Auto SKU
+            </button>
+        </div>
+        <input asp-for="ProductCode" id="ProductCode" maxlength="100" placeholder="e.g. PRD-1001 / SKU-CRM-01"
+               style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;" />
+        <span asp-validation-for="ProductCode" style="color:#ef4444;font-size:12px;display:block;"></span>
+    </div>
+</div>
 
-    @* ── Link ── *@
-    <div class="pf-section-label">External Link</div>
+<div style="margin-bottom:1.1rem;">
+    <label asp-for="Description" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
+        Description <span style="color:#ef4444;">*</span>
+    </label>
+    <textarea asp-for="Description" rows="4" maxlength="4000" placeholder="Describe the product"
+              style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;resize:vertical;"></textarea>
+    <span asp-validation-for="Description" style="color:#ef4444;font-size:12px;display:block;"></span>
+</div>
 
-    <div class="pf-field pf-field--full">
-        <label class="pf-label" asp-for="Url">
-            <span class="pf-label-icon"><i class="bi bi-link-45deg"></i></span>
-            Product URL
-            <span style="font-size:11px;font-weight:500;color:var(--ink-400);text-transform:none;letter-spacing:0;margin-left:4px;">— optional</span>
+<div style="margin-bottom:1.1rem;">
+    <label asp-for="Features" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
+        Features <span style="color:#ef4444;">*</span>
+    </label>
+    <textarea asp-for="Features" rows="5" maxlength="4000" placeholder="Enter one feature per line"
+              style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;resize:vertical;"></textarea>
+    <small style="color:var(--ink-400);">Enter one feature per line.</small>
+    <span asp-validation-for="Features" style="color:#ef4444;font-size:12px;display:block;"></span>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin-bottom:1.1rem;">
+    <div>
+        <label asp-for="Price" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
+            Price (₹) <span style="color:#ef4444;">*</span>
         </label>
-        <div class="pf-input-wrap">
-            <span class="pf-input-prefix" style="font-size:11px;width:52px;letter-spacing:0;">https://</span>
-            <input asp-for="Url" type="url" class="pf-input" style="padding-left:60px;"
-                   maxlength="2048" placeholder="www.example.com/product" />
-        </div>
-        <span asp-validation-for="Url" class="pf-error"><i class="bi bi-exclamation-circle"></i> <span></span></span>
-        <div class="pf-hint"><i class="bi bi-info-circle"></i> Must start with https:// or http://</div>
+        <input asp-for="Price" id="Price" type="number" min="0" step="0.01" placeholder="0.00"
+               style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;" />
+        <span asp-validation-for="Price" style="color:#ef4444;font-size:12px;display:block;"></span>
     </div>
 
+    <div>
+        <label asp-for="TaxId" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
+            Tax
+        </label>
+        <select asp-for="TaxId" id="TaxId"
+                style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;background:#fff;">
+            <option value="">-- Select Tax --</option>
+            @foreach (var taxGroup in taxGroups)
+            {
+                var groupItems = taxes.Where(t => string.Equals(t.TaxType, taxGroup, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (groupItems.Count > 0)
+                {
+                    <optgroup label="@taxGroup">
+                        @foreach (var t in groupItems)
+                        {
+                            <option value="@t.Id">@t.TaxName (@t.TaxRate.ToString("0.##")%)</option>
+                        }
+                    </optgroup>
+                }
+            }
+        </select>
+        <span asp-validation-for="TaxId" style="color:#ef4444;font-size:12px;display:block;"></span>
+    </div>
+
+    <div>
+        <label asp-for="Url" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
+            Product URL
+        </label>
+        <input asp-for="Url" type="text" maxlength="2048" placeholder="www.example.com/product"
+               style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;" />
+        <span asp-validation-for="Url" style="color:#ef4444;font-size:12px;display:block;"></span>
+    </div>
 </div>
 
-@* ── Action Bar ── *@
-<div class="pf-action-bar">
-    <button type="submit" class="pf-btn-save" id="pf-save-btn">
-        <i class="bi bi-check-circle-fill"></i> Save Product
-    </button>
-    <a asp-action="Index" class="pf-btn-cancel">
-        <i class="bi bi-x-lg"></i> Cancel
-    </a>
-    <span id="pf-saving-hint" style="display:none;font-size:12.5px;color:var(--ink-500);margin-left:4px;">
-        <i class="bi bi-arrow-repeat" style="animation:spin 1s linear infinite;display:inline-block;"></i> Saving…
-    </span>
-</div>
+<div style="margin-bottom:1.1rem;">
+    <label asp-for="Image" style="display:block;font-size:13px;font-weight:600;color:var(--ink-700);margin-bottom:6px;">
+        Product Image
+    </label>
 
-<style>
-@@keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
-</style>
+    @if (ViewData["ImagePath"] is string currentImg && !string.IsNullOrEmpty(currentImg))
+    {
+        <img src="@currentImg" alt="Current image"
+             style="height:90px;border-radius:8px;border:1px solid var(--line,#e5e7eb);display:block;margin-bottom:8px;" />
+        <small style="color:var(--ink-400);display:block;margin-bottom:6px;">
+            Nayi image chunenge to purani replace ho jayegi.
+        </small>
+    }
+
+    <input asp-for="Image" type="file" accept=".jpg,.jpeg,.png,.webp"
+           style="width:100%;padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;" />
+    <small style="color:var(--ink-400);">JPG, PNG ya WEBP, max 2 MB</small>
+    <span asp-validation-for="Image" style="color:#ef4444;font-size:12px;display:block;"></span>
+
+    <img id="imagePreview" alt="Preview"
+         style="display:none;height:90px;border-radius:8px;border:1px solid var(--line,#e5e7eb);margin-top:8px;" />
+</div>
 
 <script>
-(function () {
-    // ── Feature tag builder ──
-    const hiddenArea  = document.getElementById('pf-features-hidden');
-    const tagsEl      = document.getElementById('pf-tags-container');
-    const addInput    = document.getElementById('pf-feature-input');
-    const errEl       = document.getElementById('pf-features-error');
-    let features      = [];
-
-    function renderTags() {
-        tagsEl.innerHTML = '';
-        features.forEach(function (f, i) {
-            const tag = document.createElement('span');
-            tag.className = 'pf-tag';
-            tag.innerHTML =
-                '<i class="bi bi-check2" style="font-size:11px;"></i>' +
-                escHtml(f) +
-                '<button type="button" class="pf-tag-remove" title="Remove" onclick="pfRemoveFeature(' + i + ')">' +
-                '<i class="bi bi-x"></i></button>';
-            tagsEl.appendChild(tag);
-        });
-        hiddenArea.value = features.join('\n');
-        errEl.style.display = features.length === 0 && hiddenArea.value === '' ? '' : 'none';
-    }
-
-    function escHtml(s) {
-        return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    }
-
-    window.pfAddFeature = function () {
-        const val = addInput.value.trim();
-        if (!val) { addInput.focus(); return; }
-        const lines = val.split('\n').map(function(l){ return l.trim(); }).filter(Boolean);
-        lines.forEach(function(l){ if (!features.includes(l)) features.push(l); });
-        addInput.value = '';
-        renderTags();
-        addInput.focus();
-    };
-
-    window.pfRemoveFeature = function (i) {
-        features.splice(i, 1);
-        renderTags();
-    };
-
-    addInput.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); pfAddFeature(); }
-    });
-
-    // ── Pre-populate from existing value (Edit mode) ──
-    const existing = hiddenArea.value.trim();
-    if (existing) {
-        features = existing.split('\n').map(function(l){ return l.trim(); }).filter(Boolean);
-        renderTags();
-    } else {
-        errEl.style.display = 'none';
-    }
-
-    // ── Save button spinner ──
-    document.getElementById('pf-save-btn')?.closest('form')?.addEventListener('submit', function () {
-        document.getElementById('pf-saving-hint').style.display = 'inline-flex';
-    });
-
-    // ── Validate features before submit ──
-    document.getElementById('pf-save-btn')?.closest('form')?.addEventListener('submit', function (e) {
-        if (!hiddenArea.value.trim()) {
-            e.preventDefault();
-            errEl.style.display = 'flex';
-            addInput.focus();
+    (function () {
+        var imgInput = document.querySelector('input[type=file][name=Image]');
+        if (imgInput) {
+            imgInput.addEventListener('change', function (e) {
+                var file = e.target.files && e.target.files[0];
+                var preview = document.getElementById('imagePreview');
+                if (!file || !preview) { if (preview) preview.style.display = 'none'; return; }
+                preview.src = URL.createObjectURL(file);
+                preview.style.display = 'block';
+            });
         }
-    }, true);
-})();
+    })();
+
+    function generateSkuCode() {
+        var nameEl = document.getElementById('Name');
+        var codeEl = document.getElementById('ProductCode');
+        if (!codeEl) return;
+
+        var prefix = 'PRD';
+        if (nameEl && nameEl.value) {
+            var letters = nameEl.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 3);
+            if (letters.length >= 2) prefix = letters;
+        }
+        var rand = Math.floor(1000 + Math.random() * 9000);
+        codeEl.value = 'SKU-' + prefix + '-' + rand;
+    }
+
+    function toggleQuickAddCategory(forceShow) {
+        var box = document.getElementById('quickCategoryBox');
+        var status = document.getElementById('quickCategoryStatus');
+        if (!box) return;
+        var show = typeof forceShow === 'boolean' ? forceShow : (box.style.display === 'none' || !box.style.display);
+        box.style.display = show ? 'flex' : 'none';
+        if (status) status.style.display = 'none';
+        if (show) {
+            var inp = document.getElementById('newCategoryInput');
+            if (inp) { inp.value = ''; inp.focus(); }
+        }
+    }
+
+    async function saveQuickCategory() {
+        var inp = document.getElementById('newCategoryInput');
+        var sel = document.getElementById('Category');
+        var status = document.getElementById('quickCategoryStatus');
+        if (!inp || !sel) return;
+
+        var name = (inp.value || '').trim();
+        if (!name) {
+            if (status) { status.textContent = 'Enter a category name.'; status.style.color = '#dc2626'; status.style.display = 'block'; }
+            return;
+        }
+
+        var tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+        var body = new URLSearchParams();
+        body.append('name', name);
+        if (tokenInput) body.append('__RequestVerificationToken', tokenInput.value);
+
+        try {
+            var res = await fetch('/Product/AddCategory', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: body.toString()
+            });
+            var data = await res.json();
+            if (!res.ok || !data.success) {
+                if (status) { status.textContent = data.message || 'Could not save category.'; status.style.color = '#dc2626'; status.style.display = 'block'; }
+                return;
+            }
+
+            // Rebuild options from server response and select the newly added category
+            sel.innerHTML = '<option value="">-- Select Dynamic Category --</option>';
+            (data.categories || []).forEach(function (c) {
+                var opt = document.createElement('option');
+                opt.value = c;
+                opt.textContent = c;
+                if (c.toLowerCase() === (data.category || '').toLowerCase()) opt.selected = true;
+                sel.appendChild(opt);
+            });
+
+            toggleQuickAddCategory(false);
+            if (status) { status.textContent = 'Category "' + data.category + '" added & selected.'; status.style.color = '#059669'; status.style.display = 'block'; }
+        } catch (err) {
+            if (status) { status.textContent = 'Network error while saving category.'; status.style.color = '#dc2626'; status.style.display = 'block'; }
+        }
+    }
 </script>

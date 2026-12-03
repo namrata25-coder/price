@@ -30,20 +30,25 @@
         </a>
     </div>
 
-    @* ── Form Card ── *@
+    
     <div style="background:#fff;border:1px solid var(--line,#e5e7eb);border-radius:14px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.05);">
 
-        @* Card Header Stripe *@
         <div style="padding:1rem 1.5rem;border-bottom:1px solid var(--line,#e5e7eb);background:#fafbfc;display:flex;align-items:center;gap:10px;">
             <i class="bi bi-pencil-square" style="color:var(--brand-600,#2563eb);font-size:16px;"></i>
             <span style="font-size:14px;font-weight:700;color:var(--ink-700);">Product Details</span>
             <span style="margin-left:auto;font-size:12px;color:var(--ink-400);">Fields marked <span style="color:#ef4444;">*</span> are required</span>
         </div>
 
-        @* Form Body *@
-        <form asp-action="Create" method="post" style="padding:1.5rem;" novalidate>
+        
+        <form asp-action="Create" method="post" enctype="multipart/form-data" style="padding:1.5rem;" novalidate>
             @Html.AntiForgeryToken()
             <partial name="_ProductForm" model="Model" />
+            <div style="display:flex;gap:10px;margin-top:1.25rem;">
+                <button type="submit" class="btn btn-primary" style="font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:10px 22px;">
+                    <i class="bi bi-check-lg"></i> Save Product
+                </button>
+                <a asp-action="Index" class="btn btn-outline">Cancel</a>
+            </div>
         </form>
     </div>
 </div>

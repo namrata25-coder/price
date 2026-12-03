@@ -27,7 +27,7 @@ public static class LeadStatsHelper
 
         // 1. Load scoped leads (distinct by Lead.Id, with owned collections + auto-included finance entries)
         var leads = await LoadFilteredLeadsAsync(db, principal, scopedAdminFilter, filter);
-        var invoices = await LoadScopedInvoicesAsync(db, isSuperAdmin, effectiveAdminId);
+        var (invoices, projectsById, allTenantLeadIds) = await LoadScopedInvoicesAsync(db, isSuperAdmin, effectiveAdminId);
         var leadSummary = BuildLeadSummary(leads, invoices);
 
         // 2. Portfolio counts (Product, Service, Industry)
@@ -37,14 +37,12 @@ public static class LeadStatsHelper
         // 3. Employees, Sales Executive targets & expected/total/remaining values, and Permanent employee salaries
         var employees = await LoadScopedEmployeesAsync(db, currentUser, isSuperAdmin, scopedAdminFilter, filter);
         var salariesByEmpId = await LoadLatestSalariesAsync(db, employees);
-        var payrollTotals = await LoadEmployeePayrollTotalsAsync(
-            db, employees, isSuperAdmin, effectiveAdminId, filter.Month, filter.Year);
 
         var employeeStats = BuildEmployeeStats(employees);
-        var salesExecutives = BuildSalesExecutiveDetails(
-            employees, leads, salariesByEmpId, invoices, payrollTotals, filter.Month, filter.Year);
+        var (salesExecutives, calculatedTotalByEmpId) = BuildSalesExecutiveDetails(
+            employees, leads, salariesByEmpId, invoices, projectsById, allTenantLeadIds, filter.Month, filter.Year);
         var permanentSalaries = BuildPermanentSalaryDetails(employees, salariesByEmpId);
-        var freelancerStatistics = BuildFreelancerStatistics(employees, leads, payrollTotals);
+        var freelancerStatistics = BuildFreelancerStatistics(employees, leads, calculatedTotalByEmpId);
 
         return new LeadStatsResponseDto
         {
@@ -184,9 +182,10 @@ public static class LeadStatsHelper
         else if (currentUser != null)
         {
             var effectiveAdminId = currentUser.GetEffectiveAdminId();
-            bool hasAllDataAccess = PermissionChecker.IsAdmin(currentUser) ||
+            bool isSalesExecutive = string.Equals(currentUser.Role?.Trim(), "Sales Executive", StringComparison.OrdinalIgnoreCase);
+            bool hasAllDataAccess = !isSalesExecutive && (PermissionChecker.IsAdmin(currentUser) ||
                 (!string.IsNullOrWhiteSpace(currentUser.Role) &&
-                 db.RoleMasters.Any(r => r.RoleName == currentUser.Role && r.DataAccess == "All"));
+                 db.RoleMasters.Any(r => r.RoleName == currentUser.Role && r.DataAccess == "All")));
 
             if (hasAllDataAccess && effectiveAdminId.HasValue)
             {
@@ -234,71 +233,74 @@ public static class LeadStatsHelper
             .ToDictionary(g => g.Key, g => g.First());
     }
 
-    private static async Task<Dictionary<int, decimal>> LoadEmployeePayrollTotalsAsync(
-        AppDbContext db,
-        List<UserRoleEntry> employees,
-        bool isSuperAdmin,
-        int? effectiveAdminId,
-        int? month,
-        int? year)
-    {
-        var employeeIds = employees
-            .Select(e => e.Id)
-            .Distinct()
-            .ToList();
-
-        if (employeeIds.Count == 0)
-            return new Dictionary<int, decimal>();
-
-        var query = db.PayrollRecords.AsNoTracking()
-            .Where(r => employeeIds.Contains(r.EmployeeId));
-
-        if (effectiveAdminId.HasValue)
-        {
-            query = query.Where(r => r.AdminId == effectiveAdminId.Value);
-        }
-        else if (!isSuperAdmin)
-        {
-            return new Dictionary<int, decimal>();
-        }
-
-        if (month.HasValue && month.Value >= 1 && month.Value <= 12)
-        {
-            query = query.Where(r => r.PeriodMonth == month.Value);
-        }
-
-        if (year.HasValue && year.Value >= 2000)
-        {
-            query = query.Where(r => r.PeriodYear == year.Value);
-        }
-
-        var records = await query
-            .Select(r => new { r.Id, r.AdminId, r.EmployeeId, r.PeriodYear, r.PeriodMonth, r.BasicSalary })
-            .ToListAsync();
-
-        return records
-            .DistinctBy(r => r.Id)
-            .DistinctBy(r => (r.AdminId, r.EmployeeId, r.PeriodYear, r.PeriodMonth))
-            .GroupBy(r => r.EmployeeId)
-            .ToDictionary(g => g.Key, g => g.Sum(r => Math.Max(0m, r.BasicSalary)));
-    }
-
-    private static async Task<List<WorkInvoice>> LoadScopedInvoicesAsync(
+    private static async Task<(List<WorkInvoice> Invoices, Dictionary<int, InvoiceProjectInfo> ProjectsById, HashSet<string> AllTenantLeadIds)> LoadScopedInvoicesAsync(
         AppDbContext db,
         bool isSuperAdmin,
         int? effectiveAdminId)
     {
-        var query = db.WorkInvoices.AsNoTracking().Include(i => i.Payments).AsQueryable();
-        if (effectiveAdminId.HasValue)
+        if (!effectiveAdminId.HasValue && !isSuperAdmin)
         {
-            query = query.Where(i => i.AdminId == effectiveAdminId.Value);
-        }
-        else if (!isSuperAdmin)
-        {
-            return new List<WorkInvoice>();
+            return (new List<WorkInvoice>(), new Dictionary<int, InvoiceProjectInfo>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         }
 
-        return await query.ToListAsync();
+        var leadQuery = db.Leads.AsNoTracking();
+        if (effectiveAdminId.HasValue)
+        {
+            leadQuery = leadQuery.Where(l => l.AdminId == effectiveAdminId.Value || l.AdminId == null);
+        }
+
+        var tenantLeadCodes = await leadQuery
+            .Select(l => new { l.Id, l.LeadId })
+            .ToListAsync();
+
+        var allTenantLeadIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var l in tenantLeadCodes)
+        {
+            allTenantLeadIds.Add(l.Id.ToString(CultureInfo.InvariantCulture));
+            if (!string.IsNullOrWhiteSpace(l.LeadId))
+            {
+                allTenantLeadIds.Add(l.LeadId.Trim());
+            }
+        }
+
+        var projectQuery = db.WorkProjects.AsNoTracking().IgnoreAutoIncludes();
+        if (effectiveAdminId.HasValue)
+        {
+            projectQuery = projectQuery.Where(p => p.AdminId == effectiveAdminId.Value || p.AdminId == null);
+        }
+
+        var projectsById = await projectQuery
+            .Select(p => new InvoiceProjectInfo(
+                p.Id,
+                p.AdminId,
+                p.ClientName ?? "",
+                p.ClientCompany ?? "",
+                p.ProjectManager ?? "",
+                p.AssignedMembers ?? ""))
+            .ToDictionaryAsync(p => p.Id);
+
+        var scopedProjectIds = projectsById
+            .Where(kv => !effectiveAdminId.HasValue || kv.Value.AdminId == effectiveAdminId.Value)
+            .Select(kv => kv.Key)
+            .ToList();
+
+        var invoiceQuery = db.WorkInvoices.AsNoTracking()
+            .IgnoreAutoIncludes()
+            .Include(i => i.Payments)
+            .AsQueryable();
+
+        if (effectiveAdminId.HasValue)
+        {
+            invoiceQuery = invoiceQuery.Where(i =>
+                i.AdminId == effectiveAdminId.Value ||
+                (i.AdminId == null && scopedProjectIds.Contains(i.ProjectId)));
+        }
+
+        var invoices = (await invoiceQuery.ToListAsync())
+            .DistinctBy(i => i.Id)
+            .ToList();
+
+        return (invoices, projectsById, allTenantLeadIds);
     }
 
     private static EmployeeSummaryStatsDto BuildEmployeeStats(List<UserRoleEntry> employees)
@@ -316,27 +318,29 @@ public static class LeadStatsHelper
         };
     }
 
-    private static List<SalesExecutiveTargetDetailDto> BuildSalesExecutiveDetails(
+    private static (List<SalesExecutiveTargetDetailDto> Details, Dictionary<int, decimal> CalculatedTotalByEmpId) BuildSalesExecutiveDetails(
         List<UserRoleEntry> employees,
         List<Lead> leads,
         Dictionary<int, EmployeeSalary> salariesByEmpId,
         List<WorkInvoice> invoices,
-        Dictionary<int, decimal> payrollTotalByEmpId,
+        Dictionary<int, InvoiceProjectInfo> projectsById,
+        HashSet<string> allTenantLeadIds,
         int? month,
         int? year)
     {
         var executives = employees
-            .Where(e => !string.Equals(e.Role, "Admin", StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(e.Role, "Super Admin", StringComparison.OrdinalIgnoreCase) &&
-                        (string.Equals(e.Role, "Sales Executive", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(e.EmploymentType, "Freelancer", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(e.EmploymentType, "Permanent", StringComparison.OrdinalIgnoreCase) ||
+            .Where(e => !string.Equals(e.Role?.Trim(), "Admin", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(e.Role?.Trim(), "Super Admin", StringComparison.OrdinalIgnoreCase) &&
+                        (string.Equals(e.Role?.Trim(), "Sales Executive", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(e.EmploymentType?.Trim(), "Freelancer", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(e.EmploymentType?.Trim(), "Permanent", StringComparison.OrdinalIgnoreCase) ||
                          salariesByEmpId.ContainsKey(e.Id)))
             .DistinctBy(e => e.Id)
             .OrderBy(e => e.Name)
             .ToList();
 
         var results = new List<SalesExecutiveTargetDetailDto>(executives.Count);
+        var calculatedTotalByEmpId = new Dictionary<int, decimal>();
         foreach (var exec in executives)
         {
             var execLeads = FilterLeadsForUser(leads, exec);
@@ -348,8 +352,8 @@ public static class LeadStatsHelper
             var eligibleLeads = execLeads.Where(l => !IsLostLead(l)).ToList();
 
             salariesByEmpId.TryGetValue(exec.Id, out var salary);
-            bool isFreelancer = string.Equals(exec.EmploymentType, "Freelancer", StringComparison.OrdinalIgnoreCase);
-            bool isPermanent = string.Equals(exec.EmploymentType, "Permanent", StringComparison.OrdinalIgnoreCase) ||
+            bool isFreelancer = string.Equals(exec.EmploymentType?.Trim(), "Freelancer", StringComparison.OrdinalIgnoreCase);
+            bool isPermanent = string.Equals(exec.EmploymentType?.Trim(), "Permanent", StringComparison.OrdinalIgnoreCase) ||
                                (!isFreelancer && salary != null);
 
             decimal? monthlyMinTarget = null;
@@ -363,19 +367,26 @@ public static class LeadStatsHelper
 
             if (isFreelancer)
             {
-                var autoAchieved = CalculateAutoAchievedSales(execLeads, invoices, month, year);
-                achievedTarget = decimal.Round(
-                    (month.HasValue || year.HasValue) ? autoAchieved : (exec.AchievedTargetValue ?? autoAchieved),
-                    2,
-                    MidpointRounding.AwayFromZero);
+                var now = DateTime.Today;
+                var targetMonth = month is >= 1 and <= 12 ? month.Value : now.Month;
+                var targetYear = year is >= 2000 ? year.Value : now.Year;
+                var autoAchieved = CalculateAutoAchievedSales(
+                    exec, execLeads, invoices, projectsById, allTenantLeadIds, targetMonth, targetYear);
+                achievedTarget = decimal.Round(autoAchieved, 2, MidpointRounding.AwayFromZero);
 
                 // ExpectedValue = 10% of Requirement Form Budget (never Payroll target)
                 var requirementBudget = eligibleLeads.Sum(ResolveRequirementBudget);
                 expectedValue = decimal.Round(requirementBudget * 10m / 100m, 2, MidpointRounding.AwayFromZero);
 
-                // TotalValue = already calculated Payroll salary from existing PayrollRecords
-                totalValue = decimal.Round(payrollTotalByEmpId.GetValueOrDefault(exec.Id, 0m), 2, MidpointRounding.AwayFromZero);
+                // TotalValue = AchievedTarget * applied commission % (MonthlyMinimumTarget threshold)
+                var minTarget = exec.MinimumTargetValue ?? 0m;
+                var belowRate = exec.BelowTargetCommissionPercent ?? 8m;
+                var aboveRate = exec.AtOrAboveTargetCommissionPercent ?? 10m;
+                var appliedRate = achievedTarget.Value >= minTarget ? aboveRate : belowRate;
+
+                totalValue = decimal.Round(achievedTarget.Value * appliedRate / 100m, 2, MidpointRounding.AwayFromZero);
                 remainingValue = decimal.Round(expectedValue.Value - totalValue.Value, 2, MidpointRounding.AwayFromZero);
+                calculatedTotalByEmpId[exec.Id] = totalValue.Value;
 
                 monthlyMinTarget = exec.MinimumTargetValue;
                 monthlyMaxTarget = exec.SalesTargetValue;
@@ -433,16 +444,16 @@ public static class LeadStatsHelper
             });
         }
 
-        return results;
+        return (results, calculatedTotalByEmpId);
     }
 
     private static List<FreelancerLeadStatDto> BuildFreelancerStatistics(
         List<UserRoleEntry> employees,
         List<Lead> leads,
-        Dictionary<int, decimal> payrollTotalByEmpId)
+        Dictionary<int, decimal> calculatedTotalByEmpId)
     {
         var freelancers = employees
-            .Where(e => string.Equals(e.EmploymentType, "Freelancer", StringComparison.OrdinalIgnoreCase))
+            .Where(e => string.Equals(e.EmploymentType?.Trim(), "Freelancer", StringComparison.OrdinalIgnoreCase))
             .DistinctBy(e => e.Id)
             .OrderBy(e => e.Name)
             .ToList();
@@ -474,7 +485,7 @@ public static class LeadStatsHelper
         {
             var totalBudget = budgetByFreelancerId.GetValueOrDefault(f.Id, 0m);
             var expectedValue = decimal.Round(totalBudget * 10m / 100m, 2, MidpointRounding.AwayFromZero);
-            var totalValue = decimal.Round(payrollTotalByEmpId.GetValueOrDefault(f.Id, 0m), 2, MidpointRounding.AwayFromZero);
+            var totalValue = decimal.Round(calculatedTotalByEmpId.GetValueOrDefault(f.Id, 0m), 2, MidpointRounding.AwayFromZero);
             var remainingValue = decimal.Round(expectedValue - totalValue, 2, MidpointRounding.AwayFromZero);
 
             results.Add(new FreelancerLeadStatDto
@@ -677,58 +688,194 @@ public static class LeadStatsHelper
     }
 
     private static decimal CalculateAutoAchievedSales(
+        UserRoleEntry exec,
         List<Lead> assignedLeads,
         List<WorkInvoice> invoices,
-        int? month,
-        int? year)
+        Dictionary<int, InvoiceProjectInfo> projectsById,
+        HashSet<string> allTenantLeadIds,
+        int targetMonth,
+        int targetYear)
     {
-        if (assignedLeads.Count == 0 || invoices.Count == 0) return 0m;
+        if (invoices.Count == 0) return 0m;
 
         var leadIds = assignedLeads
-            .Select(l => l.LeadId)
+            .SelectMany(l => new[] { l.LeadId, l.Id.ToString(CultureInfo.InvariantCulture) })
             .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id!.Trim())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         var leadNames = assignedLeads
             .Select(l => l.LeadName)
             .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var companyNames = assignedLeads
+            .Select(l => l.CompanyName)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c!.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var execIdentifiers = new[]
+            {
+                exec.Id.ToString(CultureInfo.InvariantCulture),
+                exec.Email?.Trim(),
+                exec.Name?.Trim()
+            }
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         decimal total = 0m;
-        foreach (var inv in invoices)
+        foreach (var inv in invoices.DistinctBy(i => i.Id))
         {
-            bool matchesLead = (!string.IsNullOrWhiteSpace(inv.ClientId) && leadIds.Contains(inv.ClientId.Trim())) ||
-                               (!string.IsNullOrWhiteSpace(inv.ClientName) && leadNames.Contains(inv.ClientName.Trim()));
-            if (!matchesLead) continue;
+            // Only include invoices with Paid status; exclude Pending, Unpaid, Cancelled, Failed, Partial Paid, etc.
+            if (!string.Equals(inv.PaymentStatus?.Trim(), "Paid", StringComparison.OrdinalIgnoreCase))
+                continue;
 
-            if (inv.Payments != null && inv.Payments.Count > 0)
+            projectsById.TryGetValue(inv.ProjectId, out var project);
+            var invAdminId = inv.AdminId ?? project?.AdminId;
+            if (exec.AdminId.HasValue && invAdminId.HasValue && invAdminId.Value != exec.AdminId.Value)
+                continue;
+
+            bool matchesExec = false;
+            var clientIdTrimmed = inv.ClientId?.Trim() ?? "";
+            if (!string.IsNullOrEmpty(clientIdTrimmed) && allTenantLeadIds.Contains(clientIdTrimmed))
             {
-                foreach (var p in inv.Payments)
+                matchesExec = leadIds.Contains(clientIdTrimmed);
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(clientIdTrimmed) && leadIds.Contains(clientIdTrimmed))
                 {
-                    if (MatchesPeriod(p.PaymentDate, month, year))
+                    matchesExec = true;
+                }
+
+                if (!matchesExec)
+                {
+                    var clientName = !string.IsNullOrWhiteSpace(inv.ClientName)
+                        ? inv.ClientName.Trim()
+                        : project?.ClientName?.Trim();
+                    var clientCompany = !string.IsNullOrWhiteSpace(inv.ClientCompany)
+                        ? inv.ClientCompany.Trim()
+                        : project?.ClientCompany?.Trim();
+
+                    matchesExec =
+                        (!string.IsNullOrEmpty(clientName) &&
+                         (leadNames.Contains(clientName) || companyNames.Contains(clientName))) ||
+                        (!string.IsNullOrEmpty(clientCompany) &&
+                         (companyNames.Contains(clientCompany) || leadNames.Contains(clientCompany)));
+                }
+
+                // Fallback to ProjectManager / AssignedMembers on the project when not matched to another lead
+                if (!matchesExec && project != null && execIdentifiers.Count > 0)
+                {
+                    if (!string.IsNullOrWhiteSpace(project.ProjectManager) &&
+                        execIdentifiers.Contains(project.ProjectManager.Trim()))
                     {
-                        total += p.Amount;
+                        matchesExec = true;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(project.AssignedMembers))
+                    {
+                        var members = project.AssignedMembers
+                            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                        if (members.Any(m => execIdentifiers.Contains(m)))
+                        {
+                            matchesExec = true;
+                        }
                     }
                 }
             }
-            else if (inv.PaidAmount > 0)
+
+            if (!matchesExec) continue;
+
+            if (!TryResolvePaidInvoiceDate(inv, out var paidDate))
+                continue;
+
+            if (paidDate.Month != targetMonth || paidDate.Year != targetYear)
+                continue;
+
+            var paidAmount = inv.GrandTotal > 0m
+                ? inv.GrandTotal
+                : (inv.EffectivePaidAmount > 0m ? inv.EffectivePaidAmount : inv.Amount);
+
+            if (paidAmount > 0m)
             {
-                var dateStr = !string.IsNullOrWhiteSpace(inv.PaymentDate) ? inv.PaymentDate : inv.InvoiceDate;
-                if (MatchesPeriod(dateStr, month, year))
-                {
-                    total += inv.PaidAmount;
-                }
+                total += paidAmount;
             }
         }
 
         return total;
     }
 
-    private static bool MatchesPeriod(string? dateStr, int? month, int? year)
+    private static bool TryResolvePaidInvoiceDate(WorkInvoice inv, out DateTime paidDate)
     {
-        if (!month.HasValue && !year.HasValue) return true;
-        if (!DateTime.TryParse(dateStr, out var parsed)) return false;
-        if (month.HasValue && parsed.Month != month.Value) return false;
-        if (year.HasValue && parsed.Year != year.Value) return false;
-        return true;
+        if (TryParseDate(inv.PaymentDate, out paidDate))
+            return true;
+
+        if (inv.Payments != null && inv.Payments.Count > 0)
+        {
+            DateTime? latestPaymentDate = null;
+            foreach (var p in inv.Payments.Where(p => p.Amount > 0m))
+            {
+                if (TryParseDate(p.PaymentDate, out var dt) || TryParseDate(p.CreatedDate, out dt))
+                {
+                    if (!latestPaymentDate.HasValue || dt > latestPaymentDate.Value)
+                        latestPaymentDate = dt;
+                }
+            }
+
+            if (latestPaymentDate.HasValue)
+            {
+                paidDate = latestPaymentDate.Value;
+                return true;
+            }
+        }
+
+        if (TryParseDate(inv.InvoiceDate, out paidDate))
+            return true;
+
+        if (TryParseDate(inv.CreatedDate, out paidDate))
+            return true;
+
+        paidDate = default;
+        return false;
     }
+
+    private static readonly string[] SupportedDateFormats =
+    {
+        "yyyy-MM-dd",
+        "yyyy-MM-dd HH:mm",
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-ddTHH:mm:ss",
+        "yyyy-MM-ddTHH:mm:ssZ",
+        "dd-MM-yyyy",
+        "dd/MM/yyyy",
+        "dd-MM-yyyy HH:mm",
+        "dd/MM/yyyy HH:mm",
+        "dd MMM yyyy",
+        "dd-MMM-yyyy"
+    };
+
+    private static bool TryParseDate(string? raw, out DateTime dt)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            dt = default;
+            return false;
+        }
+
+        var trimmed = raw.Trim();
+        return DateTime.TryParseExact(trimmed, SupportedDateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out dt) ||
+               DateTime.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out dt) ||
+               DateTime.TryParse(trimmed, out dt);
+    }
+
+    private sealed record InvoiceProjectInfo(
+        int Id,
+        int? AdminId,
+        string ClientName,
+        string ClientCompany,
+        string ProjectManager,
+        string AssignedMembers);
 }

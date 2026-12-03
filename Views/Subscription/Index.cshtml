@@ -12,6 +12,7 @@
 
     var userPct = Model.MaxUsers > 0 ? Math.Min(100, (int)Math.Round((double)Model.CurrentUsersCount / Model.MaxUsers * 100)) : 0;
     var leadPct = Model.MaxLeads > 0 ? Math.Min(100, (int)Math.Round((double)Model.CurrentLeadsCount / Model.MaxLeads * 100)) : 0;
+    var projPct = Model.MaxProjects > 0 ? Math.Min(100, (int)Math.Round((double)Model.CurrentProjectsCount / Model.MaxProjects * 100)) : 0;
 }
 
 <div class="content-header" style="margin-bottom: 24px;">

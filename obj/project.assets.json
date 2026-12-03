@@ -3222,11 +3222,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\admin\\Downloads\\AddPricing-plan-fixed\\AddPricing-plan\\deploy_changes_file\\CrmLeadManagement\\CrmLeadManagement.csproj",
+      "projectUniqueName": "C:\\Users\\admin\\Downloads\\addpricingssms_fixed\\deploy_changes_file\\CrmLeadManagement.csproj",
       "projectName": "CrmLeadManagement",
-      "projectPath": "C:\\Users\\admin\\Downloads\\AddPricing-plan-fixed\\AddPricing-plan\\deploy_changes_file\\CrmLeadManagement\\CrmLeadManagement.csproj",
+      "projectPath": "C:\\Users\\admin\\Downloads\\addpricingssms_fixed\\deploy_changes_file\\CrmLeadManagement.csproj",
       "packagesPath": "C:\\Users\\admin\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\admin\\Downloads\\AddPricing-plan-fixed\\AddPricing-plan\\deploy_changes_file\\CrmLeadManagement\\obj\\",
+      "outputPath": "C:\\Users\\admin\\Downloads\\addpricingssms_fixed\\deploy_changes_file\\obj\\",
       "projectStyle": "PackageReference",
       "fallbackFolders": [
         "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"

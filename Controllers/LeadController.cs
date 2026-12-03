@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using CrmLeadManagement.Models;
+using CrmLeadManagement.Models.Dtos;
 using CrmLeadManagement.Security;
 using CrmLeadManagement.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -22,6 +23,14 @@ public class LeadController : Controller
         _limitService = limitService;
     }
 
+    // GET /Lead/Stats - Web endpoint returning LeadStatsResponseDto with tenant & role scoping
+    [HttpGet]
+    public async Task<IActionResult> Stats([FromQuery] LeadStatsRequest? filter)
+    {
+        var stats = await LeadStatsHelper.BuildStatsAsync(_db, User, filter);
+        return Json(stats);
+    }
+
     private void PopulateTenantQuotaInfo(UserRoleEntry? currentUser, int? overrideAdminId = null)
     {
         var effectiveAdminId = overrideAdminId ?? currentUser?.GetEffectiveAdminId();
@@ -29,13 +38,13 @@ public class LeadController : Controller
         {
             var sub = _db.CompanySubscriptions.FirstOrDefault(s => s.AdminId == effectiveAdminId.Value);
             var currentCount = _db.Leads.Count(l => l.AdminId == effectiveAdminId.Value);
-            const int maxLeads = 0; // 0 = unlimited; plans are limited by users only
+            int maxLeads = sub?.MaxLeads > 0 ? sub.MaxLeads : 10;
             bool isExpired = sub != null && (DateTime.UtcNow > sub.EndDate || string.Equals(sub.Status, "Expired", StringComparison.OrdinalIgnoreCase));
 
             ViewBag.TenantSub = sub;
             ViewBag.CurrentLeadsCount = currentCount;
             ViewBag.MaxLeads = maxLeads;
-            ViewBag.IsLimitReached = isExpired;
+            ViewBag.IsLimitReached = isExpired || (currentCount >= maxLeads);
             ViewBag.EffectiveAdminId = effectiveAdminId.Value;
             ViewBag.PlanName = sub?.PlanName ?? "Free Trial";
             ViewBag.AvailablePlans = _db.SubscriptionPlans.Where(p => p.IsActive).OrderBy(p => p.DisplayOrder).ToList();
@@ -43,7 +52,7 @@ public class LeadController : Controller
         else
         {
             ViewBag.IsLimitReached = false;
-            ViewBag.MaxLeads = 0;
+            ViewBag.MaxLeads = 10;
             ViewBag.CurrentLeadsCount = 0;
             ViewBag.AvailablePlans = _db.SubscriptionPlans.Where(p => p.IsActive).OrderBy(p => p.DisplayOrder).ToList();
         }
@@ -82,7 +91,7 @@ public class LeadController : Controller
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        bool isAdmin = CrmLeadManagement.Security.PermissionChecker.IsAdmin(User, currentUser);
+        bool isAdmin = User.IsInRole("Admin") || (currentUser != null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
 
         if (!isAdmin && !PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "View"))
         {
@@ -111,7 +120,7 @@ public class LeadController : Controller
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        bool isAdmin = CrmLeadManagement.Security.PermissionChecker.IsAdmin(User, currentUser);
+        bool isAdmin = User.IsInRole("Admin") || (currentUser != null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
 
         if (!isAdmin && !PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "View") &&
             !PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "View"))
@@ -144,7 +153,7 @@ public class LeadController : Controller
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        bool isAdmin = CrmLeadManagement.Security.PermissionChecker.IsAdmin(User, currentUser);
+        bool isAdmin = User.IsInRole("Admin") || (currentUser != null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
         var action = string.IsNullOrWhiteSpace(Input.LeadId) ? "Create" : "Edit";
 
         if (!isAdmin && !PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", action) &&
@@ -239,7 +248,7 @@ public class LeadController : Controller
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        bool isAdmin = CrmLeadManagement.Security.PermissionChecker.IsAdmin(User, currentUser);
+        bool isAdmin = User.IsInRole("Admin") || (currentUser != null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
 
         if (!isAdmin && !PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "Delete") &&
             !PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Delete"))

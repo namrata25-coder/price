@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace CrmLeadManagement.Models.Dtos;
 
 /// <summary>Generic error payload returned by the API on failure (400/404/500).</summary>
@@ -129,4 +131,169 @@ public class LeadCountSummaryDto
     public int Unassigned { get; set; }
     public Dictionary<string, int> ByStatus { get; set; } = new();
     public Dictionary<string, int> ByPriority { get; set; } = new();
+}
+
+/// <summary>Optional request/filter payload for GET or POST /api/leads/stats.</summary>
+public class LeadStatsRequest
+{
+    public string? AssignedTo { get; set; }
+    public string? Status { get; set; }
+    public string? Priority { get; set; }
+    public string? Source { get; set; }
+    public int? EmployeeId { get; set; }
+    public string? EmploymentType { get; set; }
+    public int? AdminId { get; set; }
+    public int? Month { get; set; }
+    public int? Year { get; set; }
+    public bool IncludeLeadDetails { get; set; } = true;
+}
+
+/// <summary>Combined response payload for GET/POST /api/leads/stats.</summary>
+public class LeadStatsResponseDto
+{
+    public bool Success { get; set; } = true;
+    public int? TenantId { get; set; }
+    public string? RequestedByRole { get; set; }
+    public LeadStatsSummaryDto LeadSummary { get; set; } = new();
+    public List<Lead> Leads { get; set; } = new();
+    public int ProductCount { get; set; }
+    public int ServiceCount { get; set; }
+    public int IndustryCount { get; set; }
+    public EmployeeSummaryStatsDto EmployeeStats { get; set; } = new();
+    public List<SalesExecutiveTargetDetailDto> SalesExecutives { get; set; } = new();
+    public List<PermanentEmployeeSalaryDetailDto> PermanentEmployeeSalaries { get; set; } = new();
+    public List<FreelancerLeadStatDto> FreelancerStatistics { get; set; } = new();
+}
+
+/// <summary>Aggregated metrics across all visible leads, activities, and finance entries.</summary>
+public class LeadStatsSummaryDto
+{
+    public int TotalLeads { get; set; }
+    public int AssignedLeads { get; set; }
+    public int UnassignedLeads { get; set; }
+    public int WonLeads { get; set; }
+    public int LostLeads { get; set; }
+    public int OpenLeads { get; set; }
+    public int EligibleLeadCount { get; set; }
+    public decimal TotalEligibleLeadValue { get; set; }
+    public int TotalCalls { get; set; }
+    public int TotalFollowUps { get; set; }
+    public int PendingFollowUps { get; set; }
+    public int CompletedFollowUps { get; set; }
+    public int TotalRequirements { get; set; }
+    public int TotalVisits { get; set; }
+    public int TotalAssignments { get; set; }
+    public int TotalEstimations { get; set; }
+    public int TotalQuotations { get; set; }
+    public int TotalProposals { get; set; }
+    public Dictionary<string, int> ByStatus { get; set; } = new();
+    public Dictionary<string, int> ByPriority { get; set; } = new();
+    public Dictionary<string, int> BySource { get; set; } = new();
+    public Dictionary<string, int> ByAssignedTo { get; set; } = new();
+}
+
+/// <summary>Employee counts broken down by status, employment type, and role.</summary>
+public class EmployeeSummaryStatsDto
+{
+    public int TotalEmployeeCount { get; set; }
+    public int ActiveEmployeeCount { get; set; }
+    public int InactiveEmployeeCount { get; set; }
+    public int SalesExecutiveCount { get; set; }
+    public int PermanentEmployeeCount { get; set; }
+    public int FreelancerEmployeeCount { get; set; }
+    public Dictionary<string, int> ByRole { get; set; } = new();
+}
+
+/// <summary>Sales executive lead summary, monthly target, commission, and financial metrics (Freelancer fields only for Freelancers; SalaryDetail for Permanent).</summary>
+public class SalesExecutiveTargetDetailDto
+{
+    public int EmployeeId { get; set; }
+    public string EmployeeName { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Status { get; set; } = "Active";
+    public string? EmploymentType { get; set; }
+    public bool IsPermanent { get; set; }
+    public int TotalAssignedLeads { get; set; }
+    public int ConvertedLeads { get; set; }
+    public int PendingLeads { get; set; }
+    public int LostLeads { get; set; }
+    public int EligibleLeadCount { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? MonthlyMinimumTarget { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? MonthlyMaximumTarget { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? AchievedTarget { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? BelowTargetCommissionPercent { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? AtOrAboveTargetCommissionPercent { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? ExpectedValue { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? TotalValue { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? RemainingValue { get; set; }
+
+    public PermanentEmployeeSalaryDetailDto? SalaryDetail { get; set; }
+    public List<SalesExecutiveLeadDetailDto> Leads { get; set; } = new();
+}
+
+/// <summary>Lead detail item attached to an employee inside SalesExecutives.</summary>
+public class SalesExecutiveLeadDetailDto
+{
+    public int Id { get; set; }
+    public string LeadId { get; set; } = "";
+    public string LeadName { get; set; } = "";
+    public string? CompanyName { get; set; }
+    public string? MobileNumber { get; set; }
+    public string? Email { get; set; }
+    public string? Location { get; set; }
+    public string? LeadStatus { get; set; }
+    public string? Priority { get; set; }
+    public string? Source { get; set; }
+    public string? AssignedTo { get; set; }
+    public string? CreatedDate { get; set; }
+    public string? AssignedDate { get; set; }
+    public string? FollowUpDate { get; set; }
+    public decimal RequirementBudget { get; set; }
+    public List<RequirementEntry> Requirements { get; set; } = new();
+}
+
+/// <summary>Salary details for a permanent employee.</summary>
+public class PermanentEmployeeSalaryDetailDto
+{
+    public int EmployeeId { get; set; }
+    public string Name { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Role { get; set; } = "";
+    public string Status { get; set; } = "Active";
+    public string? EmploymentType { get; set; }
+    public bool HasSalaryRecord { get; set; }
+    public decimal BasicSalary { get; set; }
+    public decimal Allowances { get; set; }
+    public decimal Deductions { get; set; }
+    public decimal NetSalary { get; set; }
+    public DateTime? EffectiveFrom { get; set; }
+    public string? PaymentMethod { get; set; }
+    public string? Notes { get; set; }
+}
+
+/// <summary>Financial metrics for a Freelancer Sales Executive: 10% of qualified lead requirement budget, Payroll calculated salary, and remaining balance.</summary>
+public class FreelancerLeadStatDto
+{
+    public int EmployeeId { get; set; }
+    public string EmployeeName { get; set; } = "";
+    public string EmploymentType { get; set; } = "Freelancer";
+    public decimal ExpectedValue { get; set; }
+    public decimal TotalValue { get; set; }
+    public decimal RemainingValue { get; set; }
 }

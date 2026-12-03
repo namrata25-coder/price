@@ -153,6 +153,32 @@ public static class PermissionChecker
         var perms = role.GetPermissions();
         var item = perms.FirstOrDefault(p => string.Equals(p.Module, moduleName, StringComparison.OrdinalIgnoreCase));
 
+        bool isPortfolioModule = string.Equals(moduleName, "Product", StringComparison.OrdinalIgnoreCase)
+                              || string.Equals(moduleName, "Service", StringComparison.OrdinalIgnoreCase)
+                              || string.Equals(moduleName, "Industry", StringComparison.OrdinalIgnoreCase)
+                              || string.Equals(moduleName, "Portfolio", StringComparison.OrdinalIgnoreCase);
+
+        if (isPortfolioModule)
+        {
+            // All active tenant users can view portfolio items
+            if (string.Equals(action, "view", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (item == null)
+            {
+                item = perms.FirstOrDefault(p => string.Equals(p.Module, "Product", StringComparison.OrdinalIgnoreCase)
+                                              || string.Equals(p.Module, "Portfolio", StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (item == null)
+            {
+                // Allow Create and Edit for portfolio in tenant user panel by default
+                return !string.Equals(action, "delete", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
         // Module aliases mapping
         if (item == null)
         {

@@ -1,6 +1,7 @@
 using System.Text;
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Security;
+using CrmLeadManagement.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -570,6 +571,7 @@ public class InvoicesApiController : ControllerBase
             invoice.PaymentStatus = ComputeDynamicStatus(grandTotal, totalPaid, invoice.DueDate);
 
             await _db.SaveChangesAsync();
+            await PayrollAchievementService.SyncForInvoiceAsync(_db, invoice);
 
             var leads = await _db.Leads.AsNoTracking().ToListAsync();
             return Ok(MapToDto(invoice, leads));
@@ -607,8 +609,10 @@ public class InvoicesApiController : ControllerBase
             if (invoice is null)
                 return NotFound(new { message = $"Invoice with ID {id} not found." });
 
+            var paymentDates = invoice.Payments.Select(p => p.PaymentDate).ToArray();
             _db.WorkInvoices.Remove(invoice);
             await _db.SaveChangesAsync();
+            await PayrollAchievementService.SyncForInvoiceAsync(_db, invoice, paymentDates);
 
             return Ok(new { message = "Invoice and associated payments deleted successfully." });
         }

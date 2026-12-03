@@ -6,7 +6,7 @@
 
 <div style="max-width:860px;margin:0 auto;padding:1.75rem 1.75rem;">
 
-    @* ── Page Header ── *@
+    
     <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;">
         <div>
             <nav style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-400);font-weight:500;margin-bottom:6px;">
@@ -39,9 +39,15 @@
             <span style="margin-left:auto;font-size:12px;color:var(--ink-400);">Fields marked <span style="color:#ef4444;">*</span> are required</span>
         </div>
 
-        <form asp-action="Edit" asp-route-id="@ViewData["ProductId"]" method="post" style="padding:1.5rem;" novalidate>
+        <form asp-action="Edit" asp-route-id="@ViewData["ProductId"]" method="post" enctype="multipart/form-data" style="padding:1.5rem;" novalidate>
             @Html.AntiForgeryToken()
             <partial name="_ProductForm" model="Model" />
+            <div style="display:flex;gap:10px;margin-top:1.25rem;">
+                <button type="submit" class="btn btn-primary" style="font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:10px 22px;">
+                    <i class="bi bi-check-lg"></i> Update Product
+                </button>
+                <a asp-action="Details" asp-route-id="@ViewData["ProductId"]" class="btn btn-outline">Cancel</a>
+            </div>
         </form>
     </div>
 </div>

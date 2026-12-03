@@ -62,21 +62,26 @@ public static class LeadDataScope
             return query;
         }
 
-        // 3. Regular staff within tenant: check role DataAccess setting
-        var roleMaster = !string.IsNullOrWhiteSpace(user?.Role)
+        // 3. Sales Executives are always restricted to leads assigned to themselves
+        var isSalesExecutive = string.Equals(user?.Role?.Trim(), "Sales Executive", StringComparison.OrdinalIgnoreCase);
+
+        // 4. Regular staff within tenant: check role DataAccess setting
+        var roleMaster = !isSalesExecutive && !string.IsNullOrWhiteSpace(user?.Role)
             ? db.RoleMasters.FirstOrDefault(r => r.RoleName == user!.Role)
             : null;
 
-        if (roleMaster != null && string.Equals(roleMaster.DataAccess, "All", StringComparison.OrdinalIgnoreCase))
+        if (!isSalesExecutive && roleMaster != null && string.Equals(roleMaster.DataAccess, "All", StringComparison.OrdinalIgnoreCase))
         {
             return query;
         }
 
-        var userName = user?.Name ?? "";
-        var userEmail = user?.Email ?? "";
+        var userNameLower = (user?.Name ?? "").Trim().ToLower();
+        var userEmailLower = (user?.Email ?? "").Trim().ToLower();
+        var userIdStr = user != null ? user.Id.ToString() : "";
         return query.Where(l =>
-            (!string.IsNullOrEmpty(userName) && l.AssignedTo != null && l.AssignedTo.ToLower() == userName.ToLower()) ||
-            (!string.IsNullOrEmpty(userEmail) && l.AssignedTo != null && l.AssignedTo.ToLower() == userEmail.ToLower()));
+            (!string.IsNullOrEmpty(userNameLower) && l.AssignedTo != null && l.AssignedTo.Trim().ToLower() == userNameLower) ||
+            (!string.IsNullOrEmpty(userEmailLower) && l.AssignedTo != null && l.AssignedTo.Trim().ToLower() == userEmailLower) ||
+            (!string.IsNullOrEmpty(userIdStr) && l.AssignedTo != null && l.AssignedTo.Trim() == userIdStr));
     }
 
     public static IEnumerable<Lead> VisibleLeads(AppDbContext db, ClaimsPrincipal? principal, int? filterAdminId = null)

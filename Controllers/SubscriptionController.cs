@@ -85,6 +85,7 @@ public class SubscriptionController : Controller
             CurrentLeadsCount = usage.LeadsUsed,
             MaxLeads = usage.MaxLeads,
             CurrentProjectsCount = usage.ProjectsUsed,
+            MaxProjects = usage.MaxProjects,
             PlatformSettings = settings,
             CompanyName = currentUser.CompanyName ?? "Company",
             AdminCode = currentUser.AdminCode ?? $"ADM-{effectiveAdminId:D4}",
@@ -468,6 +469,7 @@ public class SubscriptionController : Controller
                 EndDate = newEndDate,
                 MaxUsers = trialMaxUsers,
                 MaxLeads = plan.MaxLeads > 0 ? plan.MaxLeads : 100,
+                MaxProjects = plan.MaxProjects > 0 ? plan.MaxProjects : 5,
                 AmountPaid = 0m,
                 PaymentMethod = "Free Trial",
                 Notes = $"Activated {trialDays}-day trial for {plan.Name} on {DateTime.UtcNow:dd MMM yyyy}"
@@ -483,6 +485,7 @@ public class SubscriptionController : Controller
             sub.EndDate = newEndDate;
             sub.MaxUsers = trialMaxUsers;
             sub.MaxLeads = plan.MaxLeads > 0 ? plan.MaxLeads : 100;
+            sub.MaxProjects = plan.MaxProjects > 0 ? plan.MaxProjects : 5;
             sub.Notes = $"Activated {trialDays}-day trial for {plan.Name} on {DateTime.UtcNow:dd MMM yyyy}";
         }
 

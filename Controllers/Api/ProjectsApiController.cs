@@ -157,6 +157,15 @@ public class ProjectsApiController : ControllerBase
             var currentUser = await _db.Users.FirstOrDefaultAsync(u => u.Email == authEmail);
             var effectiveAdminId = currentUser?.GetEffectiveAdminId();
 
+            if (effectiveAdminId.HasValue && effectiveAdminId.Value > 0)
+            {
+                var (allowed, reason, cur, max) = await limitService.CanAddProjectAsync(effectiveAdminId.Value);
+                if (!allowed)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = reason, current = cur, max = max });
+                }
+            }
+
             var project = new WorkProject
             {
                 ProjectCode     = NextProjectCode(),

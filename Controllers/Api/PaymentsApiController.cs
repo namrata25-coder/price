@@ -1,6 +1,7 @@
 using System.Text;
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Security;
+using CrmLeadManagement.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -225,6 +226,7 @@ public class PaymentsApiController : ControllerBase
             invoice.PaymentStatus = InvoicesApiController.ComputeDynamicStatus(invoice.GrandTotal, newTotalPaid, invoice.DueDate);
 
             await _db.SaveChangesAsync();
+            await PayrollAchievementService.SyncForInvoiceAsync(_db, invoice, payment.PaymentDate);
 
             return CreatedAtAction(nameof(GetById), new { id = payment.Id }, MapToDto(payment));
         }
@@ -268,6 +270,8 @@ public class PaymentsApiController : ControllerBase
                 }
             }
 
+            var oldPaymentDate = payment.PaymentDate;
+
             if (!string.IsNullOrWhiteSpace(input.PaymentNumber))
                 payment.PaymentNumber = input.PaymentNumber.Trim().ToUpper();
 
@@ -286,6 +290,10 @@ public class PaymentsApiController : ControllerBase
             }
 
             await _db.SaveChangesAsync();
+            if (invoice != null)
+            {
+                await PayrollAchievementService.SyncForInvoiceAsync(_db, invoice, oldPaymentDate, payment.PaymentDate);
+            }
 
             return Ok(MapToDto(payment));
         }
@@ -311,6 +319,7 @@ public class PaymentsApiController : ControllerBase
                 return NotFound(new { message = $"Payment with ID {id} not found." });
 
             var invoice = payment.Invoice;
+            var deletedPaymentDate = payment.PaymentDate;
             _db.WorkPayments.Remove(payment);
             await _db.SaveChangesAsync();
 
@@ -323,6 +332,7 @@ public class PaymentsApiController : ControllerBase
                 invoice.PaymentStatus = InvoicesApiController.ComputeDynamicStatus(invoice.GrandTotal, totalPaid, invoice.DueDate);
 
                 await _db.SaveChangesAsync();
+                await PayrollAchievementService.SyncForInvoiceAsync(_db, invoice, deletedPaymentDate);
             }
 
             return Ok(new { message = "Payment deleted successfully." });

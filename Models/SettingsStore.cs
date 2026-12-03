@@ -15,6 +15,12 @@ public class UserRoleEntry
     public string? Role { get; set; } = "";
     public string? Status { get; set; } = "Active"; // Active / Inactive
     public string? ModulePermissions { get; set; } = ""; // Comma-separated list of permitted module names
+    public string? EmploymentType { get; set; }
+    public decimal? SalesTargetValue { get; set; }
+    public decimal? MinimumTargetValue { get; set; }
+    public decimal? AchievedTargetValue { get; set; }
+    public decimal? BelowTargetCommissionPercent { get; set; }
+    public decimal? AtOrAboveTargetCommissionPercent { get; set; }
 
     // SaaS Multi-tenancy
     public int? AdminId { get; set; }             // Tenant Admin ID. If Role == "Admin", matches own Id. If staff, matches Admin's Id. Null for Super Admin.
@@ -418,6 +424,8 @@ public static class SettingsStore
             existingSuperAdmin.Role = "Super Admin";
             existingSuperAdmin.Status = "Active";
             existingSuperAdmin.Email = superAdminEmail;
+            existingSuperAdmin.LockoutUntil = null;
+            existingSuperAdmin.FailedLoginCount = 0;
             if (string.IsNullOrWhiteSpace(existingSuperAdmin.AdminCode)) existingSuperAdmin.AdminCode = "SAAS-ROOT";
             if (string.IsNullOrWhiteSpace(existingSuperAdmin.CompanyName) || existingSuperAdmin.CompanyName == "Nimbus SaaS Platform") existingSuperAdmin.CompanyName = "Vision SaaS Platform";
             if (string.IsNullOrWhiteSpace(existingSuperAdmin.PasswordHash))
@@ -455,6 +463,8 @@ public static class SettingsStore
             existingAdmin.Role = "Admin";
             existingAdmin.Status = "Active";
             existingAdmin.Email = adminEmail;
+            existingAdmin.LockoutUntil = null;
+            existingAdmin.FailedLoginCount = 0;
             if (!existingAdmin.AdminId.HasValue) existingAdmin.AdminId = existingAdmin.Id;
             if (string.IsNullOrWhiteSpace(existingAdmin.AdminCode)) existingAdmin.AdminCode = "ADM-1001";
             if (string.IsNullOrWhiteSpace(existingAdmin.CompanyName)) existingAdmin.CompanyName = "Default Organization";
@@ -470,6 +480,8 @@ public static class SettingsStore
         var defaultAdminId = existingAdmin.Id;
         foreach (var user in db.Users.Where(u => u.Role != "Admin" && u.Role != "Super Admin"))
         {
+            user.LockoutUntil = null;
+            user.FailedLoginCount = 0;
             if (!user.AdminId.HasValue)
             {
                 user.AdminId = defaultAdminId;
@@ -524,6 +536,7 @@ public static class SettingsStore
                 new TaxMaster { TaxName = "GST 12%", TaxType = "GST", TaxRate = 12.00m, Description = "12% GST (CGST 6% + SGST 6%)", Status = "Active" },
                 new TaxMaster { TaxName = "GST 5%", TaxType = "GST", TaxRate = 5.00m, Description = "5% Concessional GST (CGST 2.5% + SGST 2.5%)", Status = "Active" },
                 new TaxMaster { TaxName = "GST 28%", TaxType = "GST", TaxRate = 28.00m, Description = "28% Luxury GST (CGST 14% + SGST 14%)", Status = "Active" },
+                new TaxMaster { TaxName = "CGST 18%", TaxType = "CGST", TaxRate = 18.00m, Description = "Central GST (18% intra-state)", Status = "Active" },
                 new TaxMaster { TaxName = "CGST 9%", TaxType = "CGST", TaxRate = 9.00m, Description = "Central GST (9% intra-state)", Status = "Active" },
                 new TaxMaster { TaxName = "SGST 9%", TaxType = "SGST", TaxRate = 9.00m, Description = "State GST (9% intra-state)", Status = "Active" },
                 new TaxMaster { TaxName = "CGST 6%", TaxType = "CGST", TaxRate = 6.00m, Description = "Central GST (6% intra-state)", Status = "Active" },
@@ -532,10 +545,33 @@ public static class SettingsStore
                 new TaxMaster { TaxName = "SGST 2.5%", TaxType = "SGST", TaxRate = 2.50m, Description = "State GST (2.5% intra-state)", Status = "Active" },
                 new TaxMaster { TaxName = "IGST 18%", TaxType = "IGST", TaxRate = 18.00m, Description = "Integrated GST (18% inter-state)", Status = "Active" },
                 new TaxMaster { TaxName = "IGST 12%", TaxType = "IGST", TaxRate = 12.00m, Description = "Integrated GST (12% inter-state)", Status = "Active" },
+                new TaxMaster { TaxName = "IGST 9%", TaxType = "IGST", TaxRate = 9.00m, Description = "Integrated GST (9% inter-state)", Status = "Active" },
                 new TaxMaster { TaxName = "IGST 5%", TaxType = "IGST", TaxRate = 5.00m, Description = "Integrated GST (5% inter-state)", Status = "Active" },
                 new TaxMaster { TaxName = "IGST 28%", TaxType = "IGST", TaxRate = 28.00m, Description = "Integrated GST (28% inter-state)", Status = "Active" },
                 new TaxMaster { TaxName = "Zero Tax 0%", TaxType = "GST", TaxRate = 0.00m, Description = "Zero Tax / Tax Exempt", Status = "Active" }
             });
+        }
+
+        if (!db.ProductCategoryOptions.Any())
+        {
+            db.ProductCategoryOptions.AddRange(new[]
+            {
+                "Software / SaaS",
+                "Web Application",
+                "Mobile App",
+                "CRM / ERP",
+                "E-Commerce",
+                "AI & Automation",
+                "Cloud & Hosting",
+                "Hardware",
+                "Digital Service",
+                "Other"
+            }.Select(name => new ProductCategoryOption
+            {
+                Name = name,
+                AdminId = null,
+                CreatedAt = DateTime.UtcNow
+            }));
         }
 
         // Seed Subscription Plans
@@ -551,6 +587,7 @@ public static class SettingsStore
                     BillingInterval = "7 Days",
                     MaxLeads = 15,
                     MaxTeamMembers = 3,
+                    MaxProjects = 5,
                     TrialDays = 7,
                     Description = "Full access to test drive the platform for 7 days",
                     Features = "Lead Management & Pipeline\nFollow-ups & Reminders\nClient Requirements Tracking\nEmail Alerts & Notifications",
@@ -566,6 +603,7 @@ public static class SettingsStore
                     BillingInterval = "Monthly",
                     MaxLeads = 100,
                     MaxTeamMembers = 5,
+                    MaxProjects = 15,
                     TrialDays = 0,
                     Description = "Perfect for growing sales teams and small businesses",
                     Features = "Lead Management & Pipeline\nAssigned Leads Tracking\nCall Logs & Call History\nFollow-ups & Reminders\nClient Requirements Tracking\nQuotations & Estimations\nGST Invoices & Payments\nEmail Alerts & Notifications",
@@ -581,6 +619,7 @@ public static class SettingsStore
                     BillingInterval = "Monthly",
                     MaxLeads = 500,
                     MaxTeamMembers = 15,
+                    MaxProjects = 50,
                     TrialDays = 0,
                     Description = "For scaling organizations needing deep work and finance tracking",
                     Features = "Lead Management & Pipeline\nAssigned Leads Tracking\nCall Logs & Call History\nFollow-ups & Reminders\nClient Requirements Tracking\nQuotations & Estimations\nProposal Management\nGST Invoices & Payments\nProject & Milestone Tracking\nTask Management & Timesheets\nProject Documents & Files\nEmail Alerts & Notifications",
@@ -596,6 +635,7 @@ public static class SettingsStore
                     BillingInterval = "Monthly",
                     MaxLeads = 2500,
                     MaxTeamMembers = 100,
+                    MaxProjects = 200,
                     TrialDays = 0,
                     Description = "High capacity and full customization for enterprise leaders",
                     Features = "Lead Management & Pipeline\nAssigned Leads Tracking\nCall Logs & Call History\nFollow-ups & Reminders\nClient Requirements Tracking\nQuotations & Estimations\nProposal Management\nGST Invoices & Payments\nProject & Milestone Tracking\nTask Management & Timesheets\nProject Documents & Files\nReports & Analytics Export\nEmail Alerts & Notifications\nRoles & Permissions Control",
@@ -615,21 +655,25 @@ public static class SettingsStore
                 if (p.Code == "trial" || p.Name == "Free Trial")
                 {
                     if (p.MaxLeads >= 999999 || p.MaxLeads == 0) p.MaxLeads = 15;
+                    if (p.MaxProjects == 0) p.MaxProjects = 5;
                     if (p.MaxTeamMembers == 0) p.MaxTeamMembers = 3;
                 }
                 else if (p.Code == "starter" || p.Name == "Starter Plan")
                 {
                     if (p.MaxLeads >= 999999 || p.MaxLeads == 0) p.MaxLeads = 100;
+                    if (p.MaxProjects == 0) p.MaxProjects = 15;
                     if (p.MaxTeamMembers == 0) p.MaxTeamMembers = 5;
                 }
                 else if (p.Code == "pro" || p.Name == "Professional Plan")
                 {
                     if (p.MaxLeads >= 999999 || p.MaxLeads == 0) p.MaxLeads = 500;
+                    if (p.MaxProjects == 0) p.MaxProjects = 50;
                     if (p.MaxTeamMembers == 0) p.MaxTeamMembers = 15;
                 }
                 else if (p.Code == "enterprise" || p.Name == "Enterprise Plan")
                 {
                     if (p.MaxLeads >= 999999 || p.MaxLeads == 0) p.MaxLeads = 2500;
+                    if (p.MaxProjects == 0) p.MaxProjects = 200;
                     if (p.MaxTeamMembers == 0) p.MaxTeamMembers = 100;
                 }
             }
@@ -781,6 +825,7 @@ public static class SettingsStore
                     PurchaseDate = DateTime.UtcNow,
                     MaxUsers = trialPlan?.MaxTeamMembers ?? 3,
                     MaxLeads = trialPlan?.MaxLeads ?? 15,
+                    MaxProjects = trialPlan?.MaxProjects ?? 5,
                     AmountPaid = 0m,
                     PaymentMethod = "Free Trial",
                     Notes = "Default trial assigned on company onboarding"
@@ -819,6 +864,7 @@ public static class SettingsStore
             {
                 sub.PlanId = matchingPlan.Id;
                 if (sub.MaxLeads == 0 || sub.MaxLeads >= 999999) sub.MaxLeads = matchingPlan.MaxLeads;
+                if (sub.MaxProjects == 0) sub.MaxProjects = matchingPlan.MaxProjects;
                 if (sub.PlanPrice == 0 && matchingPlan.Price > 0) sub.PlanPrice = matchingPlan.Price;
             }
 
@@ -831,6 +877,7 @@ public static class SettingsStore
                 sub.PlanName = "Professional Plan";
                 sub.MaxUsers = 15;
                 sub.MaxLeads = 500;
+                sub.MaxProjects = 50;
                 if (sub.PurchaseDate == null) sub.PurchaseDate = sub.StartDate;
             }
             // For other companies: if marked Active/Subscribed but no payment was made and no approved bank request exists:
@@ -842,6 +889,7 @@ public static class SettingsStore
                 sub.PlanId = trialPlanEntity?.Id ?? 1;
                 sub.MaxUsers = trialPlanEntity?.MaxTeamMembers ?? 3;
                 sub.MaxLeads = trialPlanEntity?.MaxLeads ?? 15;
+                sub.MaxProjects = trialPlanEntity?.MaxProjects ?? 5;
                 sub.AmountPaid = 0m;
                 sub.PaymentMethod = "Free Trial";
                 sub.Notes = hasPendingBank ? "Offline payment pending SuperAdmin approval" : "Free Trial";

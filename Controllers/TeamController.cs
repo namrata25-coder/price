@@ -70,6 +70,16 @@ public class TeamController : Controller
         }
 
         var users = query.OrderBy(u => u.Name).ToList();
+        var userIds = users.Select(user => user.Id).ToList();
+        var employeeBasicSalaries = _db.EmployeeSalaries
+            .AsNoTracking()
+            .Where(salary => userIds.Contains(salary.EmployeeId))
+            .OrderByDescending(salary => salary.EffectiveFrom)
+            .ThenByDescending(salary => salary.Id)
+            .Select(salary => new { salary.EmployeeId, salary.BasicSalary })
+            .ToList()
+            .GroupBy(salary => salary.EmployeeId)
+            .ToDictionary(group => group.Key, group => group.First().BasicSalary);
         var allRoles = isSuperAdmin
             ? _db.RoleMasters.OrderBy(r => r.RoleName).Select(r => r.RoleName).ToList()
             : _db.RoleMasters.Where(r => r.RoleName != "Admin" && r.RoleName != "Super Admin").OrderBy(r => r.RoleName).Select(r => r.RoleName).ToList();
@@ -78,6 +88,7 @@ public class TeamController : Controller
         ViewBag.Role = role;
         ViewBag.Status = status;
         ViewBag.AllRoles = allRoles;
+        ViewBag.EmployeeBasicSalaries = employeeBasicSalaries;
 
         if (effectiveAdminId.HasValue && effectiveAdminId.Value > 0)
         {
@@ -93,7 +104,19 @@ public class TeamController : Controller
 
     // POST /Team/SaveMember - Add or Update a team member
     [HttpPost]
-    public async Task<IActionResult> SaveMember(int id, string name, string email, string role, string status, string? password = null)
+    public async Task<IActionResult> SaveMember(
+        int id,
+        string? name,
+        string? email,
+        string? role,
+        string? status,
+        string? password = null,
+        string? employmentType = null,
+        decimal? basicSalary = null,
+        decimal? salesTargetValue = null,
+        decimal? minimumTargetValue = null,
+        decimal? belowTargetCommissionPercent = null,
+        decimal? atOrAboveTargetCommissionPercent = null)
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = await _db.Users.FirstOrDefaultAsync(u => u.Email == authEmail);
@@ -157,6 +180,45 @@ public class TeamController : Controller
 
         var permsList = roleMaster != null ? roleMaster.GetPermissions() : RoleStore.GetDefaultMatrixTemplate();
         var modulePermsString = string.Join(",", permsList.Where(p => p.View).Select(p => p.Module));
+        var assignedRole = roleMaster != null ? roleMaster.RoleName : role;
+        var numericFields = new[]
+        {
+            nameof(basicSalary),
+            nameof(salesTargetValue),
+            nameof(minimumTargetValue),
+            nameof(belowTargetCommissionPercent),
+            nameof(atOrAboveTargetCommissionPercent)
+        };
+        if (numericFields.Any(f => ModelState.TryGetValue(f, out var entry) && entry.Errors.Count > 0))
+        {
+            TempData["ErrorMessage"] = "Enter valid numbers for target values and commission rates.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        employmentType = employmentType?.Trim();
+
+        var employmentError = ValidateEmploymentDetails(
+            assignedRole,
+            employmentType,
+            basicSalary,
+            salesTargetValue,
+            minimumTargetValue,
+            belowTargetCommissionPercent,
+            atOrAboveTargetCommissionPercent);
+        if (employmentError != null)
+        {
+            TempData["ErrorMessage"] = employmentError;
+            return RedirectToAction(nameof(Index));
+        }
+
+        var isSalesExecutive = string.Equals(assignedRole, "Sales Executive", StringComparison.OrdinalIgnoreCase);
+        var isPermanent = isSalesExecutive && string.Equals(employmentType, "Permanent", StringComparison.OrdinalIgnoreCase);
+        var isFreelancer = isSalesExecutive && string.Equals(employmentType, "Freelancer", StringComparison.OrdinalIgnoreCase);
+        var savedEmploymentType = isPermanent ? "Permanent" : (isFreelancer ? "Freelancer" : null);
+        var savedSalesTargetValue = isFreelancer ? salesTargetValue : null;
+        var savedMinimumTargetValue = isFreelancer ? minimumTargetValue : null;
+        var savedBelowTargetCommissionPercent = isFreelancer ? belowTargetCommissionPercent : null;
+        var savedAtOrAboveTargetCommissionPercent = isFreelancer ? atOrAboveTargetCommissionPercent : null;
         var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<UserRoleEntry>();
 
         if (id == 0)
@@ -182,9 +244,14 @@ public class TeamController : Controller
             {
                 Name = name,
                 Email = email,
-                Role = roleMaster != null ? roleMaster.RoleName : role,
+                Role = assignedRole,
                 Status = status,
                 ModulePermissions = modulePermsString,
+                EmploymentType = savedEmploymentType,
+                SalesTargetValue = savedSalesTargetValue,
+                MinimumTargetValue = savedMinimumTargetValue,
+                BelowTargetCommissionPercent = savedBelowTargetCommissionPercent,
+                AtOrAboveTargetCommissionPercent = savedAtOrAboveTargetCommissionPercent,
                 CreatedAt = DateTime.UtcNow,
                 FailedLoginCount = 0,
                 MustChangePassword = false,
@@ -195,7 +262,20 @@ public class TeamController : Controller
             newUser.PasswordHash = hasher.HashPassword(newUser, password.Trim());
 
             _db.Users.Add(newUser);
-            await _db.SaveChangesAsync();
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                TempData["ErrorMessage"] = $"Unable to save member '{name}'. Please verify email uniqueness and field values.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (isPermanent && basicSalary.HasValue)
+            {
+                await UpsertEmployeeBasicSalaryAsync(newUser, basicSalary.Value, effectiveAdminId);
+            }
 
             TempData["SuccessMessage"] = $"Team member '{name}' added successfully with role '{newUser.Role}'.";
         }
@@ -217,9 +297,18 @@ public class TeamController : Controller
 
             user.Name = name;
             user.Email = email;
-            user.Role = roleMaster != null ? roleMaster.RoleName : role;
+            user.Role = assignedRole;
             user.Status = status;
             user.ModulePermissions = modulePermsString;
+            user.EmploymentType = savedEmploymentType;
+            user.SalesTargetValue = savedSalesTargetValue;
+            user.MinimumTargetValue = savedMinimumTargetValue;
+            if (!isFreelancer)
+            {
+                user.AchievedTargetValue = null;
+            }
+            user.BelowTargetCommissionPercent = savedBelowTargetCommissionPercent;
+            user.AtOrAboveTargetCommissionPercent = savedAtOrAboveTargetCommissionPercent;
 
             if (!string.IsNullOrWhiteSpace(password) && password.Trim().Length >= 6)
             {
@@ -229,10 +318,83 @@ public class TeamController : Controller
 
             await _db.SaveChangesAsync();
 
+            if (isPermanent && basicSalary.HasValue)
+            {
+                await UpsertEmployeeBasicSalaryAsync(user, basicSalary.Value, effectiveAdminId);
+            }
+
             TempData["SuccessMessage"] = $"Team member '{name}' updated successfully.";
         }
 
         return RedirectToAction(nameof(Index));
+    }
+
+    private static string? ValidateEmploymentDetails(
+        string role,
+        string? employmentType,
+        decimal? basicSalary,
+        decimal? salesTargetValue,
+        decimal? minimumTargetValue,
+        decimal? belowTargetCommissionPercent,
+        decimal? atOrAboveTargetCommissionPercent)
+    {
+        if (!string.Equals(role, "Sales Executive", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        if (!string.Equals(employmentType, "Permanent", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(employmentType, "Freelancer", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Select Permanent or Freelancer for a Sales Executive.";
+        }
+
+        if (string.Equals(employmentType, "Permanent", StringComparison.OrdinalIgnoreCase))
+        {
+            if (basicSalary < 0)
+                return "Basic salary cannot be negative.";
+            return null;
+        }
+
+        if (salesTargetValue < 0 || minimumTargetValue < 0)
+            return "Target values cannot be negative.";
+
+        if (belowTargetCommissionPercent < 0 || belowTargetCommissionPercent > 100 ||
+            atOrAboveTargetCommissionPercent < 0 || atOrAboveTargetCommissionPercent > 100)
+        {
+            return "Commission rates must be between 0 and 100 percent.";
+        }
+
+        return null;
+    }
+
+    private async Task UpsertEmployeeBasicSalaryAsync(UserRoleEntry employee, decimal basicSalary, int? fallbackAdminId)
+    {
+        var adminId = employee.AdminId ?? fallbackAdminId ?? 0;
+        var salary = await _db.EmployeeSalaries
+            .Where(s => s.AdminId == adminId && s.EmployeeId == employee.Id)
+            .OrderByDescending(s => s.EffectiveFrom)
+            .ThenByDescending(s => s.Id)
+            .FirstOrDefaultAsync();
+
+        if (salary == null)
+        {
+            salary = new EmployeeSalary
+            {
+                AdminId = adminId,
+                EmployeeId = employee.Id,
+                EmployeeName = employee.Name ?? "",
+                BasicSalary = basicSalary,
+                EffectiveFrom = DateTime.UtcNow.Date,
+                PaymentMethod = "Bank Transfer"
+            };
+            _db.EmployeeSalaries.Add(salary);
+        }
+        else
+        {
+            salary.EmployeeName = employee.Name ?? salary.EmployeeName;
+            salary.BasicSalary = basicSalary;
+        }
+
+        await _db.SaveChangesAsync();
     }
 
     // POST /Team/DeleteMember - Remove a team member
@@ -304,7 +466,7 @@ public class TeamController : Controller
 
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        bool isAdmin = CrmLeadManagement.Security.PermissionChecker.IsAdmin(User, currentUser);
+        bool isAdmin = User.IsInRole("Admin") || (currentUser != null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
         if (!isAdmin && !PermissionChecker.HasModulePermission(_db, currentUser, "Roles & Permissions", "View"))
         {
             TempData["ErrorMessage"] = "Access Denied: Only administrators can access Roles & Permissions.";
@@ -377,7 +539,7 @@ public class TeamController : Controller
 
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        bool isAdmin = CrmLeadManagement.Security.PermissionChecker.IsAdmin(User, currentUser);
+        bool isAdmin = User.IsInRole("Admin") || (currentUser != null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
         if (!isAdmin && !PermissionChecker.HasModulePermission(_db, currentUser, "Roles & Permissions", "Edit"))
         {
             return Forbid();
@@ -422,7 +584,7 @@ public class TeamController : Controller
 
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        bool isAdmin = CrmLeadManagement.Security.PermissionChecker.IsAdmin(User, currentUser);
+        bool isAdmin = User.IsInRole("Admin") || (currentUser != null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
         if (!isAdmin && !PermissionChecker.HasModulePermission(_db, currentUser, "Roles & Permissions", "Create"))
         {
             return Forbid();
@@ -482,7 +644,7 @@ public class TeamController : Controller
 
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        bool isAdmin = CrmLeadManagement.Security.PermissionChecker.IsAdmin(User, currentUser);
+        bool isAdmin = User.IsInRole("Admin") || (currentUser != null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
         if (!isAdmin && !PermissionChecker.HasModulePermission(_db, currentUser, "Roles & Permissions", "Edit"))
         {
             return Forbid();
@@ -532,7 +694,7 @@ public class TeamController : Controller
 
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        bool isAdmin = CrmLeadManagement.Security.PermissionChecker.IsAdmin(User, currentUser);
+        bool isAdmin = User.IsInRole("Admin") || (currentUser != null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
         if (!isAdmin && !PermissionChecker.HasModulePermission(_db, currentUser, "Roles & Permissions", "Delete"))
         {
             return Forbid();

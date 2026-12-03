@@ -10,6 +10,43 @@
             Base route: /api/clients
             </summary>
         </member>
+        <member name="T:CrmLeadManagement.Controllers.Api.IndustryApiController">
+            <summary>
+            JSON &amp; Multipart REST API for Industry Demo Links.
+            Base route: /api/industry and /api/industries
+            Supports GET, POST (multipart/form-data &amp; JSON), PUT (multipart/form-data &amp; JSON), DELETE.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.IndustryApiController.GetCategories">
+            <summary>GET /api/industry/categories</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.IndustryApiController.GetAll(System.String,System.String)">
+            <summary>
+            GET /api/industry?category=Food&amp;search=demo
+            Returns the list of industry demo links including ImagePath and ImageUrl.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.IndustryApiController.GetById(System.Int32)">
+            <summary>
+            GET /api/industry/{id}
+            Returns a single industry demo link by ID including ImagePath and ImageUrl.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.IndustryApiController.CreateFromForm(CrmLeadManagement.Controllers.Api.IndustryApiRequestModel)">
+            <summary>POST /api/industry (multipart/form-data with image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.IndustryApiController.CreateFromJson(CrmLeadManagement.Controllers.Api.IndustryApiRequestModel)">
+            <summary>POST /api/industry (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.IndustryApiController.UpdateFromForm(System.Int32,CrmLeadManagement.Controllers.Api.IndustryApiRequestModel)">
+            <summary>PUT /api/industry/{id} (multipart/form-data with optional image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.IndustryApiController.UpdateFromJson(System.Int32,CrmLeadManagement.Controllers.Api.IndustryApiRequestModel)">
+            <summary>PUT /api/industry/{id} (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.IndustryApiController.Delete(System.Int32)">
+            <summary>DELETE /api/industry/{id}</summary>
+        </member>
         <member name="T:CrmLeadManagement.Controllers.Api.InvoicesApiController">
             <summary>
             JSON REST API for Invoices module.
@@ -35,6 +72,20 @@
             a complete JSON body instead of a truncated chunked response.
             </summary>
         </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.LeadsApiController.GetStats(CrmLeadManagement.Models.Dtos.LeadStatsRequest)">
+            <summary>
+            GET /api/leads/stats
+            Returns aggregated lead details, portfolio counts (product, service, industry),
+            employee counts, sales executive targets, and permanent employee salary details.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.LeadsApiController.PostStats(CrmLeadManagement.Models.Dtos.LeadStatsRequest)">
+            <summary>
+            POST /api/leads/stats
+            Accepts an optional JSON filter body to retrieve aggregated lead, portfolio,
+            employee count, sales executive target, and permanent employee salary stats.
+            </summary>
+        </member>
         <member name="T:CrmLeadManagement.Controllers.Api.MilestonesApiController">
             <summary>
             JSON REST API for Milestones module.
@@ -48,6 +99,46 @@
             Supports payment creation, listing, invoice linking, validation against remaining balance, and status synchronization.
             </summary>
         </member>
+        <member name="T:CrmLeadManagement.Controllers.Api.ProductsApiController">
+            <summary>
+            JSON &amp; Multipart REST API for Portfolio Products.
+            Base route: /api/products and /api/product
+            Supports GET, POST (multipart/form-data &amp; JSON), PUT (multipart/form-data &amp; JSON), DELETE.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.GetAll(System.String,System.Int32,System.Int32)">
+            <summary>
+            GET /api/products?search=crm&amp;page=1&amp;pageSize=20
+            Returns the paginated list of products including ImagePath and ImageUrl.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.GetById(System.Int32)">
+            <summary>
+            GET /api/products/{id}
+            Returns a single product by ID including ImagePath and ImageUrl.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.GetCategories">
+            <summary>GET /api/products/categories - Returns dynamic product categories.</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.GetTaxes">
+            <summary>GET /api/products/taxes - Returns active dynamic taxes (CGST, IGST, SGST only).</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.CreateFromForm(CrmLeadManagement.Controllers.Api.ProductApiRequestModel)">
+            <summary>POST /api/products (multipart/form-data with image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.CreateFromJson(CrmLeadManagement.Controllers.Api.ProductApiRequestModel)">
+            <summary>POST /api/products (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.UpdateFromForm(System.Int32,CrmLeadManagement.Controllers.Api.ProductApiRequestModel)">
+            <summary>PUT /api/products/{id} (multipart/form-data with optional image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.UpdateFromJson(System.Int32,CrmLeadManagement.Controllers.Api.ProductApiRequestModel)">
+            <summary>PUT /api/products/{id} (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.Delete(System.Int32)">
+            <summary>DELETE /api/products/{id}</summary>
+        </member>
         <member name="T:CrmLeadManagement.Controllers.Api.ProjectsApiController">
             <summary>
             JSON REST API for Projects module.
@@ -59,6 +150,40 @@
             JSON REST API for Recurring Invoices module.
             Base route: /api/recurring-invoices
             </summary>
+        </member>
+        <member name="T:CrmLeadManagement.Controllers.Api.ServicesApiController">
+            <summary>
+            JSON &amp; Multipart REST API for Portfolio Services.
+            Base route: /api/services and /api/service
+            Supports GET, POST (multipart/form-data &amp; JSON), PUT (multipart/form-data &amp; JSON), DELETE.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ServicesApiController.GetAll(System.String,System.String,System.Int32,System.Int32)">
+            <summary>
+            GET /api/services?search=app&amp;type=Web&amp;page=1&amp;pageSize=20
+            Returns the paginated list of services including ImagePath and ImageUrl.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ServicesApiController.GetById(System.Int32)">
+            <summary>
+            GET /api/services/{id}
+            Returns a single service by ID including ImagePath and ImageUrl.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ServicesApiController.CreateFromForm(CrmLeadManagement.Controllers.Api.ServiceApiRequestModel)">
+            <summary>POST /api/services (multipart/form-data with image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ServicesApiController.CreateFromJson(CrmLeadManagement.Controllers.Api.ServiceApiRequestModel)">
+            <summary>POST /api/services (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ServicesApiController.UpdateFromForm(System.Int32,CrmLeadManagement.Controllers.Api.ServiceApiRequestModel)">
+            <summary>PUT /api/services/{id} (multipart/form-data with optional image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ServicesApiController.UpdateFromJson(System.Int32,CrmLeadManagement.Controllers.Api.ServiceApiRequestModel)">
+            <summary>PUT /api/services/{id} (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ServicesApiController.Delete(System.Int32)">
+            <summary>DELETE /api/services/{id}</summary>
         </member>
         <member name="T:CrmLeadManagement.Controllers.Api.SettingsApiController">
             <summary>
@@ -228,7 +353,14 @@
         </member>
         <member name="M:CrmLeadManagement.Controllers.Api.TeamApiController.GetRoles">
             <summary>
-            Gets all roles with their assigned users count.
+            Gets all roles with their assigned users count and full permissions matrix.
+            Route: GET /api/team/roles
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.TeamApiController.GetAllRolesPermissions">
+            <summary>
+            Gets all roles with their complete module permissions matrix.
+            Route: GET /api/team/roles/permissions or GET /api/team/permissions
             </summary>
         </member>
         <member name="M:CrmLeadManagement.Controllers.Api.TeamApiController.GetRoleDetails(System.String)">
@@ -264,15 +396,17 @@
         </member>
         <member name="T:CrmLeadManagement.Controllers.AppApi.AppAuthController">
             <summary>
-            Mobile app authentication endpoints.
-            Route prefix: /api/v1/app/auth (and /api/auth)
+            Unified authentication API endpoints for SuperAdmin, Admin, and Team Users.
+            Route prefix: /api/v1/app/auth
             </summary>
         </member>
         <member name="M:CrmLeadManagement.Controllers.AppApi.AppAuthController.Login(CrmLeadManagement.Models.Dtos.App.AppLoginRequest)">
             <summary>
-            Authenticates a user with email and password, returning an opaque Bearer token.
+            Single unified login endpoint for Super Admin, Admin, and Team Users.
+            Authenticates with email/username/userId and password, returning an opaque Bearer token,
+            role, SaaS tenant context, and permissions matrix.
             Rate-limited to 10 requests per minute per IP.
-            Supports /api/v1/app/auth/login, /api/auth/login, /auth/login, and /login for JSON requests.
+            Route: POST /api/v1/app/auth/login
             </summary>
         </member>
         <member name="M:CrmLeadManagement.Controllers.AppApi.AppAuthController.Logout">
@@ -300,6 +434,18 @@
             Optional self-registration endpoint (enabled if Auth:RegistrationMode is Open or ApprovalRequired).
             </summary>
         </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppAuthController.GetMyPermissions">
+            <summary>
+            Returns the currently authenticated user's permissions matrix.
+            Route: /api/auth/permissions or /api/v1/app/auth/permissions
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppAuthController.GetAllRolesPermissions">
+            <summary>
+            Returns all roles and their module permissions matrix.
+            Route: /api/auth/roles/permissions or /api/v1/app/auth/roles/permissions
+            </summary>
+        </member>
         <member name="T:CrmLeadManagement.Controllers.AppApi.AppEstimationsController">
             <summary>
             REST API endpoints for Estimations under /api/v1/app/estimations and /api/app/estimations.
@@ -325,6 +471,40 @@
             Automatically calculates item amounts, subtotal, tax, discount, total, and assigns EST-xxxx number.
             </summary>
         </member>
+        <member name="T:CrmLeadManagement.Controllers.AppApi.AppIndustryController">
+            <summary>
+            Mobile/App JSON &amp; Multipart REST API for Industry Demo Links.
+            Base route: /api/v1/app/industry or /api/v1/app/industries
+            Supports GET, POST (multipart/form-data &amp; JSON), PUT (multipart/form-data &amp; JSON), DELETE.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppIndustryController.GetCategories">
+            <summary>GET /api/v1/app/industry/categories</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppIndustryController.GetAll(System.String,System.String,System.Int32,System.Int32)">
+            <summary>
+            GET /api/v1/app/industry?category=Food&amp;search=demo&amp;page=1&amp;pageSize=20
+            Lists industry demo links for current tenant including ImagePath and ImageUrl.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppIndustryController.GetById(System.Int32)">
+            <summary>GET /api/v1/app/industry/5</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppIndustryController.CreateFromForm(CrmLeadManagement.Controllers.AppApi.AppIndustryInputModel)">
+            <summary>POST /api/v1/app/industry (multipart/form-data with image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppIndustryController.CreateFromJson(CrmLeadManagement.Controllers.AppApi.AppIndustryInputModel)">
+            <summary>POST /api/v1/app/industry (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppIndustryController.UpdateFromForm(System.Int32,CrmLeadManagement.Controllers.AppApi.AppIndustryInputModel)">
+            <summary>PUT /api/v1/app/industry/5 (multipart/form-data with optional image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppIndustryController.UpdateFromJson(System.Int32,CrmLeadManagement.Controllers.AppApi.AppIndustryInputModel)">
+            <summary>PUT /api/v1/app/industry/5 (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppIndustryController.Delete(System.Int32)">
+            <summary>DELETE /api/v1/app/industry/5</summary>
+        </member>
         <member name="T:CrmLeadManagement.Controllers.AppApi.AppLeadsController">
             <summary>
             Mobile/App-specific JSON REST API for leads.
@@ -340,6 +520,19 @@
             <summary>
             Gets lead count and summary metrics formatted for mobile/app consumption.
             Route: GET /api/v1/app/leads/count (also /api/v1/app/leads/counts)
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppLeadsController.GetLeadStats(CrmLeadManagement.Models.Dtos.LeadStatsRequest)">
+            <summary>
+            GET /api/v1/app/leads/stats
+            Returns aggregated lead details, portfolio counts, employee counts,
+            sales executive targets, and permanent employee salary details.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppLeadsController.PostLeadStats(CrmLeadManagement.Models.Dtos.LeadStatsRequest)">
+            <summary>
+            POST /api/v1/app/leads/stats
+            Accepts an optional JSON filter body for aggregated lead/portfolio/team stats.
             </summary>
         </member>
         <member name="M:CrmLeadManagement.Controllers.AppApi.AppLeadsController.GetLead(System.String)">
@@ -389,6 +582,39 @@
             DELETE /api/v1/app/milestones/{id}
             Safely deletes a milestone if not associated with active or paid invoices.
             </summary>
+        </member>
+        <member name="T:CrmLeadManagement.Controllers.AppApi.AppProductController">
+            <summary>
+            Mobile/App JSON &amp; Multipart REST API for Portfolio Products.
+            Base route: /api/v1/app/products and /api/v1/app/product
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.GetAll(System.String,System.Int32,System.Int32)">
+            <summary>GET /api/v1/app/products?search=crm&amp;page=1&amp;pageSize=20</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.GetById(System.Int32)">
+            <summary>GET /api/v1/app/products/5</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.GetCategories">
+            <summary>GET /api/v1/app/products/categories</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.GetTaxes">
+            <summary>GET /api/v1/app/products/taxes (CGST, IGST, SGST only)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.CreateFromForm(CrmLeadManagement.Controllers.AppApi.AppProductInputModel)">
+            <summary>POST /api/v1/app/products (multipart/form-data with image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.CreateFromJson(CrmLeadManagement.Controllers.AppApi.AppProductInputModel)">
+            <summary>POST /api/v1/app/products (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.UpdateFromForm(System.Int32,CrmLeadManagement.Controllers.AppApi.AppProductInputModel)">
+            <summary>PUT /api/v1/app/products/5 (multipart/form-data with optional image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.UpdateFromJson(System.Int32,CrmLeadManagement.Controllers.AppApi.AppProductInputModel)">
+            <summary>PUT /api/v1/app/products/5 (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.Delete(System.Int32)">
+            <summary>DELETE /api/v1/app/products/5</summary>
         </member>
         <member name="T:CrmLeadManagement.Controllers.AppApi.AppProjectsController">
             <summary>
@@ -475,6 +701,37 @@
             Creates a new Quotation against a lead.
             Automatically calculates item amounts, subtotal, tax, discount, grand total, and assigns QUO-xxxx number.
             </summary>
+        </member>
+        <member name="T:CrmLeadManagement.Controllers.AppApi.AppServiceController">
+            <summary>
+            Mobile/App JSON &amp; Multipart REST API for Portfolio Services.
+            Base route: /api/v1/app/services
+            Supports GET, POST (multipart/form-data &amp; JSON), PUT (multipart/form-data &amp; JSON), DELETE.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppServiceController.GetAll(System.String,System.String,System.Int32,System.Int32)">
+            <summary>
+            GET /api/v1/app/services?search=crm&amp;type=Web&amp;page=1&amp;pageSize=20
+            Lists the current company's portfolio services including ImagePath and ImageUrl.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppServiceController.GetById(System.Int32)">
+            <summary>GET /api/v1/app/services/5</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppServiceController.CreateFromForm(CrmLeadManagement.Controllers.AppApi.AppServiceInputModel)">
+            <summary>POST /api/v1/app/services (multipart/form-data with image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppServiceController.CreateFromJson(CrmLeadManagement.Controllers.AppApi.AppServiceInputModel)">
+            <summary>POST /api/v1/app/services (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppServiceController.UpdateFromForm(System.Int32,CrmLeadManagement.Controllers.AppApi.AppServiceInputModel)">
+            <summary>PUT /api/v1/app/services/5 (multipart/form-data with optional image upload)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppServiceController.UpdateFromJson(System.Int32,CrmLeadManagement.Controllers.AppApi.AppServiceInputModel)">
+            <summary>PUT /api/v1/app/services/5 (application/json)</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppServiceController.Delete(System.Int32)">
+            <summary>DELETE /api/v1/app/services/5</summary>
         </member>
         <member name="T:CrmLeadManagement.Controllers.AppApi.AppSystemSettingsController">
             <summary>
@@ -600,6 +857,12 @@
             <summary>
             GET /api/v1/app/team/roles
             Retrieves all roles with their assigned user count.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppTeamRolesController.GetAllRolesPermissions">
+            <summary>
+            GET /api/v1/app/team/roles/permissions
+            Retrieves all roles with their full permissions matrix.
             </summary>
         </member>
         <member name="M:CrmLeadManagement.Controllers.AppApi.AppTeamRolesController.GetRoleByName(System.String)">
@@ -763,15 +1026,106 @@
         <member name="M:CrmLeadManagement.Migrations.AddPortfolioProduct.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
             <inheritdoc />
         </member>
+        <member name="T:CrmLeadManagement.Migrations.AddProductImagePath">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddProductImagePath.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddProductImagePath.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddProductImagePath.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="T:CrmLeadManagement.Migrations.AddPortfolioService">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPortfolioService.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPortfolioService.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPortfolioService.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="T:CrmLeadManagement.Migrations.AddPortfolioServiceCategory">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPortfolioServiceCategory.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPortfolioServiceCategory.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPortfolioServiceCategory.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="T:CrmLeadManagement.Migrations.AddSalesExecutiveCompensation">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddSalesExecutiveCompensation.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddSalesExecutiveCompensation.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddSalesExecutiveCompensation.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="T:CrmLeadManagement.Migrations.ReplaceFreelancerSalaryWithTargets">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.ReplaceFreelancerSalaryWithTargets.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.ReplaceFreelancerSalaryWithTargets.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.ReplaceFreelancerSalaryWithTargets.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="T:CrmLeadManagement.Migrations.AddPayrollModules">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPayrollModules.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPayrollModules.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPayrollModules.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="T:CrmLeadManagement.Migrations.AddHRManagementModules">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddHRManagementModules.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddHRManagementModules.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddHRManagementModules.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="T:CrmLeadManagement.Migrations.AddPortfolioIndustryDemoLinks">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPortfolioIndustryDemoLinks.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPortfolioIndustryDemoLinks.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder)">
+            <inheritdoc />
+        </member>
+        <member name="M:CrmLeadManagement.Migrations.AddPortfolioIndustryDemoLinks.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder)">
+            <inheritdoc />
+        </member>
         <member name="T:CrmLeadManagement.Models.AccessToken">
             <summary>
             Opaque bearer access token entity storing SHA-256 hash.
             Plain tokens are 32 random bytes (Base64Url encoded) returned only once at login.
-            </summary>
-        </member>
-        <member name="T:CrmLeadManagement.Models.AppDbContext">
-            <summary>
-            EF Core database context for PostgreSQL.
             </summary>
         </member>
         <member name="T:CrmLeadManagement.Models.LeadStatusOption">
@@ -847,14 +1201,38 @@
         <member name="T:CrmLeadManagement.Models.Dtos.LeadCountSummaryDto">
             <summary>Summary of lead counts overall, by assignment, by status, and by priority.</summary>
         </member>
+        <member name="T:CrmLeadManagement.Models.Dtos.LeadStatsRequest">
+            <summary>Optional request/filter payload for GET or POST /api/leads/stats.</summary>
+        </member>
+        <member name="T:CrmLeadManagement.Models.Dtos.LeadStatsResponseDto">
+            <summary>Combined response payload for GET/POST /api/leads/stats.</summary>
+        </member>
+        <member name="T:CrmLeadManagement.Models.Dtos.LeadStatsSummaryDto">
+            <summary>Aggregated metrics across all visible leads, activities, and finance entries.</summary>
+        </member>
+        <member name="T:CrmLeadManagement.Models.Dtos.EmployeeSummaryStatsDto">
+            <summary>Employee counts broken down by status, employment type, and role.</summary>
+        </member>
+        <member name="T:CrmLeadManagement.Models.Dtos.SalesExecutiveTargetDetailDto">
+            <summary>Sales executive lead summary, monthly target, commission, and financial metrics (Freelancer fields only for Freelancers; SalaryDetail for Permanent).</summary>
+        </member>
+        <member name="T:CrmLeadManagement.Models.Dtos.SalesExecutiveLeadDetailDto">
+            <summary>Lead detail item attached to an employee inside SalesExecutives.</summary>
+        </member>
+        <member name="T:CrmLeadManagement.Models.Dtos.PermanentEmployeeSalaryDetailDto">
+            <summary>Salary details for a permanent employee.</summary>
+        </member>
+        <member name="T:CrmLeadManagement.Models.Dtos.FreelancerLeadStatDto">
+            <summary>Financial metrics for a Freelancer Sales Executive: 10% of qualified lead requirement budget, Payroll calculated salary, and remaining balance.</summary>
+        </member>
         <member name="T:CrmLeadManagement.Models.Dtos.App.AppLoginRequest">
-            <summary>Request payload for mobile app login</summary>
+            <summary>Request payload for unified login (SuperAdmin, Admin, and User)</summary>
         </member>
         <member name="T:CrmLeadManagement.Models.Dtos.App.AppLoginResponse">
-            <summary>Response payload for mobile app login</summary>
+            <summary>Response payload for unified login</summary>
         </member>
         <member name="T:CrmLeadManagement.Models.Dtos.App.AppUserProfileDto">
-            <summary>Mobile app user profile DTO</summary>
+            <summary>Unified user profile DTO (SuperAdmin, Admin, User)</summary>
         </member>
         <member name="T:CrmLeadManagement.Models.Dtos.App.AppChangePasswordRequest">
             <summary>Request payload for mobile app password change</summary>
@@ -1137,6 +1515,12 @@
         <member name="P:CrmLeadManagement.Models.LoginViewModel.Email">
             <summary>Alias for UserId to accept 'Email' form fields as well.</summary>
         </member>
+        <member name="T:CrmLeadManagement.Models.ProductCategoryOption">
+            <summary>
+            Dynamic category option for Portfolio Products.
+            Scoped per tenant (AdminId = null means global default visible to all companies).
+            </summary>
+        </member>
         <member name="T:CrmLeadManagement.Models.ModulePermissionItem">
             <summary>
             Represents a single permission row in the Roles &amp; Permissions matrix.
@@ -1362,6 +1746,28 @@
             Evaluates module permissions based on RoleMaster definitions and user assignments.
             </summary>
         </member>
+        <member name="T:CrmLeadManagement.Security.ProductDataScope">
+             <summary>
+             Data scoping for Portfolio Management (Products, Services, Industry demo links).
+            
+             Records created by the Super Admin are stored with AdminId = null and act as a
+             shared/global catalog. Tenant users must be able to SEE those records in their
+             panel, alongside their own company's records — but they may only EDIT or DELETE
+             records that belong to their own company.
+            
+               Visible*  → read scope  (own company + global Super Admin records)
+               Editable* → write scope (own company only; Super Admin can edit everything)
+             </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Security.ProductDataScope.Products(CrmLeadManagement.Models.AppDbContext,CrmLeadManagement.Models.UserRoleEntry)">
+            <summary>Products the user can view (own company + global).</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Security.ProductDataScope.EditableProducts(CrmLeadManagement.Models.AppDbContext,CrmLeadManagement.Models.UserRoleEntry)">
+            <summary>Products the user can edit or delete (own company only).</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Security.ProductDataScope.CanModify(CrmLeadManagement.Models.UserRoleEntry,System.Nullable{System.Int32})">
+            <summary>True when the record belongs to the current user's company (or user is Super Admin).</summary>
+        </member>
         <member name="T:CrmLeadManagement.Security.SubscriptionGateMiddleware">
             <summary>
             Enforces subscription validity. Automatically blocks and stops access to CRM modules
@@ -1414,6 +1820,68 @@
             <summary>
             Ensures all tables required by AppDbContext exist in PostgreSQL using idempotent DDL.
             Prevents 'relation does not exist' errors when connecting to pre-existing or partially migrated databases.
+            </summary>
+        </member>
+        <member name="T:CrmLeadManagement.Services.LeadStatsHelper">
+            <summary>
+            Builds aggregated lead, portfolio, employee count, sales executive target,
+            expected salary (minimum &amp; maximum), and permanent employee salary statistics
+            scoped to the current SaaS tenant and role.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Services.LeadStatsHelper.ResolveLeadValue(CrmLeadManagement.Models.Lead,System.Collections.Generic.List{CrmLeadManagement.Models.WorkInvoice})">
+            <summary>
+            Resolves a single monetary value for a lead from its linked CRM records
+            (Quotation -> Proposal -> Estimation -> Requirement Budget -> Invoice)
+            to avoid duplicate summation across quotes for the same lead.
+            </summary>
+        </member>
+        <member name="T:CrmLeadManagement.Services.PayrollAchievementService">
+            <summary>
+            Automatically calculates and synchronizes monthly Payroll Achieved Target
+            from successfully received (and non-cancelled, non-refunded) invoice payments.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Services.PayrollAchievementService.SyncMonthlyAchievementsAsync(CrmLeadManagement.Models.AppDbContext,System.Int32,System.Collections.Generic.IEnumerable{System.ValueTuple{System.Int32,System.Int32}})">
+            <summary>
+            Synchronizes AchievedTargetValue on active Freelancer user records (for the current month)
+            and updates any unpaid PayrollRecords for the specified month(s)/year(s).
+            Paid historical PayrollRecords are never altered.
+            </summary>
+        </member>
+        <member name="T:CrmLeadManagement.Services.PortfolioImageHelper">
+            <summary>
+            Shared helper for validating, saving, deleting, and resolving URLs
+            for Product, Service, and Industry images uploaded via multipart/form-data.
+            </summary>
+        </member>
+        <member name="T:CrmLeadManagement.Services.ProductLookupHelper">
+            <summary>
+            Shared lookup, validation, tax resolution, and share helpers for Portfolio Products.
+            Keeps MVC and REST API controllers consistent without duplicating logic.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Services.ProductLookupHelper.GetDynamicCategoriesAsync(CrmLeadManagement.Models.AppDbContext,CrmLeadManagement.Models.UserRoleEntry)">
+            <summary>
+            Returns dynamic categories from ProductCategoryOptions plus existing categories
+            used across Products, PortfolioServices, and IndustryDemoLinks.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Services.ProductLookupHelper.EnsureCategoryAsync(CrmLeadManagement.Models.AppDbContext,CrmLeadManagement.Models.UserRoleEntry,System.String)">
+            <summary>
+            Saves a dynamic category option if not already present (case-insensitive within scope)
+            and returns the canonical saved category name.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Services.ProductLookupHelper.GetDynamicProductTaxesAsync(CrmLeadManagement.Models.AppDbContext,CrmLeadManagement.Models.UserRoleEntry)">
+            <summary>
+            Returns active dynamic taxes from Settings -> TaxMaster filtered strictly
+            to the 3 allowed tax types: CGST, IGST, and SGST.
+            </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Services.ProductLookupHelper.ResolveProductTaxAsync(CrmLeadManagement.Models.AppDbContext,CrmLeadManagement.Models.UserRoleEntry,System.Nullable{System.Int32},System.String,System.Nullable{System.Decimal})">
+            <summary>
+            Resolves tax fields dynamically from TaxMasters while enforcing that only CGST, IGST, or SGST are accepted.
             </summary>
         </member>
         <member name="T:CrmLeadManagement.Services.TokenCleanupBackgroundService">
