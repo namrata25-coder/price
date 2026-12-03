@@ -217,7 +217,7 @@ dotnet ef migrations remove
 ### Using the Authorize Button in Swagger
 
 1. Open `http://localhost:5000/swagger` in your browser.
-2. Log in by calling `POST /api/auth/login` with your credentials:
+2. Log in by calling `POST /api/v1/app/auth/login` with your credentials:
    ```json
    {
      "email": "admin@visioncrm.com",
@@ -227,5 +227,5 @@ dotnet ef migrations remove
 3. Copy the returned `Token` string from the 200 response.
 4. Click the green **Authorize** button at the top right of the Swagger UI.
 5. In the `Bearer (http, Bearer)` field, paste **only** the token (do not type `Bearer ` prefix — Swagger adds it automatically).
-6. Click **Authorize**, then **Close**. All protected endpoints (`/api/leads`, `/api/settings`, `/api/auth/me`, etc.) will now include the Bearer token header on subsequent requests.
+6. Click **Authorize**, then **Close**. Protected endpoints such as `/api/leads`, `/api/settings`, and `/api/v1/app/auth/me` will now include the Bearer token header on subsequent requests.
 

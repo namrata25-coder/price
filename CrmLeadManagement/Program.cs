@@ -15,9 +15,14 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Keep local development restricted to localhost; production uses PORT for reverse-proxy access.
 var port = Environment.GetEnvironmentVariable("PORT");
-if (builder.Environment.IsDevelopment())
+var configuredUrls = builder.Configuration["urls"] ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+if (!string.IsNullOrWhiteSpace(configuredUrls))
 {
-    builder.WebHost.UseUrls("http://localhost:5000");
+    builder.WebHost.UseUrls(configuredUrls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+}
+else if (builder.Environment.IsDevelopment())
+{
+    builder.WebHost.UseUrls(!string.IsNullOrEmpty(port) ? $"http://localhost:{port}" : "http://localhost:5000");
 }
 else if (!string.IsNullOrEmpty(port))
 {
