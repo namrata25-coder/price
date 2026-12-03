@@ -52,7 +52,11 @@ public class ProductsApiController : ControllerBase
             page = Math.Max(page, 1);
             pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
-            var query = ProductDataScope.Products(_db, CurrentUser()).AsNoTracking();
+            var query = ProductDataScope.Products(_db, CurrentUser())
+                .AsNoTracking()
+                .Include(p => p.Plans)
+                .ThenInclude(pl => pl.Pricings)
+                .AsSplitQuery();
 
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -60,6 +64,9 @@ public class ProductsApiController : ControllerBase
                 query = query.Where(p => p.Name.Contains(term) ||
                                          (p.ProductCode != null && p.ProductCode.Contains(term)) ||
                                          (p.Category != null && p.Category.Contains(term)) ||
+                                         (p.PlanType != null && p.PlanType.Contains(term)) ||
+                                         p.Plans.Any(pl => pl.PlanName.Contains(term) || pl.Description.Contains(term)) ||
+                                         (p.ServiceType != null && p.ServiceType.Contains(term)) ||
                                          p.Description.Contains(term) ||
                                          p.Features.Contains(term));
             }
@@ -131,6 +138,24 @@ public class ProductsApiController : ControllerBase
         return Ok(new { success = true, data = categories });
     }
 
+    /// <summary>GET /api/products/plans - Returns dynamic product plans (Basic, Standard, Premium, etc.).</summary>
+    [HttpGet("plans")]
+    public async Task<IActionResult> GetPlans()
+    {
+        if (!HasPermission("View")) return Forbid();
+        var plans = await ProductLookupHelper.GetDynamicPlansAsync(_db, CurrentUser());
+        return Ok(new { success = true, data = plans });
+    }
+
+    /// <summary>GET /api/products/service-types - Returns dynamic product service types (App, Web, Custom Software, etc.).</summary>
+    [HttpGet("service-types")]
+    public async Task<IActionResult> GetServiceTypes()
+    {
+        if (!HasPermission("View")) return Forbid();
+        var serviceTypes = await ProductLookupHelper.GetDynamicServiceTypesAsync(_db, CurrentUser());
+        return Ok(new { success = true, data = serviceTypes });
+    }
+
     /// <summary>GET /api/products/taxes - Returns active dynamic taxes (CGST, IGST, SGST only).</summary>
     [HttpGet("taxes")]
     public async Task<IActionResult> GetTaxes()
@@ -174,10 +199,12 @@ public class ProductsApiController : ControllerBase
                 return NotFound(new { success = false, message = $"Product with ID {id} not found." });
 
             var imagePath = product.ImagePath;
+            var pdfPath = product.PdfPath;
             _db.Products.Remove(product);
             await _db.SaveChangesAsync();
 
             PortfolioImageHelper.DeleteImage(_env, imagePath);
+            PortfolioImageHelper.DeleteImage(_env, pdfPath);
 
             return Ok(new
             {
@@ -213,25 +240,41 @@ public class ProductsApiController : ControllerBase
             if (imageError != null)
                 return BadRequest(new { success = false, message = imageError });
 
+            var pdfFile = PortfolioImageHelper.PickPdfFile(model.PdfFile, model.Pdf, Request);
+            var pdfError = PortfolioImageHelper.ValidatePdf(pdfFile);
+            if (pdfError != null)
+                return BadRequest(new { success = false, message = pdfError });
+
             string? imagePath = file != null
                 ? await PortfolioImageHelper.SaveImageAsync(_env, "products", file)
                 : (string.IsNullOrWhiteSpace(model.ImagePath) ? null : model.ImagePath.Trim());
+            string? pdfPath = pdfFile != null
+                ? await PortfolioImageHelper.SavePdfAsync(_env, "products/pdfs", pdfFile)
+                : (string.IsNullOrWhiteSpace(model.PdfPath) ? null : model.PdfPath.Trim());
+
+            var planErrors = ProductLookupHelper.ValidatePlanItems(model.PlanItems, model.PlanDetailsJson);
+            if (planErrors.Count > 0)
+                return BadRequest(new { success = false, message = planErrors[0].ErrorMessage, errors = planErrors.Select(e => new { field = e.MemberName, message = e.ErrorMessage }) });
 
             var categoryName = await ProductLookupHelper.EnsureCategoryAsync(_db, user, model.Category);
+            var serviceTypeName = await ProductLookupHelper.EnsureServiceTypeAsync(_db, user, model.ServiceType);
             var product = new Product
             {
                 AdminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId(),
                 Name = model.Name.Trim(),
                 Date = ProductLookupHelper.NormalizeProductDate(model.Date),
                 Category = categoryName,
+                ServiceType = serviceTypeName,
                 ProductCode = string.IsNullOrWhiteSpace(model.ProductCode) ? null : model.ProductCode.Trim(),
                 Description = (model.Description ?? "").Trim(),
                 Features = CleanFeatures(model.Features ?? ""),
                 Price = model.Price ?? 0m,
                 Url = NormalizeUrl(model.Url),
                 ImagePath = imagePath,
+                PdfPath = pdfPath,
                 ShareToken = ProductLookupHelper.GenerateShareToken()
             };
+            await ProductLookupHelper.SyncProductPlansAsync(_db, user, product, model.PlanItems, model.PlanDetailsJson, model.PlanType);
             ProductLookupHelper.ApplyTax(product, resolvedTax);
 
             _db.Products.Add(product);
@@ -284,6 +327,18 @@ public class ProductsApiController : ControllerBase
             if (model.Category != null)
                 product.Category = await ProductLookupHelper.EnsureCategoryAsync(_db, user, model.Category);
 
+            if (model.PlanItems != null || model.PlanDetailsJson != null || model.PlanType != null)
+            {
+                var planErrors = ProductLookupHelper.ValidatePlanItems(model.PlanItems, model.PlanDetailsJson);
+                if (planErrors.Count > 0)
+                    return BadRequest(new { success = false, message = planErrors[0].ErrorMessage, errors = planErrors.Select(e => new { field = e.MemberName, message = e.ErrorMessage }) });
+
+                await ProductLookupHelper.SyncProductPlansAsync(_db, user, product, model.PlanItems, model.PlanDetailsJson, model.PlanType);
+            }
+
+            if (model.ServiceType != null)
+                product.ServiceType = await ProductLookupHelper.EnsureServiceTypeAsync(_db, user, model.ServiceType);
+
             if (model.ProductCode != null)
                 product.ProductCode = string.IsNullOrWhiteSpace(model.ProductCode) ? null : model.ProductCode.Trim();
 
@@ -317,6 +372,21 @@ public class ProductsApiController : ControllerBase
                 product.ImagePath = model.ImagePath.Trim();
             }
 
+            var pdfFile = PortfolioImageHelper.PickPdfFile(model.PdfFile, model.Pdf, Request);
+            if (pdfFile != null)
+            {
+                var pdfError = PortfolioImageHelper.ValidatePdf(pdfFile);
+                if (pdfError != null)
+                    return BadRequest(new { success = false, message = pdfError });
+
+                PortfolioImageHelper.DeleteImage(_env, product.PdfPath);
+                product.PdfPath = await PortfolioImageHelper.SavePdfAsync(_env, "products/pdfs", pdfFile);
+            }
+            else if (!string.IsNullOrWhiteSpace(model.PdfPath))
+            {
+                product.PdfPath = model.PdfPath.Trim();
+            }
+
             await _db.SaveChangesAsync();
 
             return Ok(new
@@ -339,10 +409,18 @@ public class ProductsApiController : ControllerBase
         PermissionChecker.CanPerformAction(_db, User, "Product", action);
 
     private async Task<Product?> FindProduct(int id) =>
-        await ProductDataScope.Products(_db, CurrentUser()).FirstOrDefaultAsync(p => p.Id == id);
+        await ProductDataScope.Products(_db, CurrentUser())
+            .Include(p => p.Plans)
+            .ThenInclude(pl => pl.Pricings)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(p => p.Id == id);
 
     private async Task<Product?> FindEditableProduct(int id) =>
-        await ProductDataScope.EditableProducts(_db, CurrentUser()).FirstOrDefaultAsync(p => p.Id == id);
+        await ProductDataScope.EditableProducts(_db, CurrentUser())
+            .Include(p => p.Plans)
+            .ThenInclude(pl => pl.Pricings)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(p => p.Id == id);
 
     private static string? NormalizeUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) ? null : url.Trim();
@@ -365,6 +443,10 @@ public class ProductsApiController : ControllerBase
         Name = p.Name,
         Date = p.Date,
         Category = p.Category,
+        PlanType = p.PlanType,
+        PlanDetailsJson = p.PlanDetailsJson,
+        PlanItems = ProductLookupHelper.GetProductPlans(p),
+        ServiceType = p.ServiceType,
         ProductCode = p.ProductCode,
         Description = p.Description,
         Features = p.Features,
@@ -379,6 +461,8 @@ public class ProductsApiController : ControllerBase
         Url = p.Url,
         ImagePath = p.ImagePath,
         ImageUrl = PortfolioImageHelper.ToImageUrl(Request, p.ImagePath),
+        PdfPath = p.PdfPath,
+        PdfUrl = PortfolioImageHelper.ToImageUrl(Request, p.PdfPath),
         ShareToken = p.ShareToken,
         ShareUrl = !string.IsNullOrWhiteSpace(p.ShareToken)
             ? $"{Request.Scheme}://{Request.Host}/Product/Share/{p.Id}?token={Uri.EscapeDataString(p.ShareToken)}"
@@ -391,6 +475,10 @@ public class ProductApiRequestModel
     public string Name { get; set; } = "";
     public DateTime? Date { get; set; }
     public string? Category { get; set; }
+    public string? PlanType { get; set; }
+    public string? PlanDetailsJson { get; set; }
+    public List<ProductPlanDetailItem>? PlanItems { get; set; }
+    public string? ServiceType { get; set; }
     public string? ProductCode { get; set; }
     public string? Description { get; set; }
     public string? Features { get; set; }
@@ -400,8 +488,11 @@ public class ProductApiRequestModel
     public decimal? TaxRate { get; set; }
     public string? Url { get; set; }
     public string? ImagePath { get; set; }
+    public string? PdfPath { get; set; }
     public IFormFile? Image { get; set; }
     public IFormFile? File { get; set; }
+    public IFormFile? PdfFile { get; set; }
+    public IFormFile? Pdf { get; set; }
 }
 
 public class ProductResponseDto
@@ -411,6 +502,10 @@ public class ProductResponseDto
     public string Name { get; set; } = "";
     public DateTime? Date { get; set; }
     public string? Category { get; set; }
+    public string? PlanType { get; set; }
+    public string? PlanDetailsJson { get; set; }
+    public List<ProductPlanDetailItem>? PlanItems { get; set; }
+    public string? ServiceType { get; set; }
     public string? ProductCode { get; set; }
     public string Description { get; set; } = "";
     public string Features { get; set; } = "";
@@ -425,6 +520,8 @@ public class ProductResponseDto
     public string? Url { get; set; }
     public string? ImagePath { get; set; }
     public string? ImageUrl { get; set; }
+    public string? PdfPath { get; set; }
+    public string? PdfUrl { get; set; }
     public string? ShareToken { get; set; }
     public string? ShareUrl { get; set; }
 }

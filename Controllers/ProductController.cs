@@ -32,13 +32,20 @@ public class ProductController : Controller
 
         page = Math.Max(page, 1);
         var currentUser = CurrentUser();
-        var query = ProductDataScope.Products(_db, currentUser).AsNoTracking();
+        var query = ProductDataScope.Products(_db, currentUser)
+            .AsNoTracking()
+            .Include(p => p.Plans)
+            .ThenInclude(pl => pl.Pricings)
+            .AsSplitQuery();
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
             query = query.Where(p => p.Name.Contains(term) ||
                                      (p.ProductCode != null && p.ProductCode.Contains(term)) ||
                                      (p.Category != null && p.Category.Contains(term)) ||
+                                     (p.PlanType != null && p.PlanType.Contains(term)) ||
+                                     p.Plans.Any(pl => pl.PlanName.Contains(term) || pl.Description.Contains(term)) ||
+                                     (p.ServiceType != null && p.ServiceType.Contains(term)) ||
                                      p.Description.Contains(term) ||
                                      p.Features.Contains(term));
         }
@@ -67,6 +74,8 @@ public class ProductController : Controller
         }
 
         var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(_db, currentUser);
+        var plans = await ProductLookupHelper.GetDynamicPlansAsync(_db, currentUser);
+        var serviceTypes = await ProductLookupHelper.GetDynamicServiceTypesAsync(_db, currentUser);
         var taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser);
 
         ViewData["Title"] = "Product Management";
@@ -76,6 +85,8 @@ public class ProductController : Controller
         ViewData["CanDeleteProduct"] = HasPermission("Delete");
         ViewData["CurrentUserEntry"] = currentUser;
         ViewData["Categories"] = categories;
+        ViewData["Plans"] = plans;
+        ViewData["ServiceTypes"] = serviceTypes;
         ViewData["ProductTaxes"] = taxes;
 
         if (TempData["ShareProductId"] is int savedId)
@@ -100,6 +111,8 @@ public class ProductController : Controller
             TotalPages = totalPages,
             Input = new ProductInputModel { Date = DateTime.Today },
             Categories = categories,
+            Plans = plans,
+            ServiceTypes = serviceTypes,
             Taxes = taxes
         });
     }
@@ -123,6 +136,9 @@ public class ProductController : Controller
         var imageError = ValidateImage(input.Image);
         if (imageError != null) ModelState.AddModelError(nameof(input.Image), imageError);
 
+        var pdfError = PortfolioImageHelper.ValidatePdf(input.PdfFile);
+        if (pdfError != null) ModelState.AddModelError(nameof(input.PdfFile), pdfError);
+
         var (taxOk, taxError, resolvedTax) = await ProductLookupHelper.ResolveProductTaxAsync(
             _db, user, input.TaxId, input.TaxType, input.TaxRate);
         if (!taxOk)
@@ -140,22 +156,29 @@ public class ProductController : Controller
         string? imagePath = input.Image is { Length: > 0 }
             ? await SaveImageAsync(input.Image)
             : null;
+        string? pdfPath = input.PdfFile is { Length: > 0 }
+            ? await PortfolioImageHelper.SavePdfAsync(_env, "products/pdfs", input.PdfFile)
+            : null;
 
         var categoryName = await ProductLookupHelper.EnsureCategoryAsync(_db, user, input.Category);
+        var serviceTypeName = await ProductLookupHelper.EnsureServiceTypeAsync(_db, user, input.ServiceType);
         var product = new Product
         {
             AdminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId(),
             Name = input.Name.Trim(),
             Date = ProductLookupHelper.NormalizeProductDate(input.Date),
             Category = categoryName,
+            ServiceType = serviceTypeName,
             ProductCode = string.IsNullOrWhiteSpace(input.ProductCode) ? null : input.ProductCode.Trim(),
             Description = (input.Description ?? "").Trim(),
             Features = (input.Features ?? "").Trim(),
             Price = input.Price,
             Url = NormalizeUrl(input.Url),
             ImagePath = imagePath,
+            PdfPath = pdfPath,
             ShareToken = ProductLookupHelper.GenerateShareToken()
         };
+        await ProductLookupHelper.SyncProductPlansAsync(_db, user, product, input.PlanItems, input.PlanDetailsJson, input.PlanType);
         ProductLookupHelper.ApplyTax(product, resolvedTax);
         _db.Products.Add(product);
 
@@ -167,6 +190,7 @@ public class ProductController : Controller
         {
             _db.Entry(product).State = EntityState.Detached;
             DeleteImage(imagePath);
+            PortfolioImageHelper.DeleteImage(_env, pdfPath);
             _logger.LogError(ex, "Failed to save new product '{ProductName}'", product.Name);
             ModelState.AddModelError(string.Empty, "Product could not be saved to the database. Please try again or contact support.");
             await SetLookupViewDataAsync();
@@ -206,7 +230,12 @@ public class ProductController : Controller
     [HttpGet]
     public async Task<IActionResult> Share(int id, string? token = null)
     {
-        var product = await _db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+        var product = await _db.Products
+            .AsNoTracking()
+            .Include(p => p.Plans)
+            .ThenInclude(pl => pl.Pricings)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(p => p.Id == id);
         if (product == null) return NotFound();
 
         bool hasValidToken = !string.IsNullOrWhiteSpace(token) &&
@@ -252,6 +281,56 @@ public class ProductController : Controller
         return Ok(new { success = true, categories });
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddPlan([FromForm] string? name)
+    {
+        if (!HasPermission("Create") && !HasPermission("Edit"))
+            return Forbid();
+
+        var trimmed = name?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+            return BadRequest(new { success = false, message = "Plan name is required." });
+
+        var user = CurrentUser();
+        var savedName = await ProductLookupHelper.EnsurePlanAsync(_db, user, trimmed);
+        var plans = await ProductLookupHelper.GetDynamicPlansAsync(_db, user);
+        return Ok(new { success = true, value = savedName, options = plans });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Plans()
+    {
+        if (!HasPermission("View")) return Forbid();
+        var plans = await ProductLookupHelper.GetDynamicPlansAsync(_db, CurrentUser());
+        return Ok(new { success = true, plans });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddServiceType([FromForm] string? name)
+    {
+        if (!HasPermission("Create") && !HasPermission("Edit"))
+            return Forbid();
+
+        var trimmed = name?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+            return BadRequest(new { success = false, message = "Product service type is required." });
+
+        var user = CurrentUser();
+        var savedName = await ProductLookupHelper.EnsureServiceTypeAsync(_db, user, trimmed);
+        var serviceTypes = await ProductLookupHelper.GetDynamicServiceTypesAsync(_db, user);
+        return Ok(new { success = true, value = savedName, options = serviceTypes });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ServiceTypes()
+    {
+        if (!HasPermission("View")) return Forbid();
+        var serviceTypes = await ProductLookupHelper.GetDynamicServiceTypesAsync(_db, CurrentUser());
+        return Ok(new { success = true, serviceTypes });
+    }
+
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
@@ -259,15 +338,20 @@ public class ProductController : Controller
         var product = await FindEditableProduct(id);
         if (product == null) return ProductNotFound();
 
-        await SetLookupViewDataAsync(product.Category);
+        await SetLookupViewDataAsync(product.Category, product.PlanType, product.ServiceType);
         SetPageState();
         ViewData["ProductId"] = id;
         ViewData["ImagePath"] = product.ImagePath;
+        ViewData["PdfPath"] = product.PdfPath;
         return View(new ProductInputModel
         {
             Name = product.Name,
             Date = product.Date?.ToLocalTime().Date ?? DateTime.Today,
             Category = product.Category,
+            PlanType = product.PlanType,
+            PlanDetailsJson = product.PlanDetailsJson,
+            PlanItems = ProductLookupHelper.GetProductPlans(product),
+            ServiceType = product.ServiceType,
             ProductCode = product.ProductCode,
             Description = product.Description,
             Features = product.Features,
@@ -291,6 +375,9 @@ public class ProductController : Controller
         var imageError = ValidateImage(input.Image);
         if (imageError != null) ModelState.AddModelError(nameof(input.Image), imageError);
 
+        var pdfError = PortfolioImageHelper.ValidatePdf(input.PdfFile);
+        if (pdfError != null) ModelState.AddModelError(nameof(input.PdfFile), pdfError);
+
         var (taxOk, taxError, resolvedTax) = await ProductLookupHelper.ResolveProductTaxAsync(
             _db, user, input.TaxId, input.TaxType, input.TaxRate);
         if (!taxOk)
@@ -300,17 +387,21 @@ public class ProductController : Controller
 
         if (!ModelState.IsValid)
         {
-            await SetLookupViewDataAsync(input.Category);
+            await SetLookupViewDataAsync(input.Category, input.PlanType, input.ServiceType);
             SetPageState();
             ViewData["ProductId"] = id;
             ViewData["ImagePath"] = product.ImagePath;
+            ViewData["PdfPath"] = product.PdfPath;
             return View(input);
         }
 
         var categoryName = await ProductLookupHelper.EnsureCategoryAsync(_db, user, input.Category);
+        await ProductLookupHelper.SyncProductPlansAsync(_db, user, product, input.PlanItems, input.PlanDetailsJson, input.PlanType);
+        var serviceTypeName = await ProductLookupHelper.EnsureServiceTypeAsync(_db, user, input.ServiceType);
         product.Name = input.Name.Trim();
         product.Date = ProductLookupHelper.NormalizeProductDate(input.Date);
         product.Category = categoryName;
+        product.ServiceType = serviceTypeName;
         product.ProductCode = string.IsNullOrWhiteSpace(input.ProductCode) ? null : input.ProductCode.Trim();
         product.Description = (input.Description ?? "").Trim();
         product.Features = (input.Features ?? "").Trim();
@@ -329,6 +420,13 @@ public class ProductController : Controller
             DeleteImage(oldImage);
         }
 
+        if (input.PdfFile is { Length: > 0 })
+        {
+            var oldPdf = product.PdfPath;
+            product.PdfPath = await PortfolioImageHelper.SavePdfAsync(_env, "products/pdfs", input.PdfFile);
+            PortfolioImageHelper.DeleteImage(_env, oldPdf);
+        }
+
         try
         {
             await _db.SaveChangesAsync();
@@ -337,10 +435,11 @@ public class ProductController : Controller
         {
             _logger.LogError(ex, "Failed to update product #{ProductId}", id);
             ModelState.AddModelError(string.Empty, "Changes could not be saved. Please try again.");
-            await SetLookupViewDataAsync(input.Category);
+            await SetLookupViewDataAsync(input.Category, input.PlanType, input.ServiceType);
             SetPageState();
             ViewData["ProductId"] = id;
             ViewData["ImagePath"] = product.ImagePath;
+            ViewData["PdfPath"] = product.PdfPath;
             return View(input);
         }
 
@@ -358,9 +457,11 @@ public class ProductController : Controller
         if (product == null) return ProductNotFound();
 
         var imagePath = product.ImagePath;
+        var pdfPath = product.PdfPath;
         _db.Products.Remove(product);
         await _db.SaveChangesAsync();
         DeleteImage(imagePath);
+        PortfolioImageHelper.DeleteImage(_env, pdfPath);
 
         TempData["SuccessMessage"] = "Product deleted successfully.";
         return RedirectToAction(nameof(Index));
@@ -374,12 +475,20 @@ public class ProductController : Controller
         PermissionChecker.CanPerformAction(_db, User, "Product", action);
 
     private async Task<Product?> FindProduct(int id) =>
-        await ProductDataScope.Products(_db, CurrentUser()).FirstOrDefaultAsync(p => p.Id == id);
+        await ProductDataScope.Products(_db, CurrentUser())
+            .Include(p => p.Plans)
+            .ThenInclude(pl => pl.Pricings)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(p => p.Id == id);
 
     // Only the owning company (or Super Admin) may change a product; global
     // Super Admin products are read-only in the tenant panel.
     private async Task<Product?> FindEditableProduct(int id) =>
-        await ProductDataScope.EditableProducts(_db, CurrentUser()).FirstOrDefaultAsync(p => p.Id == id);
+        await ProductDataScope.EditableProducts(_db, CurrentUser())
+            .Include(p => p.Plans)
+            .ThenInclude(pl => pl.Pricings)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(p => p.Id == id);
 
     private IActionResult AccessDenied()
     {
@@ -399,18 +508,34 @@ public class ProductController : Controller
         ViewData["ActivePage"] = "PortfolioProduct";
     }
 
-    private async Task SetLookupViewDataAsync(string? currentCategory = null)
+    private async Task SetLookupViewDataAsync(
+        string? currentCategory = null,
+        string? currentPlan = null,
+        string? currentServiceType = null)
     {
         var user = CurrentUser();
         var categories = (await ProductLookupHelper.GetDynamicCategoriesAsync(_db, user)).ToList();
-        if (!string.IsNullOrWhiteSpace(currentCategory) &&
-            !categories.Contains(currentCategory.Trim(), StringComparer.OrdinalIgnoreCase))
-        {
-            categories.Add(currentCategory.Trim());
-            categories.Sort(StringComparer.OrdinalIgnoreCase);
-        }
+        MergeOption(categories, currentCategory);
+
+        var plans = (await ProductLookupHelper.GetDynamicPlansAsync(_db, user)).ToList();
+        MergeOption(plans, currentPlan);
+
+        var serviceTypes = (await ProductLookupHelper.GetDynamicServiceTypesAsync(_db, user)).ToList();
+        MergeOption(serviceTypes, currentServiceType);
+
         ViewData["Categories"] = categories;
+        ViewData["Plans"] = plans;
+        ViewData["ServiceTypes"] = serviceTypes;
         ViewData["ProductTaxes"] = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, user);
+    }
+
+    private static void MergeOption(List<string> options, string? currentValue)
+    {
+        if (!string.IsNullOrWhiteSpace(currentValue) &&
+            !options.Contains(currentValue.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            options.Add(currentValue.Trim());
+        }
     }
 
     private string BuildShareUrl(Product product) =>

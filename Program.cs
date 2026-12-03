@@ -389,6 +389,10 @@ using (var scope = app.Services.CreateScope())
                         Name NVARCHAR(200) NOT NULL,
                         Date DATETIME2 NULL,
                         Category NVARCHAR(200) NULL,
+                        PlanType NVARCHAR(500) NULL,
+                        PlanDetailsJson NVARCHAR(4000) NULL,
+                        LicenseValidity NVARCHAR(100) NULL,
+                        ServiceType NVARCHAR(100) NULL,
                         ProductCode NVARCHAR(100) NULL,
                         Description NVARCHAR(4000) NOT NULL,
                         Features NVARCHAR(4000) NOT NULL,
@@ -399,6 +403,7 @@ using (var scope = app.Services.CreateScope())
                         TaxRate DECIMAL(18,2) NOT NULL DEFAULT 0,
                         Url NVARCHAR(2048) NULL,
                         ImagePath NVARCHAR(500) NULL,
+                        PdfPath NVARCHAR(500) NULL,
                         ShareToken NVARCHAR(64) NULL
                     );
                     CREATE INDEX IX_Products_AdminId ON Products (AdminId);
@@ -407,10 +412,20 @@ using (var scope = app.Services.CreateScope())
 
                 IF COL_LENGTH('Products', 'ImagePath') IS NULL
                     ALTER TABLE Products ADD ImagePath NVARCHAR(500) NULL;
+                IF COL_LENGTH('Products', 'PdfPath') IS NULL
+                    ALTER TABLE Products ADD PdfPath NVARCHAR(500) NULL;
                 IF COL_LENGTH('Products', 'Date') IS NULL
                     ALTER TABLE Products ADD Date DATETIME2 NULL;
                 IF COL_LENGTH('Products', 'Category') IS NULL
                     ALTER TABLE Products ADD Category NVARCHAR(200) NULL;
+                IF COL_LENGTH('Products', 'PlanType') IS NULL
+                    ALTER TABLE Products ADD PlanType NVARCHAR(500) NULL;
+                IF COL_LENGTH('Products', 'PlanDetailsJson') IS NULL
+                    ALTER TABLE Products ADD PlanDetailsJson NVARCHAR(4000) NULL;
+                IF COL_LENGTH('Products', 'LicenseValidity') IS NULL
+                    ALTER TABLE Products ADD LicenseValidity NVARCHAR(100) NULL;
+                IF COL_LENGTH('Products', 'ServiceType') IS NULL
+                    ALTER TABLE Products ADD ServiceType NVARCHAR(100) NULL;
                 IF COL_LENGTH('Products', 'ProductCode') IS NULL
                     ALTER TABLE Products ADD ProductCode NVARCHAR(100) NULL;
                 IF COL_LENGTH('Products', 'TaxId') IS NULL
@@ -433,6 +448,65 @@ using (var scope = app.Services.CreateScope())
                         CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE()
                     );
                     CREATE INDEX IX_ProductCategoryOptions_AdminId ON ProductCategoryOptions (AdminId);
+                END
+
+                IF OBJECT_ID(N'ProductPlanOptions', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE ProductPlanOptions (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NULL,
+                        Name NVARCHAR(100) NOT NULL,
+                        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE()
+                    );
+                    CREATE INDEX IX_ProductPlanOptions_AdminId ON ProductPlanOptions (AdminId);
+                END
+
+                IF OBJECT_ID(N'ProductLicenseValidityOptions', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE ProductLicenseValidityOptions (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NULL,
+                        Name NVARCHAR(100) NOT NULL,
+                        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE()
+                    );
+                    CREATE INDEX IX_ProductLicenseValidityOptions_AdminId ON ProductLicenseValidityOptions (AdminId);
+                END
+
+                IF OBJECT_ID(N'ProductServiceTypeOptions', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE ProductServiceTypeOptions (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NULL,
+                        Name NVARCHAR(100) NOT NULL,
+                        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE()
+                    );
+                    CREATE INDEX IX_ProductServiceTypeOptions_AdminId ON ProductServiceTypeOptions (AdminId);
+                END
+
+                IF OBJECT_ID(N'ProductPlans', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE ProductPlans (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        ProductId INT NOT NULL,
+                        PlanName NVARCHAR(150) NOT NULL,
+                        Description NVARCHAR(2000) NOT NULL DEFAULT '',
+                        SortOrder INT NOT NULL DEFAULT 0,
+                        CONSTRAINT FK_ProductPlans_Products FOREIGN KEY (ProductId) REFERENCES Products(Id) ON DELETE CASCADE
+                    );
+                    CREATE INDEX IX_ProductPlans_ProductId ON ProductPlans (ProductId);
+                END
+
+                IF OBJECT_ID(N'ProductPlanPricings', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE ProductPlanPricings (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        ProductPlanId INT NOT NULL,
+                        Duration NVARCHAR(100) NOT NULL,
+                        Price DECIMAL(18,2) NOT NULL DEFAULT 0,
+                        SortOrder INT NOT NULL DEFAULT 0,
+                        CONSTRAINT FK_ProductPlanPricings_ProductPlans FOREIGN KEY (ProductPlanId) REFERENCES ProductPlans(Id) ON DELETE CASCADE
+                    );
+                    CREATE INDEX IX_ProductPlanPricings_ProductPlanId ON ProductPlanPricings (ProductPlanId);
                 END
             ");
 

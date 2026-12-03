@@ -27,7 +27,12 @@ public class AppDbContext : DbContext
     public DbSet<AccessToken> AccessTokens => Set<AccessToken>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductPlan> ProductPlans => Set<ProductPlan>();
+    public DbSet<ProductPlanPricing> ProductPlanPricings => Set<ProductPlanPricing>();
     public DbSet<ProductCategoryOption> ProductCategoryOptions => Set<ProductCategoryOption>();
+    public DbSet<ProductPlanOption> ProductPlanOptions => Set<ProductPlanOption>();
+    public DbSet<ProductLicenseValidityOption> ProductLicenseValidityOptions => Set<ProductLicenseValidityOption>();
+    public DbSet<ProductServiceTypeOption> ProductServiceTypeOptions => Set<ProductServiceTypeOption>();
     public DbSet<PortfolioService> PortfolioServices => Set<PortfolioService>();
     public DbSet<IndustryDemoLink> IndustryDemoLinks => Set<IndustryDemoLink>();
     public DbSet<EmployeeSalary> EmployeeSalaries => Set<EmployeeSalary>();
@@ -139,9 +144,14 @@ public class AppDbContext : DbContext
             product.Property(p => p.TaxRate).HasPrecision(18, 2);
             product.Property(p => p.Name).IsRequired().HasMaxLength(200);
             product.Property(p => p.Category).HasMaxLength(200);
+            product.Property(p => p.PlanType).HasMaxLength(500);
+            product.Property(p => p.PlanDetailsJson).HasMaxLength(4000);
+            product.Property(p => p.LicenseValidity).HasMaxLength(100);
+            product.Property(p => p.ServiceType).HasMaxLength(100);
             product.Property(p => p.ProductCode).HasMaxLength(100);
             product.Property(p => p.TaxName).HasMaxLength(100);
             product.Property(p => p.TaxType).HasMaxLength(20);
+            product.Property(p => p.PdfPath).HasMaxLength(500);
             product.Property(p => p.ShareToken).HasMaxLength(64);
             product.Property(p => p.Description).IsRequired().HasMaxLength(4000);
             product.Property(p => p.Features).IsRequired().HasMaxLength(4000);
@@ -150,12 +160,62 @@ public class AppDbContext : DbContext
             product.HasIndex(p => p.ProductCode);
         });
 
+        modelBuilder.Entity<ProductPlan>(plan =>
+        {
+            plan.ToTable("ProductPlans");
+            plan.HasKey(p => p.Id);
+            plan.Property(p => p.PlanName).IsRequired().HasMaxLength(150);
+            plan.Property(p => p.Description).IsRequired().HasMaxLength(2000);
+            plan.HasOne(p => p.Product)
+                .WithMany(pr => pr.Plans)
+                .HasForeignKey(p => p.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
+            plan.HasIndex(p => p.ProductId);
+        });
+
+        modelBuilder.Entity<ProductPlanPricing>(pricing =>
+        {
+            pricing.ToTable("ProductPlanPricings");
+            pricing.HasKey(pr => pr.Id);
+            pricing.Property(pr => pr.Duration).IsRequired().HasMaxLength(100);
+            pricing.Property(pr => pr.Price).HasPrecision(18, 2);
+            pricing.HasOne(pr => pr.ProductPlan)
+                .WithMany(p => p.Pricings)
+                .HasForeignKey(pr => pr.ProductPlanId)
+                .OnDelete(DeleteBehavior.Cascade);
+            pricing.HasIndex(pr => pr.ProductPlanId);
+        });
+
         modelBuilder.Entity<ProductCategoryOption>(cat =>
         {
             cat.ToTable("ProductCategoryOptions");
             cat.HasKey(c => c.Id);
             cat.Property(c => c.Name).IsRequired().HasMaxLength(200);
             cat.HasIndex(c => c.AdminId);
+        });
+
+        modelBuilder.Entity<ProductPlanOption>(plan =>
+        {
+            plan.ToTable("ProductPlanOptions");
+            plan.HasKey(p => p.Id);
+            plan.Property(p => p.Name).IsRequired().HasMaxLength(100);
+            plan.HasIndex(p => p.AdminId);
+        });
+
+        modelBuilder.Entity<ProductLicenseValidityOption>(val =>
+        {
+            val.ToTable("ProductLicenseValidityOptions");
+            val.HasKey(v => v.Id);
+            val.Property(v => v.Name).IsRequired().HasMaxLength(100);
+            val.HasIndex(v => v.AdminId);
+        });
+
+        modelBuilder.Entity<ProductServiceTypeOption>(st =>
+        {
+            st.ToTable("ProductServiceTypeOptions");
+            st.HasKey(s => s.Id);
+            st.Property(s => s.Name).IsRequired().HasMaxLength(100);
+            st.HasIndex(s => s.AdminId);
         });
 
         modelBuilder.Entity<PortfolioService>(service =>

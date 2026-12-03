@@ -574,6 +574,34 @@ public static class SettingsStore
             }));
         }
 
+        if (!db.ProductLicenseValidityOptions.Any())
+        {
+            db.ProductLicenseValidityOptions.AddRange(new[] { "Monthly", "Yearly", "Lifetime" }
+                .Select(name => new ProductLicenseValidityOption
+                {
+                    Name = name,
+                    AdminId = null,
+                    CreatedAt = DateTime.UtcNow
+                }));
+        }
+
+        var existingServiceTypes = db.ProductServiceTypeOptions
+            .Where(o => o.AdminId == null)
+            .Select(o => o.Name.ToLower())
+            .ToHashSet();
+        foreach (var stName in new[] { "App", "Web", "Custom Software", "Both Web and App Service" })
+        {
+            if (!existingServiceTypes.Contains(stName.ToLower()))
+            {
+                db.ProductServiceTypeOptions.Add(new ProductServiceTypeOption
+                {
+                    Name = stName,
+                    AdminId = null,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+        }
+
         // Seed Subscription Plans
         if (!db.SubscriptionPlans.Any())
         {

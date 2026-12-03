@@ -8,6 +8,7 @@ public static class PortfolioImageHelper
 {
     private static readonly string[] AllowedExtensions = { ".jpg", ".jpeg", ".png", ".webp" };
     private const long MaxImageBytes = 5 * 1024 * 1024; // 5 MB
+    private const long MaxPdfBytes = 10 * 1024 * 1024; // 10 MB
 
     public static IFormFile? PickFile(IFormFile? primary, IFormFile? fallback, HttpRequest request)
     {
@@ -15,11 +16,41 @@ public static class PortfolioImageHelper
         if (fallback is { Length: > 0 }) return fallback;
         if (request.HasFormContentType && request.Form.Files.Count > 0)
         {
-            var first = request.Form.Files.FirstOrDefault(f => f.Length > 0);
+            var first = request.Form.Files.FirstOrDefault(f =>
+                f.Length > 0 &&
+                !IsPdfFieldName(f.Name) &&
+                !string.Equals(Path.GetExtension(f.FileName), ".pdf", StringComparison.OrdinalIgnoreCase));
             if (first != null) return first;
         }
         return null;
     }
+
+    public static IFormFile? PickPdfFile(IFormFile? primary, IFormFile? fallback, HttpRequest request)
+    {
+        if (primary is { Length: > 0 }) return primary;
+        if (fallback is { Length: > 0 }) return fallback;
+        if (request.HasFormContentType && request.Form.Files.Count > 0)
+        {
+            var namedMatch = request.Form.Files.FirstOrDefault(f =>
+                f.Length > 0 && IsPdfFieldName(f.Name));
+            if (namedMatch != null) return namedMatch;
+
+            var extMatch = request.Form.Files.FirstOrDefault(f =>
+                f.Length > 0 &&
+                !string.Equals(f.Name, "image", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Path.GetExtension(f.FileName), ".pdf", StringComparison.OrdinalIgnoreCase));
+            if (extMatch != null) return extMatch;
+        }
+        return null;
+    }
+
+    private static bool IsPdfFieldName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) &&
+        (string.Equals(name, "pdf", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(name, "pdfFile", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(name, "pdf_file", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(name, "brochure", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(name, "document", StringComparison.OrdinalIgnoreCase));
 
     public static string? ValidateImage(IFormFile? file)
     {
@@ -32,6 +63,21 @@ public static class PortfolioImageHelper
         if (file.Length > MaxImageBytes)
         {
             return "Image size must be under 5 MB.";
+        }
+        return null;
+    }
+
+    public static string? ValidatePdf(IFormFile? file)
+    {
+        if (file == null || file.Length == 0) return null;
+        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (!string.Equals(ext, ".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Only PDF files (.pdf) are allowed.";
+        }
+        if (file.Length > MaxPdfBytes)
+        {
+            return "PDF size must be under 10 MB.";
         }
         return null;
     }
@@ -53,6 +99,9 @@ public static class PortfolioImageHelper
 
         return $"/uploads/{subfolder}/{fileName}";
     }
+
+    public static Task<string> SavePdfAsync(IWebHostEnvironment env, string subfolder, IFormFile file) =>
+        SaveImageAsync(env, subfolder, file);
 
     public static void DeleteImage(IWebHostEnvironment env, string? imagePath)
     {

@@ -15,6 +15,16 @@ public class ProductInputModel : IValidatableObject
     [StringLength(200, ErrorMessage = "Category can be at most 200 characters.")]
     public string? Category { get; set; }
 
+    [StringLength(500, ErrorMessage = "Plan can be at most 500 characters.")]
+    public string? PlanType { get; set; }
+
+    public List<ProductPlanDetailItem> PlanItems { get; set; } = new();
+
+    public string? PlanDetailsJson { get; set; }
+
+    [StringLength(100, ErrorMessage = "Product service type can be at most 100 characters.")]
+    public string? ServiceType { get; set; }
+
     [StringLength(100, ErrorMessage = "Product Code / SKU ID can be at most 100 characters.")]
     public string? ProductCode { get; set; }
 
@@ -40,6 +50,8 @@ public class ProductInputModel : IValidatableObject
     private string? _url;
 
     public IFormFile? Image { get; set; }
+
+    public IFormFile? PdfFile { get; set; }
 
     // The form shows a fixed "https://" prefix, so users naturally type "www.example.com".
     // Add the scheme here so that input is accepted instead of failing validation.
@@ -76,5 +88,36 @@ public class ProductInputModel : IValidatableObject
         {
             yield return new ValidationResult("Enter a valid website address, e.g. www.example.com/product", new[] { nameof(Url) });
         }
+
+        foreach (var err in CrmLeadManagement.Services.ProductLookupHelper.ValidatePlanItems(PlanItems, PlanDetailsJson))
+        {
+            yield return new ValidationResult(err.ErrorMessage, new[] { err.MemberName });
+        }
     }
+}
+
+public class ProductPlanPricingItem
+{
+    public int? Id { get; set; }
+    public string Duration { get; set; } = "";
+    public decimal? Price { get; set; }
+}
+
+public class ProductPlanDetailLine
+{
+    public bool IsSelected { get; set; } = true;
+    public string Text { get; set; } = "";
+}
+
+public class ProductPlanDetailItem
+{
+    public int? Id { get; set; }
+    public string PlanName { get; set; } = "";
+    public string? Description { get; set; }
+    public List<ProductPlanPricingItem> Pricings { get; set; } = new();
+
+    // Legacy compatibility fields for reading older PlanDetailsJson payloads
+    public string? Detail { get; set; }
+    public bool IsSelected { get; set; } = true;
+    public List<ProductPlanDetailLine> DetailLines { get; set; } = new();
 }

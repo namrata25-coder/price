@@ -121,6 +121,12 @@
         <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.GetCategories">
             <summary>GET /api/products/categories - Returns dynamic product categories.</summary>
         </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.GetPlans">
+            <summary>GET /api/products/plans - Returns dynamic product plans (Basic, Standard, Premium, etc.).</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.GetServiceTypes">
+            <summary>GET /api/products/service-types - Returns dynamic product service types (App, Web, Custom Software, etc.).</summary>
+        </member>
         <member name="M:CrmLeadManagement.Controllers.Api.ProductsApiController.GetTaxes">
             <summary>GET /api/products/taxes - Returns active dynamic taxes (CGST, IGST, SGST only).</summary>
         </member>
@@ -597,6 +603,12 @@
         </member>
         <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.GetCategories">
             <summary>GET /api/v1/app/products/categories</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.GetPlans">
+            <summary>GET /api/v1/app/products/plans</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.GetServiceTypes">
+            <summary>GET /api/v1/app/products/service-types</summary>
         </member>
         <member name="M:CrmLeadManagement.Controllers.AppApi.AppProductController.GetTaxes">
             <summary>GET /api/v1/app/products/taxes (CGST, IGST, SGST only)</summary>
@@ -1223,7 +1235,7 @@
             <summary>Salary details for a permanent employee.</summary>
         </member>
         <member name="T:CrmLeadManagement.Models.Dtos.FreelancerLeadStatDto">
-            <summary>Financial metrics for a Freelancer Sales Executive: 10% of qualified lead requirement budget, Payroll calculated salary, and remaining balance.</summary>
+            <summary>Financial metrics for a Freelancer Sales Executive: total requirement budget, 10% expected salary, earned value, and remaining balance.</summary>
         </member>
         <member name="T:CrmLeadManagement.Models.Dtos.App.AppLoginRequest">
             <summary>Request payload for unified login (SuperAdmin, Admin, and User)</summary>
@@ -1515,10 +1527,28 @@
         <member name="P:CrmLeadManagement.Models.LoginViewModel.Email">
             <summary>Alias for UserId to accept 'Email' form fields as well.</summary>
         </member>
+        <member name="T:CrmLeadManagement.Models.ITenantLookupOption">
+            <summary>Shared contract for tenant-scoped dynamic product dropdown lookup tables.</summary>
+        </member>
         <member name="T:CrmLeadManagement.Models.ProductCategoryOption">
             <summary>
             Dynamic category option for Portfolio Products.
             Scoped per tenant (AdminId = null means global default visible to all companies).
+            </summary>
+        </member>
+        <member name="T:CrmLeadManagement.Models.ProductPlanOption">
+            <summary>
+            Dynamic plan option (e.g., Basic, Standard, Premium) for Portfolio Products.
+            </summary>
+        </member>
+        <member name="T:CrmLeadManagement.Models.ProductLicenseValidityOption">
+            <summary>
+            Dynamic license validity option (e.g., Monthly, Yearly, Lifetime) for Portfolio Products.
+            </summary>
+        </member>
+        <member name="T:CrmLeadManagement.Models.ProductServiceTypeOption">
+            <summary>
+            Dynamic product service type option (e.g., App, Web, Custom Software) for Portfolio Products.
             </summary>
         </member>
         <member name="T:CrmLeadManagement.Models.ModulePermissionItem">
@@ -1872,6 +1902,15 @@
             Saves a dynamic category option if not already present (case-insensitive within scope)
             and returns the canonical saved category name.
             </summary>
+        </member>
+        <member name="M:CrmLeadManagement.Services.ProductLookupHelper.GetDynamicPlansAsync(CrmLeadManagement.Models.AppDbContext,CrmLeadManagement.Models.UserRoleEntry)">
+            <summary>Returns user-created dynamic plan options (no pre-seeded defaults).</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Services.ProductLookupHelper.GetDynamicLicenseValiditiesAsync(CrmLeadManagement.Models.AppDbContext,CrmLeadManagement.Models.UserRoleEntry)">
+            <summary>Returns dynamic license validity options (Monthly, Yearly, Lifetime + custom/existing).</summary>
+        </member>
+        <member name="M:CrmLeadManagement.Services.ProductLookupHelper.GetDynamicServiceTypesAsync(CrmLeadManagement.Models.AppDbContext,CrmLeadManagement.Models.UserRoleEntry)">
+            <summary>Returns dynamic service type options (App, Web, Custom Software, Both Web and App Service + custom/existing).</summary>
         </member>
         <member name="M:CrmLeadManagement.Services.ProductLookupHelper.GetDynamicProductTaxesAsync(CrmLeadManagement.Models.AppDbContext,CrmLeadManagement.Models.UserRoleEntry)">
             <summary>
