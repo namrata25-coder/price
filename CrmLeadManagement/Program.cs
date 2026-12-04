@@ -17,25 +17,18 @@ var builder = WebApplication.CreateBuilder(args);
 // Port priority: PORT env var (Render) > --urls / ASPNETCORE_URLS > default http://localhost:5000.
 // So locally you can run on another port when 5000 is busy:  dotnet run --urls "http://localhost:5050"
 var port = Environment.GetEnvironmentVariable("PORT");
-<<<<<<< HEAD
 var configuredUrls = builder.Configuration["urls"] ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
 if (!string.IsNullOrWhiteSpace(configuredUrls))
 {
     builder.WebHost.UseUrls(configuredUrls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 }
-else if (builder.Environment.IsDevelopment())
-{
-    builder.WebHost.UseUrls(!string.IsNullOrEmpty(port) ? $"http://localhost:{port}" : "http://localhost:5000");
-=======
-var configuredUrls = builder.Configuration["urls"];
-if (!string.IsNullOrEmpty(port))
+else if (!string.IsNullOrWhiteSpace(port))
 {
     builder.WebHost.UseUrls(builder.Environment.IsDevelopment()
         ? $"http://localhost:{port}"
         : $"http://0.0.0.0:{port}");
->>>>>>> 75fb0cc (update)
 }
-else if (string.IsNullOrWhiteSpace(configuredUrls))
+else if (builder.Environment.IsDevelopment())
 {
     builder.WebHost.UseUrls("http://localhost:5000");
 }
