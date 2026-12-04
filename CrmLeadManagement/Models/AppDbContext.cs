@@ -35,6 +35,10 @@ public class AppDbContext : DbContext
     public DbSet<ProductServiceTypeOption> ProductServiceTypeOptions => Set<ProductServiceTypeOption>();
     public DbSet<PortfolioService> PortfolioServices => Set<PortfolioService>();
     public DbSet<IndustryDemoLink> IndustryDemoLinks => Set<IndustryDemoLink>();
+    public DbSet<ServiceOption> ServiceOptions => Set<ServiceOption>();
+    public DbSet<IndustryCategory> IndustryCategories => Set<IndustryCategory>();
+    public DbSet<IndustryProduct> IndustryProducts => Set<IndustryProduct>();
+    public DbSet<IndustryCatalogSeed> IndustryCatalogSeeds => Set<IndustryCatalogSeed>();
     public DbSet<EmployeeSalary> EmployeeSalaries => Set<EmployeeSalary>();
     public DbSet<PayrollRecord> PayrollRecords => Set<PayrollRecord>();
     public DbSet<PayrollExpense> PayrollExpenses => Set<PayrollExpense>();
@@ -229,7 +233,78 @@ public class AppDbContext : DbContext
             service.Property(s => s.Features).IsRequired().HasMaxLength(4000);
             service.Property(s => s.Price).HasPrecision(18, 2);
             service.Property(s => s.DemoLink).HasMaxLength(2048);
+            service.Property(s => s.TechStack).HasMaxLength(1000);
+            service.Property(s => s.Platforms).HasMaxLength(500);
+            service.Property(s => s.PricingRange).HasMaxLength(100);
+            service.Property(s => s.DeliveryTime).HasMaxLength(100);
             service.HasIndex(s => s.AdminId);
+        });
+
+        modelBuilder.Entity<IndustryCategory>(category =>
+        {
+            category.ToTable("IndustryCategories");
+            category.HasKey(c => c.Id);
+            category.Property(c => c.Name).IsRequired().HasMaxLength(100);
+            category.Property(c => c.Icon).HasMaxLength(50);
+            category.Property(c => c.ImagePath).HasMaxLength(500);
+            category.Property(c => c.ShortDescription).HasMaxLength(500);
+            category.Property(c => c.FullDescription).HasMaxLength(4000);
+            category.HasIndex(c => c.AdminId);
+            category.HasMany(c => c.Products)
+                .WithOne(p => p.IndustryCategory)
+                .HasForeignKey(p => p.IndustryCategoryId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IndustryProduct>(product =>
+        {
+            product.ToTable("IndustryProducts");
+            product.HasKey(p => p.Id);
+            product.Property(p => p.Name).IsRequired().HasMaxLength(200);
+            product.Property(p => p.ProductType).IsRequired().HasMaxLength(50);
+            product.Property(p => p.ShortDescription).HasMaxLength(500);
+            product.Property(p => p.FullDescription).HasMaxLength(8000);
+            product.Property(p => p.Features).HasMaxLength(4000);
+            product.Property(p => p.Modules).HasMaxLength(4000);
+            product.Property(p => p.Technologies).HasMaxLength(1000);
+            product.Property(p => p.Platforms).HasMaxLength(500);
+            product.Property(p => p.DemoUrl).HasMaxLength(2048);
+            product.Property(p => p.LiveUrl).HasMaxLength(2048);
+            product.Property(p => p.ImagePath).HasMaxLength(500);
+            product.Property(p => p.DevelopmentPrice).HasPrecision(18, 2);
+            product.Property(p => p.MonthlyMaintenancePrice).HasPrecision(18, 2);
+            product.Property(p => p.YearlyMaintenancePrice).HasPrecision(18, 2);
+            product.Property(p => p.PricingType).HasMaxLength(50);
+            product.Property(p => p.PricingDetails).HasMaxLength(2000);
+            product.Property(p => p.Status).IsRequired().HasMaxLength(20);
+            product.Property(p => p.CustomFieldsJson).HasMaxLength(8000);
+            product.Property(p => p.Kind).IsRequired().HasMaxLength(20);
+            product.Property(p => p.DeliveryTime).HasMaxLength(100);
+            product.Property(p => p.SupportPeriod).HasMaxLength(100);
+            product.Property(p => p.Deliverables).HasMaxLength(4000);
+            product.Property(p => p.HourlyRate).HasPrecision(18, 2);
+            product.Property(p => p.DeploymentType).HasMaxLength(100);
+            product.Property(p => p.UserLimit).HasMaxLength(100);
+            product.Property(p => p.Integrations).HasMaxLength(1000);
+            product.Property(p => p.LicenseType).HasMaxLength(50);
+            product.HasIndex(p => p.IndustryCategoryId);
+            product.HasIndex(p => p.AdminId);
+        });
+
+        modelBuilder.Entity<IndustryCatalogSeed>(seed =>
+        {
+            seed.ToTable("IndustryCatalogSeeds");
+            seed.HasKey(s => s.Id);
+            seed.HasIndex(s => s.OwnerKey).IsUnique();
+        });
+
+        modelBuilder.Entity<ServiceOption>(option =>
+        {
+            option.ToTable("ServiceOptions");
+            option.HasKey(o => o.Id);
+            option.Property(o => o.Category).IsRequired().HasMaxLength(30);
+            option.Property(o => o.Value).IsRequired().HasMaxLength(100);
+            option.HasIndex(o => new { o.AdminId, o.Category });
         });
 
         modelBuilder.Entity<IndustryDemoLink>(industryDemo =>

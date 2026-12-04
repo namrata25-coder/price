@@ -24,6 +24,8 @@ public class ServiceController : Controller
         if (!HasPermission("View")) return AccessDenied();
         if (editId.HasValue && !HasPermission("Edit")) return AccessDenied();
 
+        await EnsureDefaultOptionsAsync();
+
         var input = new PortfolioServiceInputModel();
         if (editId.HasValue)
         {
@@ -39,7 +41,11 @@ public class ServiceController : Controller
                 Description = service.Description,
                 Features = service.Features,
                 Price = service.Price,
-                DemoLink = service.DemoLink
+                DemoLink = service.DemoLink,
+                TechStack = ServiceOptionCategories.Split(service.TechStack),
+                Platforms = ServiceOptionCategories.Split(service.Platforms),
+                PricingRange = service.PricingRange,
+                DeliveryTime = service.DeliveryTime
             };
         }
 
@@ -54,12 +60,15 @@ public class ServiceController : Controller
     {
         if (!HasPermission("Create")) return AccessDenied();
 
+        var options = await LoadOptionsAsync();
+        RequirePlatform(model.Input);
         if (!ModelState.IsValid)
         {
             SetPageState();
             SetPermissions();
             model.EditingServiceId = null;
             model.Services = await LoadServicesAsync();
+            model.Options = options;
             return View("Index", model);
         }
 
@@ -76,6 +85,7 @@ public class ServiceController : Controller
             Price = input.Price,
             DemoLink = string.IsNullOrWhiteSpace(input.DemoLink) ? null : NormalizeUrl(input.DemoLink)
         };
+        ApplyOptionFields(service, input, options);
         _db.PortfolioServices.Add(service);
 
         try
@@ -91,6 +101,7 @@ public class ServiceController : Controller
             SetPermissions();
             model.EditingServiceId = null;
             model.Services = await LoadServicesAsync();
+            model.Options = options;
             return View("Index", model);
         }
 
@@ -108,12 +119,15 @@ public class ServiceController : Controller
             .FirstOrDefaultAsync(item => item.Id == id);
         if (service == null) return NotFound();
 
+        var options = await LoadOptionsAsync();
+        RequirePlatform(model.Input);
         if (!ModelState.IsValid)
         {
             SetPageState();
             SetPermissions();
             model.EditingServiceId = id;
             model.Services = await LoadServicesAsync();
+            model.Options = options;
             return View("Index", model);
         }
 
@@ -124,6 +138,7 @@ public class ServiceController : Controller
         service.Features = input.Features.Trim();
         service.Price = input.Price;
         service.DemoLink = string.IsNullOrWhiteSpace(input.DemoLink) ? null : NormalizeUrl(input.DemoLink);
+        ApplyOptionFields(service, input, options);
 
         try
         {
@@ -137,6 +152,7 @@ public class ServiceController : Controller
             SetPermissions();
             model.EditingServiceId = id;
             model.Services = await LoadServicesAsync();
+            model.Options = options;
             return View("Index", model);
         }
 
@@ -170,6 +186,211 @@ public class ServiceController : Controller
         return RedirectToAction(nameof(Index));
     }
 
+    // ── Dropdown options (Technology Stack, Platform, Pricing Range, Delivery Time) ──
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddOption(string category, string value)
+    {
+        if (!HasPermission("Create")) return AccessDenied();
+
+        value = (value ?? "").Trim();
+        if (!ServiceOptionCategories.IsValid(category))
+        {
+            TempData["ErrorMessage"] = "Unknown option type.";
+            return RedirectToOptions();
+        }
+        if (value.Length == 0 || value.Length > 100)
+        {
+            TempData["ErrorMessage"] = "Option must be 1-100 characters.";
+            return RedirectToOptions();
+        }
+        if (ServiceOptionCategories.IsMultiSelect(category) && value.Contains(','))
+        {
+            TempData["ErrorMessage"] = $"{ServiceOptionCategories.Label(category)} option cannot contain a comma.";
+            return RedirectToOptions();
+        }
+
+        var exists = await ProductDataScope.ServiceOptions(_db, CurrentUser())
+            .AnyAsync(o => o.Category == category && o.Value.ToLower() == value.ToLower());
+        if (exists)
+        {
+            TempData["ErrorMessage"] = $"'{value}' already exists in {ServiceOptionCategories.Label(category)}.";
+            return RedirectToOptions();
+        }
+
+        var user = CurrentUser();
+        int? adminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId();
+        var nextOrder = (await _db.ServiceOptions
+            .Where(o => o.Category == category && o.AdminId == adminId)
+            .MaxAsync(o => (int?)o.SortOrder) ?? 0) + 1;
+
+        _db.ServiceOptions.Add(new ServiceOption
+        {
+            AdminId = adminId,
+            Category = category,
+            Value = value,
+            SortOrder = nextOrder
+        });
+
+        try
+        {
+            await _db.SaveChangesAsync();
+            TempData["SuccessMessage"] = $"'{value}' added to {ServiceOptionCategories.Label(category)}.";
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogError(ex, "Failed to add service option {Category}/{Value}", category, value);
+            TempData["ErrorMessage"] = "Option could not be saved. Please try again.";
+        }
+
+        return RedirectToOptions();
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteOption(int id)
+    {
+        if (!HasPermission("Delete")) return AccessDenied();
+
+        var user = CurrentUser();
+        var option = await ProductDataScope.ServiceOptions(_db, user).FirstOrDefaultAsync(o => o.Id == id);
+        if (option == null) return NotFound();
+        if (!ProductDataScope.CanModify(user, option.AdminId))
+        {
+            TempData["ErrorMessage"] = "Default options can only be removed by the Super Admin.";
+            return RedirectToOptions();
+        }
+
+        _db.ServiceOptions.Remove(option);
+        try
+        {
+            await _db.SaveChangesAsync();
+            TempData["SuccessMessage"] = $"'{option.Value}' removed. Services that already use it keep their value.";
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogError(ex, "Failed to delete service option {OptionId}", id);
+            TempData["ErrorMessage"] = "Option could not be deleted. Please try again.";
+        }
+
+        return RedirectToOptions();
+    }
+
+    // Checked here (not in the model) so the error shows together with the other field errors.
+    private void RequirePlatform(PortfolioServiceInputModel input)
+    {
+        if (input.Platforms == null || !input.Platforms.Any(p => !string.IsNullOrWhiteSpace(p)))
+        {
+            ModelState.AddModelError("Input.Platforms", "Select at least one platform.");
+        }
+    }
+
+    private IActionResult RedirectToOptions() =>
+        Redirect((Url.Action(nameof(Index)) ?? "/Service") + "#service-options");
+
+    /// <summary>Creates the default global options once, the first time the page is opened.</summary>
+    private async Task EnsureDefaultOptionsAsync()
+    {
+        if (await _db.ServiceOptions.AnyAsync(o => o.AdminId == null)) return;
+
+        foreach (var (category, values) in ServiceOptionCategories.Defaults)
+        {
+            for (var i = 0; i < values.Length; i++)
+            {
+                _db.ServiceOptions.Add(new ServiceOption
+                {
+                    AdminId = null,
+                    Category = category,
+                    Value = values[i],
+                    SortOrder = i + 1
+                });
+            }
+        }
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogWarning(ex, "Could not seed default service options");
+            _db.ChangeTracker.Clear();
+        }
+    }
+
+    private async Task<Dictionary<string, List<ServiceOption>>> LoadOptionsAsync()
+    {
+        var all = await ProductDataScope.ServiceOptions(_db, CurrentUser())
+            .AsNoTracking()
+            .ToListAsync();
+
+        return ServiceOptionCategories.All.ToDictionary(
+            category => category,
+            category => all
+                .Where(o => o.Category == category)
+                .OrderBy(o => o.AdminId.HasValue ? 1 : 0)   // defaults first, then company's own
+                .ThenBy(o => o.SortOrder)
+                .ThenBy(o => o.Value)
+                .ToList());
+    }
+
+    /// <summary>
+    /// Saves the 4 dropdown fields. Only values that exist in the options list are kept,
+    /// plus values the service already had (so deleting an option never wipes old data).
+    /// </summary>
+    private static void ApplyOptionFields(PortfolioService service, PortfolioServiceInputModel input,
+        Dictionary<string, List<ServiceOption>> options)
+    {
+        service.TechStack = JoinAllowed(input.TechStack, options, ServiceOptionCategories.TechStack, service.TechStack, 1000);
+        service.Platforms = JoinAllowed(input.Platforms, options, ServiceOptionCategories.Platform, service.Platforms, 500);
+        service.PricingRange = PickAllowed(input.PricingRange, options, ServiceOptionCategories.PricingRange, service.PricingRange);
+        service.DeliveryTime = PickAllowed(input.DeliveryTime, options, ServiceOptionCategories.DeliveryTime, service.DeliveryTime);
+    }
+
+    private static HashSet<string> AllowedValues(Dictionary<string, List<ServiceOption>> options, string category, string? existing)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (options.TryGetValue(category, out var list))
+        {
+            foreach (var o in list) set.Add(o.Value);
+        }
+
+        if (ServiceOptionCategories.IsMultiSelect(category))
+        {
+            foreach (var v in ServiceOptionCategories.Split(existing)) set.Add(v);
+        }
+        else if (!string.IsNullOrWhiteSpace(existing))
+        {
+            set.Add(existing.Trim());
+        }
+        return set;
+    }
+
+    private static string? JoinAllowed(IEnumerable<string>? selected, Dictionary<string, List<ServiceOption>> options,
+        string category, string? existing, int maxLength)
+    {
+        var allowed = AllowedValues(options, category, existing);
+        var kept = (selected ?? Enumerable.Empty<string>())
+            .Select(v => v?.Trim() ?? "")
+            .Where(v => v.Length > 0 && allowed.Contains(v))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (kept.Count == 0) return null;
+
+        var joined = string.Join(", ", kept);
+        return joined.Length > maxLength ? joined[..maxLength] : joined;
+    }
+
+    private static string? PickAllowed(string? selected, Dictionary<string, List<ServiceOption>> options,
+        string category, string? existing)
+    {
+        var value = selected?.Trim();
+        if (string.IsNullOrEmpty(value)) return null;
+        var allowed = AllowedValues(options, category, existing);
+        return allowed.Contains(value) ? value : null;
+    }
+
     private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(_db, User);
 
     private bool HasPermission(string action) =>
@@ -190,7 +411,8 @@ public class ServiceController : Controller
         {
             Input = input,
             Services = services,
-            EditingServiceId = editingServiceId
+            EditingServiceId = editingServiceId,
+            Options = await LoadOptionsAsync()
         };
     }
 

@@ -69,6 +69,21 @@ public static class ProductDataScope
             : query.Where(_ => false);
     }
 
+    // ── Service dropdown options ──────────────────────────────
+
+    /// <summary>Dropdown options the user sees (own company + global).</summary>
+    public static IQueryable<ServiceOption> ServiceOptions(AppDbContext db, UserRoleEntry? user)
+    {
+        var query = db.ServiceOptions.AsQueryable();
+        if (user == null) return query.Where(_ => false);
+        if (PermissionChecker.IsSuperAdmin(user)) return query.Where(o => o.AdminId == null);
+
+        var adminId = user.GetEffectiveAdminId();
+        return adminId.HasValue
+            ? query.Where(o => o.AdminId == adminId.Value || o.AdminId == null)
+            : query.Where(o => o.AdminId == null);
+    }
+
     // ── Industry demo links ───────────────────────────────────
 
     public static IQueryable<IndustryDemoLink> IndustryLinks(AppDbContext db, UserRoleEntry? user)

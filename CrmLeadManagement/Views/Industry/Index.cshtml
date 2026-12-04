@@ -1,112 +1,1282 @@
-@model IndustryPageViewModel
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @{
     ViewData["Title"] = "Industry Management";
     ViewData["ActivePage"] = "PortfolioIndustry";
-    var canCreate = ViewData["CanCreateIndustry"] as bool? ?? true;
+    var canCreate = ViewData["CanCreateIndustry"] as bool? ?? false;
+    var canEdit = ViewData["CanEditIndustry"] as bool? ?? false;
+    var canDelete = ViewData["CanDeleteIndustry"] as bool? ?? false;
+    var initialCategory = ViewData["InitialCategoryId"] as int?;
+    var initialProduct = ViewData["InitialProductId"] as int?;
+    var csrf = Antiforgery.GetAndStoreTokens(Context).RequestToken;
 }
 
-<div style="max-width:1200px;margin:0 auto;padding:1.5rem 1.75rem;">
-    <div style="margin-bottom:1.5rem;">
-        <div style="font-size:12px;font-weight:600;color:var(--ink-500);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">Portfolio Management</div>
-        <h1 style="font-size:1.6rem;font-weight:800;color:var(--ink-900);margin:0;">
-            <i class="bi bi-grid-3x3-gap" style="color:var(--brand-600);margin-right:8px;"></i>Industry Management
-        </h1>
+<style>
+    .ind-wrap { max-width:1280px;margin:0 auto;padding:1.5rem 1.75rem; }
+    .ind-head { display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:1.25rem; }
+    .ind-eyebrow { font-size:12px;font-weight:600;color:var(--ink-500);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px; }
+    .ind-title { font-size:1.6rem;font-weight:800;color:var(--ink-900);margin:0; }
+    .ind-card { background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.03); }
+
+    /* Category buttons: one horizontal row */
+    .ind-cats { display:flex;gap:10px;overflow-x:auto;padding:14px;scroll-snap-type:x proximity;scrollbar-width:thin; }
+    .ind-cat { flex:none;scroll-snap-align:start;display:inline-flex;align-items:center;gap:9px;padding:9px 14px;border:1.5px solid var(--line);border-radius:999px;background:#fff;font-size:14px;font-weight:600;color:var(--ink-700);cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,color .15s; }
+    .ind-cat:hover { border-color:var(--brand-600);color:var(--brand-600); }
+    .ind-cat.active { background:var(--brand-600);border-color:var(--brand-600);color:#fff; }
+    .ind-cat.inactive { opacity:.6; }
+    .ind-cat .ic { width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#eff6ff;color:var(--brand-600);font-size:14px;overflow:hidden; }
+    .ind-cat.active .ic { background:rgba(255,255,255,.2);color:#fff; }
+    .ind-cat .ic img { width:100%;height:100%;object-fit:cover; }
+    .ind-cat .cnt { font-size:11px;font-weight:700;background:#f1f5f9;color:var(--ink-500);border-radius:999px;padding:1px 7px; }
+    .ind-cat.active .cnt { background:rgba(255,255,255,.25);color:#fff; }
+    .ind-cat.add { border-style:dashed;color:var(--brand-600); }
+
+    .ind-info { display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;padding:1rem 1.25rem;border-top:1px solid var(--line); }
+    .ind-info h2 { font-size:1.15rem;font-weight:800;margin:0;color:var(--ink-900); }
+    .ind-info p { margin:2px 0 0;font-size:13px;color:var(--ink-500);max-width:70ch; }
+    .ind-actions { display:flex;flex-wrap:wrap;gap:8px; }
+
+    .ind-tools { display:flex;flex-wrap:wrap;gap:10px;margin:1.25rem 0 1rem; }
+    .ind-tools .search { flex:1 1 260px;position:relative; }
+    .ind-tools .search i { position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--ink-400); }
+    .ind-input { width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;font-size:14px;font-family:inherit;color:var(--ink-900);background:#fff; }
+    textarea.ind-input { resize:vertical; }
+    .ind-tools .search .ind-input { padding-left:36px; }
+    .ind-tools select.ind-input { width:auto;min-width:150px; }
+
+    /* Product cards */
+    .ind-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px; }
+    .ind-prod { display:flex;flex-direction:column;overflow:hidden;cursor:pointer;transition:transform .15s,box-shadow .15s;text-align:left;padding:0;border:1px solid var(--line);border-radius:14px;background:#fff;color:inherit;width:100%; }
+    .ind-prod:hover,.ind-prod:focus-visible { transform:translateY(-2px);box-shadow:0 10px 24px rgba(15,23,42,.10);outline:none; }
+    .ind-prod .thumb { height:150px;background:linear-gradient(135deg,#eff6ff,#dbeafe);display:grid;place-items:center;position:relative;color:var(--brand-600);font-size:44px; }
+    .ind-prod .thumb img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover; }
+    .ind-prod .badges { position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:6px; }
+    .ind-badge { font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;background:#fff;color:var(--ink-700);box-shadow:0 1px 2px rgba(0,0,0,.08);white-space:nowrap; }
+    .st-Active { background:#dcfce7;color:#166534; } .st-Inactive { background:#f1f5f9;color:#475569; } .st-Draft { background:#fef3c7;color:#92400e; }
+    .ind-prod .body { padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;flex:1; }
+    .ind-prod h3 { font-size:15px;font-weight:800;margin:0;color:var(--ink-900); }
+    .ind-prod .desc { font-size:13px;color:var(--ink-500);margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden; }
+    .ind-chips { display:flex;flex-wrap:wrap;gap:5px; }
+    .ind-chip { font-size:11px;background:#f1f5f9;color:var(--ink-700);border-radius:6px;padding:2px 7px; }
+    .ind-prod .price { margin-top:auto;display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-top:8px;border-top:1px dashed var(--line); }
+    .ind-prod .price b { font-size:16px;color:var(--ink-900);white-space:nowrap; }
+    .ind-prod .price span { font-size:12px;color:var(--ink-500);white-space:nowrap; }
+
+    .ind-empty { padding:2.5rem 1rem;text-align:center;color:var(--ink-500); }
+    .ind-empty > i { font-size:36px;color:var(--ink-400);display:block;margin-bottom:8px; }
+    .ind-loading { display:flex;align-items:center;justify-content:center;gap:10px;padding:2.5rem;color:var(--ink-500); }
+
+    /* Detail modal */
+    .pd-hero { height:220px;border-radius:12px;background:linear-gradient(135deg,#eff6ff,#dbeafe);display:grid;place-items:center;color:var(--brand-600);font-size:64px;overflow:hidden;position:relative; }
+    .pd-hero img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover; }
+    .pd-sec { margin-top:1.1rem; }
+    .pd-sec h4 { font-size:12px;font-weight:700;color:var(--ink-500);text-transform:uppercase;letter-spacing:.4px;margin:0 0 6px; }
+    .pd-list { margin:0;padding-left:18px;font-size:14px;columns:2 220px; }
+    .pd-prices { display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px; }
+    .pd-price { border:1px solid var(--line);border-radius:10px;padding:10px 12px; }
+    .pd-price small { display:block;font-size:12px;color:var(--ink-500); }
+    .pd-price b { font-size:17px;white-space:nowrap; }
+    .pd-kv { display:grid;grid-template-columns:minmax(110px,max-content) 1fr;gap:6px 14px;font-size:14px; }
+    .pd-kv dt { color:var(--ink-500);font-weight:600; }
+    .pd-kv dd { margin:0;white-space:pre-line;overflow-wrap:anywhere; }
+
+    /* Forms */
+    .f-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px; }
+    .f-full { grid-column:1/-1; }
+    .f-label { display:block;font-size:13px;font-weight:600;margin-bottom:5px; }
+    .f-req { color:#ef4444; }
+    .f-err { color:#dc2626;font-size:12px;margin-top:3px;min-height:0; }
+    .f-hint { color:var(--ink-400);font-size:12px;margin-top:3px; }
+    .f-sec { font-size:12px;font-weight:700;color:var(--brand-600);text-transform:uppercase;letter-spacing:.5px;margin:18px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line); }
+    .ind-input.bad { border-color:#dc2626; }
+    .icon-pick { display:flex;flex-wrap:wrap;gap:6px; }
+    .icon-pick label { position:relative;margin:0; }
+    .icon-pick input { position:absolute;opacity:0; }
+    .icon-pick span { width:38px;height:38px;display:grid;place-items:center;border:1.5px solid var(--line);border-radius:9px;font-size:17px;cursor:pointer;color:var(--ink-700); }
+    .icon-pick input:checked + span { border-color:var(--brand-600);background:#eff6ff;color:var(--brand-600); }
+    .icon-pick input:focus-visible + span { outline:2px solid var(--brand-600); }
+    .cf-row { display:grid;grid-template-columns:1fr 1.6fr auto;gap:8px;margin-bottom:8px; }
+
+    .ind-modal { z-index:1050 !important;background:rgba(15,23,42,.6) !important;backdrop-filter:blur(3px);padding:1rem; }
+    .ind-modal .modal-box { display:flex;flex-direction:column;max-height:92vh;overflow:hidden;padding:0; }
+    .ind-modal .modal-box.ind-xl { max-width:1100px; }
+    .ind-modal .modal-box-head { align-items:center; }
+    .ind-modal .modal-box-head h3 { font-size:17px; }
+    .ind-modal .modal-box-body { overflow-y:auto;flex:1; }
+    .ind-foot { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;padding:14px 24px;border-top:1px solid var(--line);background:#f8fafc; }
+    .ind-spin { width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:indspin .7s linear infinite;vertical-align:-3px; }
+    @@keyframes indspin { to { transform:rotate(360deg); } }
+    .pd-cols { display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px; }
+    .row-gap { display:flex;flex-wrap:wrap;gap:8px;margin-top:12px; }
+    .chk { display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px; }
+    .kind-tabs { display:flex;flex-wrap:wrap;gap:6px;margin-top:1.25rem; }
+    .kind-tab { display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-size:13.5px;font-weight:600;color:var(--ink-700);cursor:pointer; }
+    .kind-tab .cnt { font-size:11px;font-weight:700;background:#f1f5f9;color:var(--ink-500);border-radius:999px;padding:1px 7px; }
+    .kind-tab.active { border-color:var(--brand-600);background:#eff6ff;color:var(--brand-600); }
+    .kind-tab.active .cnt { background:var(--brand-600);color:#fff; }
+    .k-Product { background:#eff6ff !important;color:#1d4ed8 !important; }
+    .k-Service { background:#f5f3ff !important;color:#6d28d9 !important; }
+    .k-CustomSoftware { background:#ecfeff !important;color:#0e7490 !important; }
+    .ind-prod.kind-Service .thumb { background:linear-gradient(135deg,#f5f3ff,#ede9fe);color:#6d28d9; }
+    .ind-prod.kind-CustomSoftware .thumb { background:linear-gradient(135deg,#ecfeff,#cffafe);color:#0e7490; }
+    .ind-toast { position:fixed;right:20px;bottom:20px;z-index:2000;display:flex;flex-direction:column;gap:8px; }
+    .ind-toast div { padding:11px 16px;border-radius:10px;color:#fff;font-size:14px;font-weight:600;box-shadow:0 8px 20px rgba(0,0,0,.15);max-width:360px; }
+    .ind-toast .ok { background:#16a34a; } .ind-toast .err { background:#dc2626; }
+
+    @@media (max-width:640px) {
+        .ind-wrap { padding:1rem; }
+        .ind-tools select.ind-input { flex:1 1 140px; }
+        .cf-row { grid-template-columns:1fr; }
+        .pd-hero { height:160px; }
+        .pd-cols { grid-template-columns:minmax(0,1fr); }
+    }
+</style>
+
+<div class="ind-wrap" id="industryApp"
+     data-csrf="@csrf"
+     data-can-create="@(canCreate ? "true" : "false")"
+     data-can-edit="@(canEdit ? "true" : "false")"
+     data-can-delete="@(canDelete ? "true" : "false")"
+     data-initial-category="@initialCategory"
+     data-initial-product="@initialProduct">
+
+    <div class="ind-head">
+        <div>
+            <div class="ind-eyebrow">Portfolio Management</div>
+            <h1 class="ind-title"><i class="bi bi-grid-3x3-gap" style="color:var(--brand-600);margin-right:8px;"></i>Industry Management</h1>
+        </div>
+        @if (canCreate)
+        {
+            <button type="button" class="btn btn-primary" data-action="add-category" style="display:inline-flex;align-items:center;gap:7px;font-weight:600;">
+                <i class="bi bi-plus-lg"></i> Add Category
+            </button>
+        }
     </div>
 
-    @if (TempData["SuccessMessage"] is string successMessage)
-    {
-        <div class="alert alert-success" role="status">@successMessage</div>
-    }
-    @if (TempData["ErrorMessage"] is string errorMessage)
-    {
-        <div class="alert alert-danger" role="alert">@errorMessage</div>
-    }
-
-    @if (canCreate)
-    {
-        <section style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:1.5rem;margin-bottom:1.5rem;box-shadow:0 1px 3px rgba(0,0,0,.03);">
-            <h2 style="font-size:1.1rem;font-weight:700;color:var(--ink-800);margin:0 0 1.25rem;">Add Industry Demo</h2>
-            <form asp-action="Create" method="post" novalidate>
-                @Html.AntiForgeryToken()
-                <div asp-validation-summary="ModelOnly" style="color:#dc2626;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:10px 12px;margin-bottom:1rem;"></div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;align-items:end;">
-                    <div>
-                        <label asp-for="Input.Category" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Category <span style="color:#ef4444;">*</span></label>
-                        <select asp-for="Input.Category" required style="width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:14px;background:#fff;">
-                            <option value="">Select category</option>
-                            @foreach (var category in Model.Categories)
-                            {
-                                <option value="@category">@category</option>
-                            }
-                        </select>
-                        <span asp-validation-for="Input.Category" style="color:#ef4444;font-size:12px;"></span>
-                    </div>
-                    <div>
-                        <label asp-for="Input.DemoLink" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Demo Link <span style="color:#ef4444;">*</span></label>
-                        <input asp-for="Input.DemoLink" maxlength="2048" placeholder="https://example.com/demo"
-                               style="width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:14px;" />
-                        <span asp-validation-for="Input.DemoLink" style="color:#ef4444;font-size:12px;"></span>
-                    </div>
-                </div>
-                <button type="submit" class="btn btn-primary" style="display:inline-flex;align-items:center;gap:7px;margin-top:1rem;font-weight:600;">
-                    <i class="bi bi-plus-lg"></i> Save Demo Link
-                </button>
-            </form>
-        </section>
-    }
-
-    <section style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:1.25rem 1.5rem;margin-bottom:1.5rem;box-shadow:0 1px 3px rgba(0,0,0,.03);">
-        <form asp-controller="Industry" asp-action="Index" method="get" style="display:flex;align-items:end;gap:12px;flex-wrap:wrap;">
-            <div style="flex:1;min-width:240px;">
-                <label for="category" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Select category to view demos</label>
-                <select id="category" name="category" style="width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:14px;background:#fff;">
-                    <option value="">Select category</option>
-                    @foreach (var category in Model.Categories)
-                    {
-                        <option value="@category" selected="@(string.Equals(Model.SelectedCategory, category, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@category</option>
-                    }
-                </select>
-            </div>
-            <button type="submit" class="btn btn-primary" style="display:inline-flex;align-items:center;gap:7px;font-weight:600;">
-                <i class="bi bi-search"></i> Show demo links
-            </button>
-        </form>
+    <section class="ind-card">
+        <div class="ind-cats" id="catBar" role="tablist" aria-label="Industry categories">
+            <div class="ind-loading"><span class="ind-spin"></span> Loading categories...</div>
+        </div>
+        <div class="ind-info" id="catInfo" hidden></div>
     </section>
 
-    @if (Model.SelectedCategory == null)
-    {
-        <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:1rem 1.25rem;color:#1e40af;">
-            Select a category above to view all demo links saved for it.
+    <div class="kind-tabs" id="kindTabs" role="tablist" aria-label="Item type"></div>
+
+    <div class="ind-tools">
+        <div class="search">
+            <i class="bi bi-search"></i>
+            <input type="search" class="ind-input" id="prodSearch" placeholder="Search products, technologies, features..." aria-label="Search products" />
         </div>
-    }
-    else if (Model.DemoLinks.Count == 0)
-    {
-        <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:1.5rem;color:var(--ink-500);">
-            No demo links have been added for <strong>@Model.SelectedCategory</strong> yet.
-        </div>
-    }
-    else
-    {
-        <section style="background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.03);">
-            <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--line);font-size:14px;font-weight:700;color:var(--ink-700);">
-                @Model.SelectedCategory demos (@Model.DemoLinks.Count)
-            </div>
-            <div style="padding:1rem 1.25rem;display:grid;gap:.75rem;">
-                @foreach (var demo in Model.DemoLinks)
-                {
-                    var isSafeDemoLink = Uri.TryCreate(demo.DemoLink, UriKind.Absolute, out var demoUri)
-                        && (demoUri.Scheme == Uri.UriSchemeHttp || demoUri.Scheme == Uri.UriSchemeHttps);
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:.85rem 1rem;border:1px solid var(--line);border-radius:9px;overflow-wrap:anywhere;">
-                        <span style="font-size:13px;color:var(--ink-700);">@demo.DemoLink</span>
-                        @if (isSafeDemoLink)
-                        {
-                            <a href="@demo.DemoLink" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="white-space:nowrap;">
-                                <i class="bi bi-box-arrow-up-right"></i> Open demo
-                            </a>
-                        }
-                    </div>
-                }
-            </div>
-        </section>
-    }
+        <select class="ind-input" id="prodType" aria-label="Filter by product type"><option value="">All types</option></select>
+        <select class="ind-input" id="prodStatus" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option>Active</option><option>Inactive</option><option>Draft</option>
+        </select>
+    </div>
+
+    <div id="prodArea">
+        <div class="ind-loading"><span class="ind-spin"></span> Loading products...</div>
+    </div>
 </div>
+
+@* ---------- Category form modal ---------- *@
+<div class="modal-backdrop-custom ind-modal" id="catModal" role="dialog" aria-modal="true" aria-labelledby="catModalTitle" style="display:none;">
+        <form class="modal-box" id="catForm" novalidate>
+            <div class="modal-box-head">
+                <h3 id="catModalTitle">Add Category</h3>
+                <button type="button" class="modal-close" data-action="close-modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="modal-box-body">
+                <div class="f-err" data-err="_form"></div>
+                <div class="f-grid">
+                    <div class="f-full">
+                        <label class="f-label" for="cName">Category Name <span class="f-req">*</span></label>
+                        <input class="ind-input" id="cName" name="Name" maxlength="100" required placeholder="e.g. Hospital" />
+                        <div class="f-err" data-err="Name"></div>
+                    </div>
+                    <div class="f-full">
+                        <span class="f-label">Icon</span>
+                        <div class="icon-pick" id="cIcons"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="cImage">Category Image (optional)</label>
+                        <input class="ind-input" id="cImage" name="Image" type="file" accept=".jpg,.jpeg,.png,.webp" style="padding:6px 8px;" />
+                        <div class="f-hint">Image shows instead of the icon. JPG, PNG or WEBP.</div>
+                        <div class="f-err" data-err="Image"></div>
+                        <label class="chk" id="cRemoveWrap" hidden>
+                            <input type="checkbox" name="RemoveImage" value="true" /> Remove current image
+                        </label>
+                    </div>
+                    <div>
+                        <label class="f-label" for="cStatus">Status</label>
+                        <select class="ind-input" id="cStatus" name="IsActive">
+                            <option value="true">Active</option>
+                            <option value="false">Inactive</option>
+                        </select>
+                    </div>
+                    <div class="f-full">
+                        <label class="f-label" for="cShort">Short Description</label>
+                        <input class="ind-input" id="cShort" name="ShortDescription" maxlength="500" placeholder="One line about this industry" />
+                        <div class="f-err" data-err="ShortDescription"></div>
+                    </div>
+                    <div class="f-full">
+                        <label class="f-label" for="cFull">Full Description</label>
+                        <textarea class="ind-input" id="cFull" name="FullDescription" rows="4" maxlength="4000"></textarea>
+                        <div class="f-err" data-err="FullDescription"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="ind-foot">
+                <button type="button" class="btn btn-outline" data-action="close-modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="catSave"><i class="bi bi-check-lg"></i> Save Category</button>
+            </div>
+        </form>
+</div>
+
+@* ---------- Product form modal ---------- *@
+<div class="modal-backdrop-custom ind-modal" id="prodModal" role="dialog" aria-modal="true" aria-labelledby="prodModalTitle" style="display:none;">
+        <form class="modal-box ind-xl" id="prodForm" novalidate>
+            <div class="modal-box-head">
+                <h3 id="prodModalTitle">Add Product</h3>
+                <button type="button" class="modal-close" data-action="close-modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="modal-box-body">
+                <div class="f-err" data-err="_form"></div>
+                <div class="f-sec" style="margin-top:0;">Basic Details</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="pCategory">Category <span class="f-req">*</span></label>
+                        <select class="ind-input" id="pCategory" name="IndustryCategoryId" required></select>
+                        <div class="f-err" data-err="IndustryCategoryId"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="pName">Product Name <span class="f-req">*</span></label>
+                        <input class="ind-input" id="pName" name="Name" maxlength="200" required placeholder="e.g. Hospital Management Mobile App" />
+                        <div class="f-err" data-err="Name"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="pType">Product Type <span class="f-req">*</span></label>
+                        <input class="ind-input" id="pType" name="ProductType" maxlength="50" required list="typeList" placeholder="Website, Mobile App, Software or your own" />
+                        <datalist id="typeList"></datalist>
+                        <div class="f-hint">Pick one or type a new type.</div>
+                        <div class="f-err" data-err="ProductType"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="pStatus">Status</label>
+                        <select class="ind-input" id="pStatus" name="Status">
+                            <option>Active</option><option>Inactive</option><option>Draft</option>
+                        </select>
+                        <div class="f-err" data-err="Status"></div>
+                    </div>
+                    <div class="f-full">
+                        <label class="f-label" for="pShort">Short Description</label>
+                        <input class="ind-input" id="pShort" name="ShortDescription" maxlength="500" placeholder="One line shown on the product card" />
+                        <div class="f-err" data-err="ShortDescription"></div>
+                    </div>
+                    <div class="f-full">
+                        <label class="f-label" for="pFull">Full Description</label>
+                        <textarea class="ind-input" id="pFull" name="FullDescription" rows="4" maxlength="8000"></textarea>
+                        <div class="f-err" data-err="FullDescription"></div>
+                    </div>
+                </div>
+
+                <div class="f-sec">Features &amp; Technology</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="pFeatures">Features</label>
+                        <textarea class="ind-input" id="pFeatures" name="Features" rows="5" maxlength="4000" placeholder="One feature per line"></textarea>
+                        <div class="f-err" data-err="Features"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="pModules">Modules (for software)</label>
+                        <textarea class="ind-input" id="pModules" name="Modules" rows="5" maxlength="4000" placeholder="One module per line"></textarea>
+                        <div class="f-err" data-err="Modules"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="pTech">Technologies</label>
+                        <input class="ind-input" id="pTech" name="Technologies" maxlength="1000" placeholder="Flutter, .NET Core, SQL Server" />
+                        <div class="f-hint">Separate with commas.</div>
+                        <div class="f-err" data-err="Technologies"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="pPlatforms">Platforms</label>
+                        <input class="ind-input" id="pPlatforms" name="Platforms" maxlength="500" placeholder="Android, iOS, Website, Cloud" />
+                        <div class="f-hint">Separate with commas.</div>
+                        <div class="f-err" data-err="Platforms"></div>
+                    </div>
+                </div>
+
+                <div class="f-sec">Links &amp; Image</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="pDemo">Demo URL</label>
+                        <input class="ind-input" id="pDemo" name="DemoUrl" maxlength="2048" placeholder="www.example.com/demo" />
+                        <div class="f-err" data-err="DemoUrl"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="pLive">Live URL</label>
+                        <input class="ind-input" id="pLive" name="LiveUrl" maxlength="2048" placeholder="www.example.com" />
+                        <div class="f-err" data-err="LiveUrl"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="pImage">Product Image</label>
+                        <input class="ind-input" id="pImage" name="Image" type="file" accept=".jpg,.jpeg,.png,.webp" style="padding:6px 8px;" />
+                        <div class="f-err" data-err="Image"></div>
+                        <label class="chk" id="pRemoveWrap" hidden>
+                            <input type="checkbox" name="RemoveImage" value="true" /> Remove current image
+                        </label>
+                    </div>
+                </div>
+
+                <div class="f-sec">Pricing</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="pDev">Development Price (₹)</label>
+                        <input class="ind-input" id="pDev" name="DevelopmentPrice" type="number" min="0" step="0.01" />
+                        <div class="f-err" data-err="DevelopmentPrice"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="pMonthly">Monthly Maintenance (₹)</label>
+                        <input class="ind-input" id="pMonthly" name="MonthlyMaintenancePrice" type="number" min="0" step="0.01" />
+                        <div class="f-err" data-err="MonthlyMaintenancePrice"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="pYearly">Yearly Maintenance (₹)</label>
+                        <input class="ind-input" id="pYearly" name="YearlyMaintenancePrice" type="number" min="0" step="0.01" />
+                        <div class="f-err" data-err="YearlyMaintenancePrice"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="pPricingType">Pricing Type</label>
+                        <input class="ind-input" id="pPricingType" name="PricingType" maxlength="50" list="pricingList" placeholder="Fixed, Starting From, Subscription..." />
+                        <datalist id="pricingList"></datalist>
+                        <div class="f-err" data-err="PricingType"></div>
+                    </div>
+                    <div class="f-full">
+                        <label class="f-label" for="pPricingDetails">Pricing Details</label>
+                        <textarea class="ind-input" id="pPricingDetails" name="PricingDetails" rows="2" maxlength="2000" placeholder="e.g. 50% advance, 50% on delivery. Hosting extra."></textarea>
+                        <div class="f-err" data-err="PricingDetails"></div>
+                    </div>
+                </div>
+
+                <div class="f-sec">Extra Fields</div>
+                <div class="f-hint" style="margin-bottom:8px;">Add any other detail this product needs, e.g. "Hosting" → "AWS included".</div>
+                <div id="cfRows" class="cf-rows"></div>
+                <button type="button" class="btn btn-sm btn-outline" data-action="add-field" data-target="cfRows"><i class="bi bi-plus-lg"></i> Add field</button>
+                <div class="f-err" data-err="CustomFields"></div>
+            </div>
+            <div class="ind-foot">
+                <button type="button" class="btn btn-outline" data-action="close-modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="prodSave"><i class="bi bi-check-lg"></i> Save Product</button>
+            </div>
+        </form>
+</div>
+
+@* ---------- Service form modal ---------- *@
+<div class="modal-backdrop-custom ind-modal" id="svcModal" role="dialog" aria-modal="true" aria-labelledby="svcModalTitle" style="display:none;">
+        <form class="modal-box ind-xl" id="svcForm" novalidate>
+            <div class="modal-box-head">
+                <h3 id="svcModalTitle"><i class="bi bi-gear" style="color:#6d28d9;margin-right:6px;"></i>Add Service</h3>
+                <button type="button" class="modal-close" data-action="close-modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="modal-box-body">
+                <div class="f-err" data-err="_form"></div>
+                <div class="f-sec" style="margin-top:0;">Service Details</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="sCategory">Category <span class="f-req">*</span></label>
+                        <select class="ind-input" id="sCategory" name="IndustryCategoryId" required></select>
+                        <div class="f-err" data-err="IndustryCategoryId"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sName">Service Name <span class="f-req">*</span></label>
+                        <input class="ind-input" id="sName" name="Name" maxlength="200" required placeholder="e.g. Hospital Website Maintenance" />
+                        <div class="f-err" data-err="Name"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sType">Service Type <span class="f-req">*</span></label>
+                        <input class="ind-input" id="sType" name="ServiceType" maxlength="50" required list="svcTypeList" placeholder="Web Development, SEO, Support..." />
+                        <datalist id="svcTypeList"></datalist>
+                        <div class="f-hint">Pick one or type a new service type.</div>
+                        <div class="f-err" data-err="ServiceType"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sStatus">Status</label>
+                        <select class="ind-input" id="sStatus" name="Status"><option>Active</option><option>Inactive</option><option>Draft</option></select>
+                        <div class="f-err" data-err="Status"></div>
+                    </div>
+                    <div class="f-full">
+                        <label class="f-label" for="sShort">Short Description</label>
+                        <input class="ind-input" id="sShort" name="ShortDescription" maxlength="500" placeholder="One line shown on the card" />
+                        <div class="f-err" data-err="ShortDescription"></div>
+                    </div>
+                    <div class="f-full">
+                        <label class="f-label" for="sFull">Full Description</label>
+                        <textarea class="ind-input" id="sFull" name="FullDescription" rows="4" maxlength="8000"></textarea>
+                        <div class="f-err" data-err="FullDescription"></div>
+                    </div>
+                </div>
+
+                <div class="f-sec">Scope &amp; Delivery</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="sDeliverables">Scope of Work / Deliverables</label>
+                        <textarea class="ind-input" id="sDeliverables" name="Deliverables" rows="5" maxlength="4000" placeholder="One deliverable per line"></textarea>
+                        <div class="f-err" data-err="Deliverables"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sFeatures">What's Included</label>
+                        <textarea class="ind-input" id="sFeatures" name="Features" rows="5" maxlength="4000" placeholder="One item per line"></textarea>
+                        <div class="f-err" data-err="Features"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sTech">Tools / Technologies</label>
+                        <input class="ind-input" id="sTech" name="Technologies" maxlength="1000" placeholder="WordPress, Google Ads, Figma" />
+                        <div class="f-hint">Separate with commas.</div>
+                        <div class="f-err" data-err="Technologies"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sDelivery">Delivery Time</label>
+                        <input class="ind-input" id="sDelivery" name="DeliveryTime" maxlength="100" placeholder="e.g. 2 Weeks" />
+                        <div class="f-err" data-err="DeliveryTime"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sRevisions">Revisions Included</label>
+                        <input class="ind-input" id="sRevisions" name="RevisionsIncluded" type="number" min="0" max="1000" step="1" />
+                        <div class="f-err" data-err="RevisionsIncluded"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sSupport">Support Period</label>
+                        <input class="ind-input" id="sSupport" name="SupportPeriod" maxlength="100" placeholder="e.g. 3 Months" />
+                        <div class="f-err" data-err="SupportPeriod"></div>
+                    </div>
+                </div>
+
+                <div class="f-sec">Pricing</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="sPricingType">Pricing Model</label>
+                        <input class="ind-input" id="sPricingType" name="PricingType" maxlength="50" list="svcPricingList" placeholder="Fixed, Hourly, Monthly Retainer..." />
+                        <datalist id="svcPricingList"></datalist>
+                        <div class="f-err" data-err="PricingType"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sStarting">Starting Price (₹)</label>
+                        <input class="ind-input" id="sStarting" name="StartingPrice" type="number" min="0" step="0.01" />
+                        <div class="f-err" data-err="StartingPrice"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sHourly">Hourly Rate (₹)</label>
+                        <input class="ind-input" id="sHourly" name="HourlyRate" type="number" min="0" step="0.01" />
+                        <div class="f-err" data-err="HourlyRate"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sMonthly">Monthly Price (₹)</label>
+                        <input class="ind-input" id="sMonthly" name="MonthlyPrice" type="number" min="0" step="0.01" />
+                        <div class="f-err" data-err="MonthlyPrice"></div>
+                    </div>
+                    <div class="f-full">
+                        <label class="f-label" for="sPricingDetails">Pricing Details</label>
+                        <textarea class="ind-input" id="sPricingDetails" name="PricingDetails" rows="2" maxlength="2000" placeholder="e.g. Billed monthly, minimum 3 months."></textarea>
+                        <div class="f-err" data-err="PricingDetails"></div>
+                    </div>
+                </div>
+
+                <div class="f-sec">Links &amp; Image</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="sPortfolio">Portfolio / Sample URL</label>
+                        <input class="ind-input" id="sPortfolio" name="PortfolioUrl" maxlength="2048" placeholder="www.example.com/work" />
+                        <div class="f-err" data-err="PortfolioUrl"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="sImage">Service Image</label>
+                        <input class="ind-input" id="sImage" name="Image" type="file" accept=".jpg,.jpeg,.png,.webp" style="padding:6px 8px;" />
+                        <div class="f-err" data-err="Image"></div>
+                        <label class="chk" id="sRemoveWrap" hidden><input type="checkbox" name="RemoveImage" value="true" /> Remove current image</label>
+                    </div>
+                </div>
+
+                <div class="f-sec">Extra Fields</div>
+                <div id="svcCfRows" class="cf-rows"></div>
+                <button type="button" class="btn btn-sm btn-outline" data-action="add-field" data-target="svcCfRows"><i class="bi bi-plus-lg"></i> Add field</button>
+                <div class="f-err" data-err="CustomFields"></div>
+            </div>
+            <div class="ind-foot">
+                <button type="button" class="btn btn-outline" data-action="close-modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="svcSave"><i class="bi bi-check-lg"></i> Save Service</button>
+            </div>
+        </form>
+</div>
+
+@* ---------- Custom Software form modal ---------- *@
+<div class="modal-backdrop-custom ind-modal" id="swModal" role="dialog" aria-modal="true" aria-labelledby="swModalTitle" style="display:none;">
+        <form class="modal-box ind-xl" id="swForm" novalidate>
+            <div class="modal-box-head">
+                <h3 id="swModalTitle"><i class="bi bi-code-square" style="color:#0e7490;margin-right:6px;"></i>Add Custom Software</h3>
+                <button type="button" class="modal-close" data-action="close-modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="modal-box-body">
+                <div class="f-err" data-err="_form"></div>
+                <div class="f-sec" style="margin-top:0;">Software Details</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="wCategory">Category <span class="f-req">*</span></label>
+                        <select class="ind-input" id="wCategory" name="IndustryCategoryId" required></select>
+                        <div class="f-err" data-err="IndustryCategoryId"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wName">Software Name <span class="f-req">*</span></label>
+                        <input class="ind-input" id="wName" name="Name" maxlength="200" required placeholder="e.g. Multi-branch Hospital ERP" />
+                        <div class="f-err" data-err="Name"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wType">Software Category <span class="f-req">*</span></label>
+                        <input class="ind-input" id="wType" name="SoftwareCategory" maxlength="50" required list="swTypeList" placeholder="ERP, CRM, HRMS..." />
+                        <datalist id="swTypeList"></datalist>
+                        <div class="f-hint">Pick one or type a new category.</div>
+                        <div class="f-err" data-err="SoftwareCategory"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wStatus">Status</label>
+                        <select class="ind-input" id="wStatus" name="Status"><option>Active</option><option>Inactive</option><option>Draft</option></select>
+                        <div class="f-err" data-err="Status"></div>
+                    </div>
+                    <div class="f-full">
+                        <label class="f-label" for="wShort">Short Description</label>
+                        <input class="ind-input" id="wShort" name="ShortDescription" maxlength="500" placeholder="One line shown on the card" />
+                        <div class="f-err" data-err="ShortDescription"></div>
+                    </div>
+                    <div class="f-full">
+                        <label class="f-label" for="wFull">Full Description</label>
+                        <textarea class="ind-input" id="wFull" name="FullDescription" rows="4" maxlength="8000"></textarea>
+                        <div class="f-err" data-err="FullDescription"></div>
+                    </div>
+                </div>
+
+                <div class="f-sec">Modules &amp; Technology</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="wModules">Modules</label>
+                        <textarea class="ind-input" id="wModules" name="Modules" rows="5" maxlength="4000" placeholder="One module per line"></textarea>
+                        <div class="f-err" data-err="Modules"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wFeatures">Features</label>
+                        <textarea class="ind-input" id="wFeatures" name="Features" rows="5" maxlength="4000" placeholder="One feature per line"></textarea>
+                        <div class="f-err" data-err="Features"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wTech">Technologies</label>
+                        <input class="ind-input" id="wTech" name="Technologies" maxlength="1000" placeholder=".NET Core, Angular, SQL Server" />
+                        <div class="f-hint">Separate with commas.</div>
+                        <div class="f-err" data-err="Technologies"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wDeploy">Deployment Type</label>
+                        <input class="ind-input" id="wDeploy" name="DeploymentType" maxlength="100" list="swDeployList" placeholder="Cloud, On-Premise, Hybrid" />
+                        <datalist id="swDeployList"></datalist>
+                        <div class="f-err" data-err="DeploymentType"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wPlatforms">Platforms</label>
+                        <input class="ind-input" id="wPlatforms" name="Platforms" maxlength="500" placeholder="Windows, Web, Android" />
+                        <div class="f-err" data-err="Platforms"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wUsers">User Limit</label>
+                        <input class="ind-input" id="wUsers" name="UserLimit" maxlength="100" placeholder="e.g. 50 users / Unlimited" />
+                        <div class="f-err" data-err="UserLimit"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wIntegrations">Integrations</label>
+                        <input class="ind-input" id="wIntegrations" name="Integrations" maxlength="1000" placeholder="Tally, Payment Gateway, SMS" />
+                        <div class="f-hint">Separate with commas.</div>
+                        <div class="f-err" data-err="Integrations"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wTimeline">Development Timeline</label>
+                        <input class="ind-input" id="wTimeline" name="DevelopmentTimeline" maxlength="100" placeholder="e.g. 3 - 4 Months" />
+                        <div class="f-err" data-err="DevelopmentTimeline"></div>
+                    </div>
+                </div>
+
+                <div class="f-sec">Pricing &amp; License</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="wDev">Development Price (₹)</label>
+                        <input class="ind-input" id="wDev" name="DevelopmentPrice" type="number" min="0" step="0.01" />
+                        <div class="f-err" data-err="DevelopmentPrice"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wMonthly">Monthly Maintenance (₹)</label>
+                        <input class="ind-input" id="wMonthly" name="MonthlyMaintenancePrice" type="number" min="0" step="0.01" />
+                        <div class="f-err" data-err="MonthlyMaintenancePrice"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wYearly">Yearly Maintenance / AMC (₹)</label>
+                        <input class="ind-input" id="wYearly" name="YearlyMaintenancePrice" type="number" min="0" step="0.01" />
+                        <div class="f-err" data-err="YearlyMaintenancePrice"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wLicense">License Type</label>
+                        <input class="ind-input" id="wLicense" name="LicenseType" maxlength="50" list="swLicenseList" placeholder="One-time, Subscription..." />
+                        <datalist id="swLicenseList"></datalist>
+                        <div class="f-err" data-err="LicenseType"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wPricingType">Pricing Type</label>
+                        <input class="ind-input" id="wPricingType" name="PricingType" maxlength="50" list="swPricingList" placeholder="Fixed, Starting From, Custom Quote..." />
+                        <datalist id="swPricingList"></datalist>
+                        <div class="f-err" data-err="PricingType"></div>
+                    </div>
+                    <div class="f-full">
+                        <label class="f-label" for="wPricingDetails">Pricing Details</label>
+                        <textarea class="ind-input" id="wPricingDetails" name="PricingDetails" rows="2" maxlength="2000" placeholder="e.g. 40% advance, rest on milestones."></textarea>
+                        <div class="f-err" data-err="PricingDetails"></div>
+                    </div>
+                </div>
+
+                <div class="f-sec">Links &amp; Image</div>
+                <div class="f-grid">
+                    <div>
+                        <label class="f-label" for="wDemo">Demo URL</label>
+                        <input class="ind-input" id="wDemo" name="DemoUrl" maxlength="2048" placeholder="www.example.com/demo" />
+                        <div class="f-err" data-err="DemoUrl"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wLive">Live URL</label>
+                        <input class="ind-input" id="wLive" name="LiveUrl" maxlength="2048" placeholder="www.example.com" />
+                        <div class="f-err" data-err="LiveUrl"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wImage">Software Image</label>
+                        <input class="ind-input" id="wImage" name="Image" type="file" accept=".jpg,.jpeg,.png,.webp" style="padding:6px 8px;" />
+                        <div class="f-err" data-err="Image"></div>
+                        <label class="chk" id="wRemoveWrap" hidden><input type="checkbox" name="RemoveImage" value="true" /> Remove current image</label>
+                    </div>
+                </div>
+
+                <div class="f-sec">Extra Fields</div>
+                <div id="swCfRows" class="cf-rows"></div>
+                <button type="button" class="btn btn-sm btn-outline" data-action="add-field" data-target="swCfRows"><i class="bi bi-plus-lg"></i> Add field</button>
+                <div class="f-err" data-err="CustomFields"></div>
+            </div>
+            <div class="ind-foot">
+                <button type="button" class="btn btn-outline" data-action="close-modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="swSave"><i class="bi bi-check-lg"></i> Save Custom Software</button>
+            </div>
+        </form>
+</div>
+
+@* ---------- Product detail modal ---------- *@
+<div class="modal-backdrop-custom ind-modal" id="detailModal" role="dialog" aria-modal="true" aria-labelledby="detailTitle" style="display:none;">
+        <div class="modal-box ind-xl">
+            <div class="modal-box-head">
+                <h3 id="detailTitle">Product</h3>
+                <button type="button" class="modal-close" data-action="close-modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="modal-box-body" id="detailBody"></div>
+            <div class="ind-foot" id="detailFooter"></div>
+        </div>
+</div>
+
+<div class="ind-toast" id="indToast" aria-live="polite"></div>
+
+@section Scripts {
+<script>
+(function () {
+    'use strict';
+    var app = document.getElementById('industryApp');
+    if (!app) return;
+
+    var API = '@Url.Content("~/api/industry-catalog")';
+    var CSRF = app.dataset.csrf;
+    var perms = { create: app.dataset.canCreate === 'true', edit: app.dataset.canEdit === 'true', del: app.dataset.canDelete === 'true' };
+    var TYPE_ICON = { 'website': 'globe', 'mobile app': 'phone', 'software': 'pc-display', 'custom': 'puzzle' };
+    var KIND = {
+        Product: { label: 'Product', plural: 'Products', endpoint: '/products', icon: 'box-seam', modal: 'prodModal', form: 'prodForm', save: 'prodSave', cf: 'cfRows' },
+        Service: { label: 'Service', plural: 'Services', endpoint: '/services', icon: 'gear', modal: 'svcModal', form: 'svcForm', save: 'svcSave', cf: 'svcCfRows' },
+        CustomSoftware: { label: 'Custom Software', plural: 'Custom Software', endpoint: '/custom-software', icon: 'code-square', modal: 'swModal', form: 'swForm', save: 'swSave', cf: 'swCfRows' }
+    };
+
+    var state = { categories: [], items: [], meta: null, activeId: null, kind: '', search: '', type: '', status: '', editing: null, detail: null, searchTimer: null, loadToken: 0 };
+
+    var catBar = document.getElementById('catBar');
+    var catInfo = document.getElementById('catInfo');
+    var kindTabs = document.getElementById('kindTabs');
+    var prodArea = document.getElementById('prodArea');
+
+    // Uses the CRM's own modal style (.modal-backdrop-custom) like the other pages.
+    function makeModal(id) {
+        var el = document.getElementById(id);
+        var lastFocus = null;
+        return {
+            show: function () { lastFocus = document.activeElement; el.classList.add('show'); el.style.display = 'flex'; },
+            hide: function () {
+                el.classList.remove('show'); el.style.display = 'none';
+                if (lastFocus && document.body.contains(lastFocus)) lastFocus.focus();
+            }
+        };
+    }
+    var modals = {
+        catModal: makeModal('catModal'), prodModal: makeModal('prodModal'), svcModal: makeModal('svcModal'),
+        swModal: makeModal('swModal'), detailModal: makeModal('detailModal')
+    };
+
+    // ---------- helpers ----------
+    function esc(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    function money(v) {
+        if (v === null || v === undefined || v === '') return '';
+        return '₹' + Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+    function safeUrl(u) { return /^https?:\/\//i.test(u || '') ? u : ''; }
+    function iconFor(item) {
+        if (item.Kind === 'Service') return 'gear';
+        if (item.Kind === 'CustomSoftware') return 'code-square';
+        return TYPE_ICON[(item.Type || '').toLowerCase()] || 'box-seam';
+    }
+    function toast(msg, ok) {
+        var box = document.getElementById('indToast');
+        var el = document.createElement('div');
+        el.className = ok === false ? 'err' : 'ok';
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(function () { el.remove(); }, 3500);
+    }
+    function api(path, opts) {
+        opts = opts || {};
+        opts.credentials = 'same-origin';
+        opts.headers = Object.assign({ 'Accept': 'application/json', 'RequestVerificationToken': CSRF }, opts.headers || {});
+        return fetch(API + path, opts).then(function (res) {
+            return res.text().then(function (text) {
+                var data = null;
+                try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+                if (!res.ok || (data && data.Success === false)) {
+                    var err = new Error((data && (data.Message || data.title)) || ('Request failed (' + res.status + ')'));
+                    err.errors = (data && (data.Errors || data.errors)) || null;
+                    err.status = res.status;
+                    throw err;
+                }
+                return data;
+            });
+        });
+    }
+    function activeCategory() {
+        return state.categories.find(function (c) { return c.Id === state.activeId; }) || null;
+    }
+    function setUrl() {
+        var url = new URL(window.location.href);
+        if (state.activeId) url.searchParams.set('category', state.activeId); else url.searchParams.delete('category');
+        url.searchParams.delete('product');
+        history.replaceState(null, '', url.toString());
+    }
+
+    // ---------- categories ----------
+    function renderCategories() {
+        if (!state.categories.length) {
+            catBar.innerHTML = '<div class="ind-empty" style="width:100%;"><i class="bi bi-grid"></i>No categories yet.' +
+                (perms.create ? ' Click <b>Add Category</b> to create the first one.' : '') + '</div>';
+            catInfo.hidden = true;
+            kindTabs.innerHTML = '';
+            return;
+        }
+        var html = state.categories.map(function (c) {
+            var icon = c.ImageUrl ? '<img src="' + esc(c.ImageUrl) + '" alt="">' : '<i class="bi bi-' + esc(c.Icon || 'grid') + '"></i>';
+            return '<button type="button" role="tab" class="ind-cat' + (c.Id === state.activeId ? ' active' : '') + (c.IsActive ? '' : ' inactive') +
+                '" data-cat="' + c.Id + '" aria-selected="' + (c.Id === state.activeId) + '" title="' + esc(c.ShortDescription || c.Name) + '">' +
+                '<span class="ic">' + icon + '</span>' + esc(c.Name) + '<span class="cnt">' + c.ItemCount + '</span></button>';
+        }).join('');
+        if (perms.create) html += '<button type="button" class="ind-cat add" data-action="add-category"><span class="ic"><i class="bi bi-plus-lg"></i></span>Add Category</button>';
+        catBar.innerHTML = html;
+        var activeBtn = catBar.querySelector('.ind-cat.active');
+        if (activeBtn) activeBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        renderCategoryInfo();
+        renderKindTabs();
+    }
+
+    function renderCategoryInfo() {
+        var c = activeCategory();
+        if (!c) { catInfo.hidden = true; return; }
+        var actions = '';
+        if (perms.create) {
+            actions += '<button type="button" class="btn btn-primary btn-sm" data-action="add-product"><i class="bi bi-plus-lg"></i> Add Product</button>';
+            actions += '<button type="button" class="btn btn-primary btn-sm" data-action="add-service"><i class="bi bi-gear"></i> Add Service</button>';
+            actions += '<button type="button" class="btn btn-primary btn-sm" data-action="add-custom-software"><i class="bi bi-code-square"></i> Add Custom Software</button>';
+        }
+        if (perms.edit) actions += '<button type="button" class="btn btn-outline btn-sm" data-action="edit-category"><i class="bi bi-pencil"></i> Edit Category</button>';
+        if (perms.del) actions += '<button type="button" class="btn btn-outline btn-sm" data-action="delete-category" style="color:#dc2626;"><i class="bi bi-trash"></i> Delete</button>';
+        catInfo.innerHTML = '<div><h2>' + esc(c.Name) + (c.IsActive ? '' : ' <span class="ind-badge st-Inactive">Inactive</span>') + '</h2>' +
+            (c.ShortDescription ? '<p>' + esc(c.ShortDescription) + '</p>' : '') + '</div>' +
+            '<div class="ind-actions">' + actions + '</div>';
+        catInfo.hidden = false;
+    }
+
+    function renderKindTabs() {
+        var c = activeCategory();
+        if (!c) { kindTabs.innerHTML = ''; return; }
+        var tabs = [['', 'All', c.ItemCount], ['Product', 'Products', c.ProductCount], ['Service', 'Services', c.ServiceCount], ['CustomSoftware', 'Custom Software', c.CustomSoftwareCount]];
+        kindTabs.innerHTML = tabs.map(function (t) {
+            return '<button type="button" role="tab" class="kind-tab' + (state.kind === t[0] ? ' active' : '') + '" data-kind="' + t[0] + '" aria-selected="' + (state.kind === t[0]) + '">' +
+                esc(t[1]) + '<span class="cnt">' + (t[2] || 0) + '</span></button>';
+        }).join('');
+    }
+
+    function loadCategories(selectId) {
+        return api('/categories').then(function (res) {
+            state.categories = res.Data || [];
+            var wanted = selectId || state.activeId;
+            if (!state.categories.some(function (c) { return c.Id === wanted; })) {
+                wanted = state.categories.length ? state.categories[0].Id : null;
+            }
+            state.activeId = wanted;
+            renderCategories();
+            setUrl();
+        }).catch(function (e) {
+            catBar.innerHTML = '<div class="ind-empty" style="width:100%;"><i class="bi bi-exclamation-triangle"></i>' + esc(e.message) + '</div>';
+        });
+    }
+
+    function selectCategory(id) {
+        if (id === state.activeId) return;
+        state.activeId = id;
+        renderCategories();
+        setUrl();
+        loadItems();
+    }
+
+    function fillTypeFilter() {
+        var meta = state.meta || {};
+        var list = state.kind === 'Service' ? meta.ServiceTypes
+            : state.kind === 'CustomSoftware' ? meta.SoftwareCategories
+            : state.kind === 'Product' ? meta.ProductTypes
+            : [].concat(meta.ProductTypes || [], meta.ServiceTypes || [], meta.SoftwareCategories || []);
+        var sel = document.getElementById('prodType');
+        var current = state.type;
+        var seen = {};
+        sel.innerHTML = '<option value="">All types</option>' + (list || []).filter(function (t) {
+            var k = t.toLowerCase(); if (seen[k]) return false; seen[k] = true; return true;
+        }).map(function (t) { return '<option value="' + esc(t) + '">' + esc(t) + '</option>'; }).join('');
+        sel.value = current;
+        if (sel.value !== current) state.type = '';
+    }
+
+    // ---------- items ----------
+    function loadItems() {
+        if (!state.activeId) {
+            prodArea.innerHTML = '';
+            return Promise.resolve();
+        }
+        var token = ++state.loadToken;
+        prodArea.innerHTML = '<div class="ind-loading"><span class="ind-spin"></span> Loading...</div>';
+        var q = '?categoryId=' + state.activeId;
+        if (state.kind) q += '&kind=' + encodeURIComponent(state.kind);
+        if (state.search) q += '&search=' + encodeURIComponent(state.search);
+        if (state.type) q += '&type=' + encodeURIComponent(state.type);
+        if (state.status) q += '&status=' + encodeURIComponent(state.status);
+        return api('/items' + q).then(function (res) {
+            if (token !== state.loadToken) return;
+            state.items = res.Data || [];
+            renderItems();
+        }).catch(function (e) {
+            if (token !== state.loadToken) return;
+            prodArea.innerHTML = '<div class="ind-card ind-empty"><i class="bi bi-exclamation-triangle"></i>' + esc(e.message) + '</div>';
+        });
+    }
+
+    function priceLine(p) {
+        var main = '', sub = '';
+        if (p.Kind === 'Service') {
+            main = p.StartingPrice != null ? 'From ' + money(p.StartingPrice)
+                : p.MonthlyPrice != null ? money(p.MonthlyPrice) + '/mo'
+                : p.HourlyRate != null ? money(p.HourlyRate) + '/hr' : (p.PricingType || 'Price on request');
+            sub = p.HourlyRate != null && p.StartingPrice != null ? money(p.HourlyRate) + '/hr'
+                : (p.DeliveryTime ? 'Delivery ' + p.DeliveryTime : '');
+        } else {
+            main = p.DevelopmentPrice != null ? (p.PricingType === 'Starting From' ? 'From ' : '') + money(p.DevelopmentPrice) : (p.PricingType || 'Price on request');
+            sub = p.MonthlyMaintenancePrice != null ? 'Maintenance ' + money(p.MonthlyMaintenancePrice) + '/mo'
+                : p.YearlyMaintenancePrice != null ? 'AMC ' + money(p.YearlyMaintenancePrice) + '/yr'
+                : (p.Kind === 'CustomSoftware' && p.DevelopmentTimeline ? p.DevelopmentTimeline : '');
+        }
+        return '<b>' + esc(main) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '');
+    }
+
+    function addButtons(center) {
+        return '<div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;' + (center ? 'justify-content:center;' : '') + '">' +
+            '<button type="button" class="btn btn-primary" data-action="add-product"><i class="bi bi-plus-lg"></i> Add Product</button>' +
+            '<button type="button" class="btn btn-primary" data-action="add-service"><i class="bi bi-gear"></i> Add Service</button>' +
+            '<button type="button" class="btn btn-primary" data-action="add-custom-software"><i class="bi bi-code-square"></i> Add Custom Software</button></div>';
+    }
+
+    function renderItems() {
+        var c = activeCategory();
+        if (!state.items.length) {
+            var filtered = state.search || state.type || state.status;
+            var what = state.kind ? KIND[state.kind].plural.toLowerCase() : 'products, services or custom software';
+            prodArea.innerHTML = '<div class="ind-card ind-empty"><i class="bi bi-box-seam"></i>' +
+                (filtered ? 'Nothing matches your search or filters.' : 'No ' + esc(what) + ' in <b>' + esc(c ? c.Name : '') + '</b> yet.') +
+                (!filtered && perms.create ? addButtons(true) : '') + '</div>';
+            return;
+        }
+        prodArea.innerHTML = '<div class="ind-grid">' + state.items.map(function (p) {
+            var media = p.ImageUrl ? '<img src="' + esc(p.ImageUrl) + '" alt="">' : '<i class="bi bi-' + iconFor(p) + '"></i>';
+            var tech = (p.TechnologyList || []).slice(0, 4).map(function (t) { return '<span class="ind-chip">' + esc(t) + '</span>'; }).join('');
+            return '<button type="button" class="ind-prod kind-' + esc(p.Kind) + '" data-item="' + p.Id + '" aria-label="View ' + esc(p.Name) + '">' +
+                '<div class="thumb">' + media + '<div class="badges"><span class="ind-badge k-' + esc(p.Kind) + '">' + esc(p.KindLabel) + '</span>' +
+                '<span class="ind-badge st-' + esc(p.Status) + '">' + esc(p.Status) + '</span></div></div>' +
+                '<div class="body"><div style="font-size:12px;font-weight:600;color:var(--ink-500);">' + esc(p.Type) + '</div><h3>' + esc(p.Name) + '</h3>' +
+                (p.ShortDescription ? '<p class="desc">' + esc(p.ShortDescription) + '</p>' : '') +
+                (tech ? '<div class="ind-chips">' + tech + '</div>' : '') +
+                '<div class="price">' + priceLine(p) + '</div></div></button>';
+        }).join('') + '</div>';
+    }
+
+    // ---------- detail ----------
+    function openDetail(id) {
+        var body = document.getElementById('detailBody');
+        var footer = document.getElementById('detailFooter');
+        body.innerHTML = '<div class="ind-loading"><span class="ind-spin"></span> Loading...</div>';
+        footer.innerHTML = '';
+        document.getElementById('detailTitle').textContent = 'Details';
+        modals.detailModal.show();
+        api('/items/' + id).then(function (res) {
+            var p = res.Data;
+            state.detail = p;
+            document.getElementById('detailTitle').textContent = p.Name;
+            var list = function (items) { return '<ul class="pd-list">' + items.map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul>'; };
+            var chips = function (items) { return '<div class="ind-chips">' + items.map(function (i) { return '<span class="ind-chip" style="font-size:12px;">' + esc(i) + '</span>'; }).join('') + '</div>'; };
+            var section = function (title, items, asChips) { return (items || []).length ? '<div class="pd-sec"><h4>' + title + '</h4>' + (asChips ? chips(items) : list(items)) + '</div>' : ''; };
+            var link = function (label, url, icon) {
+                var u = safeUrl(url);
+                return u ? '<a class="btn btn-outline btn-sm" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer"><i class="bi bi-' + icon + '"></i> ' + label + '</a>' : '';
+            };
+
+            var prices, links, kv, sections;
+            if (p.Kind === 'Service') {
+                prices = [['Starting Price', p.StartingPrice], ['Hourly Rate', p.HourlyRate], ['Monthly Price', p.MonthlyPrice]];
+                links = link('Open Portfolio', p.PortfolioUrl, 'box-arrow-up-right');
+                kv = [['Category', p.CategoryName], ['Service Type', p.ServiceType], ['Status', p.Status], ['Delivery Time', p.DeliveryTime],
+                    ['Revisions', p.RevisionsIncluded != null ? String(p.RevisionsIncluded) : ''], ['Support Period', p.SupportPeriod],
+                    ['Pricing Model', p.PricingType], ['Portfolio URL', p.PortfolioUrl]];
+                sections = section('Scope of Work / Deliverables', p.DeliverableList) + section("What's Included", p.FeatureList) + section('Tools / Technologies', p.TechnologyList, true);
+            } else if (p.Kind === 'CustomSoftware') {
+                prices = [['Development Price', p.DevelopmentPrice], ['Monthly Maintenance', p.MonthlyMaintenancePrice], ['Yearly Maintenance / AMC', p.YearlyMaintenancePrice]];
+                links = link('Open Demo', p.DemoUrl, 'play-circle') + link('Open Live', p.LiveUrl, 'box-arrow-up-right');
+                kv = [['Category', p.CategoryName], ['Software Category', p.SoftwareCategory], ['Status', p.Status], ['Deployment', p.DeploymentType],
+                    ['Platforms', (p.PlatformList || []).join(', ')], ['User Limit', p.UserLimit], ['Development Timeline', p.DevelopmentTimeline],
+                    ['License Type', p.LicenseType], ['Pricing Type', p.PricingType], ['Demo URL', p.DemoUrl], ['Live URL', p.LiveUrl]];
+                sections = section('Modules', p.ModuleList) + section('Features', p.FeatureList) + section('Technology Stack', p.TechnologyList, true) + section('Integrations', p.IntegrationList, true);
+            } else {
+                prices = [['Development Price', p.DevelopmentPrice], ['Monthly Maintenance', p.MonthlyMaintenancePrice], ['Yearly Maintenance', p.YearlyMaintenancePrice]];
+                links = link('Open Demo', p.DemoUrl, 'play-circle') + link('Open Live', p.LiveUrl, 'box-arrow-up-right');
+                kv = [['Category', p.CategoryName], ['Product Type', p.ProductType], ['Status', p.Status], ['Platforms', (p.PlatformList || []).join(', ')],
+                    ['Pricing Type', p.PricingType], ['Demo URL', p.DemoUrl], ['Live URL', p.LiveUrl]];
+                sections = section('Features', p.FeatureList) + section('Modules', p.ModuleList) + section('Technology Stack', p.TechnologyList, true);
+            }
+            var priceHtml = prices.filter(function (x) { return x[1] != null; })
+                .map(function (x) { return '<div class="pd-price"><small>' + x[0] + '</small><b>' + money(x[1]) + '</b></div>'; }).join('');
+            var kvHtml = kv.concat((p.CustomFields || []).map(function (f) { return [f.Label, f.Value]; }))
+                .filter(function (x) { return x[1]; })
+                .map(function (x) { return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('');
+
+            body.innerHTML =
+                '<div class="pd-cols"><div>' +
+                '<div class="pd-hero" style="' + (p.Kind === 'Service' ? 'background:linear-gradient(135deg,#f5f3ff,#ede9fe);color:#6d28d9;' : p.Kind === 'CustomSoftware' ? 'background:linear-gradient(135deg,#ecfeff,#cffafe);color:#0e7490;' : '') + '">' +
+                (p.ImageUrl ? '<img src="' + esc(p.ImageUrl) + '" alt="">' : '<i class="bi bi-' + iconFor(p) + '"></i>') + '</div>' +
+                '<div class="row-gap"><span class="ind-badge k-' + esc(p.Kind) + '" style="box-shadow:none;">' + esc(p.KindLabel) + '</span>' +
+                '<span class="ind-badge" style="box-shadow:none;background:#f1f5f9;">' + esc(p.CategoryName) + '</span>' +
+                '<span class="ind-badge" style="box-shadow:none;background:#f1f5f9;">' + esc(p.Type) + '</span>' +
+                '<span class="ind-badge st-' + esc(p.Status) + '" style="box-shadow:none;">' + esc(p.Status) + '</span></div>' +
+                (links ? '<div class="row-gap">' + links + '</div>' : '') +
+                (priceHtml ? '<div class="pd-sec"><h4>Pricing</h4><div class="pd-prices">' + priceHtml + '</div>' +
+                    (p.PricingDetails ? '<p style="margin:8px 0 0;font-size:13px;color:var(--ink-500);white-space:pre-line;">' + esc(p.PricingDetails) + '</p>' : '') + '</div>' : '') +
+                '</div><div>' +
+                (p.ShortDescription ? '<p style="font-size:15px;font-weight:600;margin:0 0 8px;">' + esc(p.ShortDescription) + '</p>' : '') +
+                (p.FullDescription ? '<p style="font-size:14px;color:var(--ink-700);white-space:pre-line;">' + esc(p.FullDescription) + '</p>' : '') +
+                sections +
+                '<div class="pd-sec"><h4>Details</h4><dl class="pd-kv">' + kvHtml + '</dl></div>' +
+                '</div></div>';
+
+            var actions = '';
+            if (perms.del) actions += '<button type="button" class="btn btn-outline" data-action="delete-item" style="color:#dc2626;margin-right:auto;"><i class="bi bi-trash"></i> Delete</button>';
+            actions += '<button type="button" class="btn btn-outline" data-action="close-modal">Close</button>';
+            if (perms.edit) actions += '<button type="button" class="btn btn-primary" data-action="edit-item"><i class="bi bi-pencil"></i> Edit</button>';
+            footer.innerHTML = actions;
+        }).catch(function (e) {
+            body.innerHTML = '<div class="ind-empty"><i class="bi bi-exclamation-triangle"></i>' + esc(e.message) + '</div>';
+        });
+    }
+
+    // ---------- form helpers ----------
+    function clearErrors(form) {
+        form.querySelectorAll('[data-err]').forEach(function (el) { el.textContent = ''; });
+        form.querySelectorAll('.bad').forEach(function (el) { el.classList.remove('bad'); });
+    }
+    function showErrors(form, err) {
+        clearErrors(form);
+        var errors = err.errors || {};
+        var shown = false;
+        Object.keys(errors).forEach(function (key) {
+            var msg = Array.isArray(errors[key]) ? errors[key][0] : errors[key];
+            var box = form.querySelector('[data-err="' + key + '"]');
+            if (box) { box.textContent = msg; shown = true; }
+            var input = form.querySelector('[name="' + key + '"]');
+            if (input) input.classList.add('bad');
+        });
+        if (!shown) form.querySelector('[data-err="_form"]').textContent = err.message;
+        var first = form.querySelector('.bad');
+        if (first) first.focus();
+    }
+    function setBusy(btn, busy) {
+        btn.disabled = busy;
+        if (busy) { btn.dataset.html = btn.innerHTML; btn.innerHTML = '<span class="ind-spin"></span> Saving...'; }
+        else if (btn.dataset.html) btn.innerHTML = btn.dataset.html;
+    }
+    function options(list) { return (list || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join(''); }
+    function categoryOptions() {
+        return state.categories.map(function (c) { return '<option value="' + c.Id + '">' + esc(c.Name) + '</option>'; }).join('');
+    }
+    function addFieldRow(containerId, label, value) {
+        var row = document.createElement('div');
+        row.className = 'cf-row';
+        row.innerHTML = '<input class="ind-input" maxlength="100" placeholder="Field name" data-cf="label">' +
+            '<input class="ind-input" maxlength="1000" placeholder="Value" data-cf="value">' +
+            '<button type="button" class="btn btn-outline btn-sm" data-action="remove-field" aria-label="Remove field" style="color:#dc2626;"><i class="bi bi-x-lg"></i></button>';
+        row.querySelector('[data-cf="label"]').value = label || '';
+        row.querySelector('[data-cf="value"]').value = value || '';
+        document.getElementById(containerId).appendChild(row);
+    }
+
+    // ---------- category form ----------
+    function renderIconPicker(selected) {
+        var icons = (state.meta && state.meta.Icons) || ['grid'];
+        document.getElementById('cIcons').innerHTML = icons.map(function (ic) {
+            return '<label title="' + esc(ic) + '"><input type="radio" name="Icon" value="' + esc(ic) + '"' + (ic === selected ? ' checked' : '') +
+                '><span><i class="bi bi-' + esc(ic) + '"></i></span></label>';
+        }).join('');
+    }
+    function openCategoryForm(category) {
+        var form = document.getElementById('catForm');
+        form.reset();
+        clearErrors(form);
+        state.editingCategory = category || null;
+        document.getElementById('catModalTitle').textContent = category ? 'Edit Category' : 'Add Category';
+        renderIconPicker(category ? (category.Icon || 'grid') : 'grid');
+        document.getElementById('cName').value = category ? category.Name : '';
+        document.getElementById('cShort').value = category ? (category.ShortDescription || '') : '';
+        document.getElementById('cFull').value = category ? (category.FullDescription || '') : '';
+        document.getElementById('cStatus').value = category && !category.IsActive ? 'false' : 'true';
+        document.getElementById('cRemoveWrap').hidden = !(category && category.ImageUrl);
+        modals.catModal.show();
+        setTimeout(function () { document.getElementById('cName').focus(); }, 100);
+    }
+    document.getElementById('catForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var form = e.target;
+        var name = form.Name.value.trim();
+        clearErrors(form);
+        if (!name) { showErrors(form, { errors: { Name: 'Category name is required.' } }); return; }
+        var btn = document.getElementById('catSave');
+        setBusy(btn, true);
+        var editing = state.editingCategory;
+        api(editing ? '/categories/' + editing.Id : '/categories', { method: editing ? 'PUT' : 'POST', body: new FormData(form) })
+            .then(function (res) {
+                modals.catModal.hide();
+                toast(res.Message || 'Category saved.');
+                var id = res.Data ? res.Data.Id : state.activeId;
+                return loadCategories(id).then(loadItems);
+            })
+            .catch(function (err) { showErrors(form, err); })
+            .finally(function () { setBusy(btn, false); });
+    });
+
+    // ---------- item forms (Product / Service / Custom Software) ----------
+    // field id -> value from the item (API DTO names)
+    var FORM_FIELDS = {
+        Product: { pCategory: 'IndustryCategoryId', pName: 'Name', pType: 'ProductType', pStatus: 'Status', pShort: 'ShortDescription', pFull: 'FullDescription',
+            pFeatures: 'Features', pModules: 'Modules', pTech: 'Technologies', pPlatforms: 'Platforms', pDemo: 'DemoUrl', pLive: 'LiveUrl',
+            pDev: 'DevelopmentPrice', pMonthly: 'MonthlyMaintenancePrice', pYearly: 'YearlyMaintenancePrice', pPricingType: 'PricingType', pPricingDetails: 'PricingDetails' },
+        Service: { sCategory: 'IndustryCategoryId', sName: 'Name', sType: 'ServiceType', sStatus: 'Status', sShort: 'ShortDescription', sFull: 'FullDescription',
+            sDeliverables: 'Deliverables', sFeatures: 'Features', sTech: 'Technologies', sDelivery: 'DeliveryTime', sRevisions: 'RevisionsIncluded', sSupport: 'SupportPeriod',
+            sPricingType: 'PricingType', sStarting: 'StartingPrice', sHourly: 'HourlyRate', sMonthly: 'MonthlyPrice', sPricingDetails: 'PricingDetails', sPortfolio: 'PortfolioUrl' },
+        CustomSoftware: { wCategory: 'IndustryCategoryId', wName: 'Name', wType: 'SoftwareCategory', wStatus: 'Status', wShort: 'ShortDescription', wFull: 'FullDescription',
+            wModules: 'Modules', wFeatures: 'Features', wTech: 'Technologies', wDeploy: 'DeploymentType', wPlatforms: 'Platforms', wUsers: 'UserLimit',
+            wIntegrations: 'Integrations', wTimeline: 'DevelopmentTimeline', wDev: 'DevelopmentPrice', wMonthly: 'MonthlyMaintenancePrice',
+            wYearly: 'YearlyMaintenancePrice', wLicense: 'LicenseType', wPricingType: 'PricingType', wPricingDetails: 'PricingDetails', wDemo: 'DemoUrl', wLive: 'LiveUrl' }
+    };
+    var TYPE_FIELD = { Product: 'ProductType', Service: 'ServiceType', CustomSoftware: 'SoftwareCategory' };
+    var NUMBER_FIELDS = ['DevelopmentPrice', 'MonthlyMaintenancePrice', 'YearlyMaintenancePrice', 'StartingPrice', 'HourlyRate', 'MonthlyPrice', 'RevisionsIncluded'];
+
+    function fillLists() {
+        var meta = state.meta || {};
+        document.getElementById('typeList').innerHTML = options(meta.ProductTypes);
+        document.getElementById('pricingList').innerHTML = options(meta.PricingTypes);
+        document.getElementById('svcTypeList').innerHTML = options(meta.ServiceTypes);
+        document.getElementById('svcPricingList').innerHTML = options(meta.ServicePricingTypes);
+        document.getElementById('swTypeList').innerHTML = options(meta.SoftwareCategories);
+        document.getElementById('swPricingList').innerHTML = options(meta.SoftwarePricingTypes);
+        document.getElementById('swDeployList').innerHTML = options(meta.DeploymentTypes);
+        document.getElementById('swLicenseList').innerHTML = options(meta.LicenseTypes);
+        ['pCategory', 'sCategory', 'wCategory'].forEach(function (id) { document.getElementById(id).innerHTML = categoryOptions(); });
+    }
+
+    function openItemForm(kind, item) {
+        var k = KIND[kind];
+        var form = document.getElementById(k.form);
+        form.reset();
+        clearErrors(form);
+        fillLists();
+        document.getElementById(k.cf).innerHTML = '';
+        state.editing = item ? { kind: kind, id: item.Id } : { kind: kind, id: null };
+
+        var titleEl = document.getElementById(kind === 'Product' ? 'prodModalTitle' : kind === 'Service' ? 'svcModalTitle' : 'swModalTitle');
+        var icon = kind === 'Service' ? '<i class="bi bi-gear" style="color:#6d28d9;margin-right:6px;"></i>' : kind === 'CustomSoftware' ? '<i class="bi bi-code-square" style="color:#0e7490;margin-right:6px;"></i>' : '';
+        titleEl.innerHTML = icon + esc((item ? 'Edit ' : 'Add ') + k.label);
+
+        var fields = FORM_FIELDS[kind];
+        Object.keys(fields).forEach(function (id) {
+            var v = item ? item[fields[id]] : null;
+            if (!item && /Category$/.test(id)) v = state.activeId;
+            if (!item && /Status$/.test(id)) v = 'Active';
+            document.getElementById(id).value = v == null ? '' : v;
+        });
+        (item && item.CustomFields || []).forEach(function (f) { addFieldRow(k.cf, f.Label, f.Value); });
+        var removeWrap = document.getElementById(kind === 'Product' ? 'pRemoveWrap' : kind === 'Service' ? 'sRemoveWrap' : 'wRemoveWrap');
+        removeWrap.hidden = !(item && item.ImageUrl);
+        modals[k.modal].show();
+        setTimeout(function () { form.querySelector('[name="Name"]').focus(); }, 100);
+    }
+
+    Object.keys(KIND).forEach(function (kind) {
+        var k = KIND[kind];
+        document.getElementById(k.form).addEventListener('submit', function (e) {
+            e.preventDefault();
+            var form = e.target;
+            clearErrors(form);
+            var local = {};
+            if (!form.Name.value.trim()) local.Name = k.label + ' name is required.';
+            if (!form[TYPE_FIELD[kind]].value.trim()) local[TYPE_FIELD[kind]] = 'This field is required.';
+            if (!form.IndustryCategoryId.value) local.IndustryCategoryId = 'Select a category.';
+            if (Object.keys(local).length) { showErrors(form, { errors: local }); return; }
+
+            var data = new FormData(form);
+            var fields = [];
+            document.querySelectorAll('#' + k.cf + ' .cf-row').forEach(function (row) {
+                var label = row.querySelector('[data-cf="label"]').value.trim();
+                var value = row.querySelector('[data-cf="value"]').value.trim();
+                if (label) fields.push({ Label: label, Value: value });
+            });
+            data.set('CustomFieldsJson', JSON.stringify(fields));
+            NUMBER_FIELDS.forEach(function (f) { if (data.has(f) && !String(data.get(f) || '').trim()) data.delete(f); });
+
+            var btn = document.getElementById(k.save);
+            setBusy(btn, true);
+            var editing = state.editing && state.editing.kind === kind ? state.editing.id : null;
+            api(editing ? k.endpoint + '/' + editing : k.endpoint, { method: editing ? 'PUT' : 'POST', body: data })
+                .then(function (res) {
+                    modals[k.modal].hide();
+                    toast(res.Message || (k.label + ' saved.'));
+                    var catId = res.Data ? res.Data.IndustryCategoryId : state.activeId;
+                    return Promise.all([loadMeta(), loadCategories(catId)]).then(loadItems);
+                })
+                .catch(function (err) { showErrors(form, err); })
+                .finally(function () { setBusy(btn, false); });
+        });
+    });
+
+    // ---------- deletes ----------
+    function deleteCategory() {
+        var c = activeCategory();
+        if (!c) return;
+        var msg = c.ItemCount > 0
+            ? 'Delete "' + c.Name + '" and its ' + c.ItemCount + ' item(s)? This cannot be undone.'
+            : 'Delete the "' + c.Name + '" category?';
+        if (!confirm(msg)) return;
+        api('/categories/' + c.Id, { method: 'DELETE' })
+            .then(function (res) { toast(res.Message || 'Category deleted.'); state.activeId = null; return loadCategories().then(loadItems); })
+            .catch(function (err) { toast(err.message, false); });
+    }
+    function deleteItem() {
+        var p = state.detail;
+        if (!p) return;
+        if (!confirm('Delete "' + p.Name + '"? This cannot be undone.')) return;
+        api(KIND[p.Kind].endpoint + '/' + p.Id, { method: 'DELETE' })
+            .then(function (res) { modals.detailModal.hide(); toast(res.Message || 'Deleted.'); return loadCategories().then(loadItems); })
+            .catch(function (err) { toast(err.message, false); });
+    }
+
+    // ---------- events ----------
+    document.addEventListener('click', function (e) {
+        var cat = e.target.closest('[data-cat]');
+        if (cat) { selectCategory(Number(cat.dataset.cat)); return; }
+        var kindBtn = e.target.closest('[data-kind]');
+        if (kindBtn && kindTabs.contains(kindBtn)) {
+            state.kind = kindBtn.dataset.kind;
+            renderKindTabs();
+            fillTypeFilter();
+            loadItems();
+            return;
+        }
+        var itemCard = e.target.closest('[data-item]');
+        if (itemCard) { openDetail(Number(itemCard.dataset.item)); return; }
+        var act = e.target.closest('[data-action]');
+        if (!act) return;
+        switch (act.dataset.action) {
+            case 'add-category': openCategoryForm(null); break;
+            case 'edit-category': openCategoryForm(activeCategory()); break;
+            case 'delete-category': deleteCategory(); break;
+            case 'add-product': openItemForm('Product', null); break;
+            case 'add-service': openItemForm('Service', null); break;
+            case 'add-custom-software': openItemForm('CustomSoftware', null); break;
+            case 'edit-item':
+                var p = state.detail;
+                modals.detailModal.hide();
+                if (p) openItemForm(p.Kind, p);
+                break;
+            case 'delete-item': deleteItem(); break;
+            case 'add-field': addFieldRow(act.dataset.target, '', ''); break;
+            case 'remove-field': act.closest('.cf-row').remove(); break;
+            case 'close-modal':
+                var m = act.closest('.ind-modal');
+                if (m && modals[m.id]) modals[m.id].hide();
+                break;
+        }
+    });
+
+    document.getElementById('prodSearch').addEventListener('input', function (e) {
+        clearTimeout(state.searchTimer);
+        state.searchTimer = setTimeout(function () { state.search = e.target.value.trim(); loadItems(); }, 300);
+    });
+    document.getElementById('prodType').addEventListener('change', function (e) { state.type = e.target.value; loadItems(); });
+    document.getElementById('prodStatus').addEventListener('change', function (e) { state.status = e.target.value; loadItems(); });
+
+    // Arrow keys move between category buttons
+    catBar.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        var buttons = Array.prototype.slice.call(catBar.querySelectorAll('[data-cat]'));
+        var i = buttons.indexOf(document.activeElement);
+        if (i < 0) return;
+        var next = buttons[e.key === 'ArrowRight' ? Math.min(i + 1, buttons.length - 1) : Math.max(i - 1, 0)];
+        next.focus();
+        e.preventDefault();
+    });
+
+    function loadMeta() {
+        return api('/meta').then(function (res) {
+            state.meta = res.Data;
+            fillTypeFilter();
+        }).catch(function () { /* filters still work without meta */ });
+    }
+
+    // ---------- start ----------
+    var initialCat = Number(app.dataset.initialCategory) || null;
+    var initialProd = Number(app.dataset.initialProduct) || null;
+    loadMeta()
+        .then(function () { return loadCategories(initialCat); })
+        .then(loadItems)
+        .then(function () { if (initialProd) openDetail(initialProd); });
+})();
+</script>
+}

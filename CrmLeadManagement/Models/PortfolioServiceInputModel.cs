@@ -27,14 +27,36 @@ public class PortfolioServiceInputModel : IValidatableObject
     [StringLength(2048, ErrorMessage = "Demo link can be at most 2048 characters.")]
     public string? DemoLink { get; set; }
 
+    // Dynamic dropdown fields (options come from the ServiceOptions table)
+    public List<string> TechStack { get; set; } = new();
+
+    public List<string> Platforms { get; set; } = new();
+
+    [Required(ErrorMessage = "Select a pricing range.")]
+    [StringLength(100)]
+    public string? PricingRange { get; set; }
+
+    [Required(ErrorMessage = "Select a delivery time.")]
+    [StringLength(100)]
+    public string? DeliveryTime { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (!string.IsNullOrWhiteSpace(DemoLink) &&
-            (!Uri.TryCreate(DemoLink, UriKind.Absolute, out var uri) ||
-             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
-             !uri.Host.Contains('.')))
+        if (!string.IsNullOrWhiteSpace(DemoLink))
         {
-            yield return new ValidationResult("Enter a valid demo URL, e.g. www.example.com/demo", new[] { nameof(DemoLink) });
+            var link = DemoLink.Trim();
+            if (!link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !link.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                link = "https://" + link;
+            }
+
+            if (!Uri.TryCreate(link, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                !uri.Host.Contains('.'))
+            {
+                yield return new ValidationResult("Enter a valid demo URL, e.g. www.example.com/demo", new[] { nameof(DemoLink) });
+            }
         }
     }
 }

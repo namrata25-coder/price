@@ -7,7 +7,44 @@
     var canDelete = ViewData["CanDeleteService"] as bool? ?? true;
     var isEditing = Model.EditingServiceId.HasValue;
     var currentUserEntry = ViewData["CurrentUserEntry"] as CrmLeadManagement.Models.UserRoleEntry;
+
+    // Options for each dropdown, plus any saved value that is no longer in the list
+    List<string> OptionValues(string category, IEnumerable<string> selected)
+    {
+        var values = Model.OptionsFor(category).Select(o => o.Value).ToList();
+        foreach (var v in selected)
+        {
+            if (!string.IsNullOrWhiteSpace(v) && !values.Contains(v, StringComparer.OrdinalIgnoreCase)) values.Add(v);
+        }
+        return values;
+    }
+    var techValues = OptionValues(ServiceOptionCategories.TechStack, Model.Input.TechStack);
+    var platformValues = OptionValues(ServiceOptionCategories.Platform, Model.Input.Platforms);
+    var pricingValues = OptionValues(ServiceOptionCategories.PricingRange, new[] { Model.Input.PricingRange ?? "" });
+    var deliveryValues = OptionValues(ServiceOptionCategories.DeliveryTime, new[] { Model.Input.DeliveryTime ?? "" });
 }
+
+<style>
+    .ms { position:relative; }
+    .ms > summary { list-style:none;cursor:pointer;width:100%;padding:9px 32px 9px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;background:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative; }
+    .ms > summary::-webkit-details-marker { display:none; }
+    .ms > summary::after { content:"\25BE";position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--ink-500); }
+    .ms[open] > summary { border-color:var(--brand-600); }
+    .ms-panel { position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 24px rgba(15,23,42,.12);max-height:240px;overflow:auto;padding:6px; }
+    .ms-panel label { display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;font-size:13px;cursor:pointer;margin:0; }
+    .ms-panel label:hover { background:#f1f5f9; }
+    .ms-empty { padding:8px;font-size:12px;color:var(--ink-500); }
+    .opt-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;padding:1.25rem; }
+    .opt-box { border:1px solid var(--line);border-radius:10px;padding:12px; }
+    .opt-box h3 { font-size:13px;font-weight:700;margin:0 0 10px;color:var(--ink-800); }
+    .opt-list { display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;max-height:180px;overflow:auto; }
+    .opt-pill { display:inline-flex;align-items:center;gap:4px;font-size:12px;background:#f1f5f9;border-radius:999px;padding:3px 4px 3px 10px; }
+    .opt-pill.own { background:var(--brand-50,#eff6ff);color:var(--brand-600); }
+    .opt-pill button { border:0;background:transparent;color:#dc2626;cursor:pointer;font-size:14px;line-height:1;padding:0 4px; }
+    .opt-add { display:flex;gap:6px; }
+    .opt-add input { flex:1;min-width:0;padding:7px 10px;border:1.5px solid var(--line);border-radius:8px;font-size:13px; }
+    .tag { display:inline-block;font-size:11px;background:#f1f5f9;border-radius:6px;padding:2px 6px;margin:0 4px 4px 0; }
+</style>
 
 <div style="max-width:1200px;margin:0 auto;padding:1.5rem 1.75rem;">
     <div style="margin-bottom:1.5rem;">
@@ -62,6 +99,62 @@
                                style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;" />
                         <span asp-validation-for="Input.DemoLink" style="color:#ef4444;font-size:12px;"></span>
                     </div>
+                    <div>
+                        <label style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Technology Stack</label>
+                        <details class="ms" data-placeholder="Select technologies">
+                            <summary>Select technologies</summary>
+                            <div class="ms-panel">
+                                @if (techValues.Count == 0)
+                                {
+                                    <div class="ms-empty">No options yet. Add them in "Manage Dropdown Options" below.</div>
+                                }
+                                @foreach (var v in techValues)
+                                {
+                                    <label><input type="checkbox" name="Input.TechStack" value="@v" @(Model.Input.TechStack.Contains(v, StringComparer.OrdinalIgnoreCase) ? "checked" : "") /> @v</label>
+                                }
+                            </div>
+                        </details>
+                        <span asp-validation-for="Input.TechStack" style="color:#ef4444;font-size:12px;"></span>
+                    </div>
+                    <div>
+                        <label style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Platform <span style="color:#ef4444;">*</span></label>
+                        <details class="ms" data-placeholder="Select platforms">
+                            <summary>Select platforms</summary>
+                            <div class="ms-panel">
+                                @if (platformValues.Count == 0)
+                                {
+                                    <div class="ms-empty">No options yet. Add them in "Manage Dropdown Options" below.</div>
+                                }
+                                @foreach (var v in platformValues)
+                                {
+                                    <label><input type="checkbox" name="Input.Platforms" value="@v" @(Model.Input.Platforms.Contains(v, StringComparer.OrdinalIgnoreCase) ? "checked" : "") /> @v</label>
+                                }
+                            </div>
+                        </details>
+                        <span asp-validation-for="Input.Platforms" style="color:#ef4444;font-size:12px;"></span>
+                    </div>
+                    <div>
+                        <label asp-for="Input.PricingRange" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Pricing Range <span style="color:#ef4444;">*</span></label>
+                        <select asp-for="Input.PricingRange" required style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;background:#fff;">
+                            <option value="">Select pricing range</option>
+                            @foreach (var v in pricingValues)
+                            {
+                                <option value="@v">@v</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Input.PricingRange" style="color:#ef4444;font-size:12px;"></span>
+                    </div>
+                    <div>
+                        <label asp-for="Input.DeliveryTime" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Delivery Time <span style="color:#ef4444;">*</span></label>
+                        <select asp-for="Input.DeliveryTime" required style="width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;background:#fff;">
+                            <option value="">Select delivery time</option>
+                            @foreach (var v in deliveryValues)
+                            {
+                                <option value="@v">@v</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Input.DeliveryTime" style="color:#ef4444;font-size:12px;"></span>
+                    </div>
                     <div style="grid-column:1/-1;">
                         <label asp-for="Input.Description" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Description <span style="color:#ef4444;">*</span></label>
                         <textarea asp-for="Input.Description" rows="3" maxlength="4000" required placeholder="Describe the service"
@@ -87,6 +180,59 @@
         </section>
     }
 
+    @if (canCreate || canDelete)
+    {
+        <details id="service-options" style="background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:1.5rem;box-shadow:0 1px 3px rgba(0,0,0,.03);">
+            <summary style="padding:1rem 1.25rem;font-size:14px;font-weight:700;color:var(--ink-700);cursor:pointer;">
+                <i class="bi bi-list-check" style="margin-right:6px;"></i>Manage Dropdown Options
+                <span style="font-weight:400;color:var(--ink-500);font-size:12px;margin-left:6px;">Technology Stack, Platform, Pricing Range, Delivery Time</span>
+            </summary>
+            <div class="opt-grid" style="border-top:1px solid var(--line);">
+                @foreach (var category in ServiceOptionCategories.All)
+                {
+                    var list = Model.OptionsFor(category);
+                    <div class="opt-box">
+                        <h3>@ServiceOptionCategories.Label(category) <span style="font-weight:400;color:var(--ink-500);">(@list.Count)</span></h3>
+                        <div class="opt-list">
+                            @if (list.Count == 0)
+                            {
+                                <span style="font-size:12px;color:var(--ink-500);">No options yet.</span>
+                            }
+                            @foreach (var opt in list)
+                            {
+                                var canRemove = canDelete && CrmLeadManagement.Security.ProductDataScope.CanModify(currentUserEntry, opt.AdminId);
+                                <span class="opt-pill @(opt.AdminId.HasValue ? "own" : "")" title="@(opt.AdminId.HasValue ? "Added by your company" : "Default option")">
+                                    @opt.Value
+                                    @if (canRemove)
+                                    {
+                                        <form asp-action="DeleteOption" asp-route-id="@opt.Id" method="post" style="display:inline;margin:0;"
+                                              onsubmit="return confirm('Remove this option? Services that already use it keep their value.');">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" title="Remove option" aria-label="Remove @opt.Value">&times;</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span style="width:6px;"></span>
+                                    }
+                                </span>
+                            }
+                        </div>
+                        @if (canCreate)
+                        {
+                            <form asp-action="AddOption" method="post" class="opt-add">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="category" value="@category" />
+                                <input type="text" name="value" maxlength="100" required placeholder="Add new option" />
+                                <button type="submit" class="btn btn-sm btn-primary">Add</button>
+                            </form>
+                        }
+                    </div>
+                }
+            </div>
+        </details>
+    }
+
     <section style="background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.03);">
         <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--line);font-size:14px;font-weight:700;color:var(--ink-700);">Saved Services</div>
         @if (Model.Services.Count == 0)
@@ -96,12 +242,16 @@
         else
         {
             <div style="overflow-x:auto;">
-                <table class="table-custom" style="width:100%;min-width:800px;border-collapse:collapse;text-align:left;font-size:13px;">
+                <table class="table-custom" style="width:100%;min-width:1150px;border-collapse:collapse;text-align:left;font-size:13px;">
                     <thead style="background:#f8fafc;">
                         <tr>
                             <th style="padding:12px 14px;">Project Name</th>
                             <th style="padding:12px 14px;">Industry</th>
                             <th style="padding:12px 14px;">Type</th>
+                            <th style="padding:12px 14px;">Technology Stack</th>
+                            <th style="padding:12px 14px;">Platform</th>
+                            <th style="padding:12px 14px;">Pricing Range</th>
+                            <th style="padding:12px 14px;">Delivery Time</th>
                             <th style="padding:12px 14px;">Description</th>
                             <th style="padding:12px 14px;">Features</th>
                             <th style="padding:12px 14px;text-align:right;">Price</th>
@@ -120,6 +270,22 @@
                                 <td style="padding:12px 14px;font-weight:700;">@service.ProjectName</td>
                                 <td style="padding:12px 14px;">@service.Category</td>
                                 <td style="padding:12px 14px;">@service.Type</td>
+                                <td style="padding:12px 14px;max-width:200px;">
+                                    @if (string.IsNullOrWhiteSpace(service.TechStack))
+                                    {
+                                        <span style="color:var(--ink-400);">—</span>
+                                    }
+                                    else
+                                    {
+                                        foreach (var t in ServiceOptionCategories.Split(service.TechStack))
+                                        {
+                                            <span class="tag">@t</span>
+                                        }
+                                    }
+                                </td>
+                                <td style="padding:12px 14px;max-width:180px;">@(string.IsNullOrWhiteSpace(service.Platforms) ? "—" : service.Platforms)</td>
+                                <td style="padding:12px 14px;white-space:nowrap;">@(string.IsNullOrWhiteSpace(service.PricingRange) ? "—" : service.PricingRange)</td>
+                                <td style="padding:12px 14px;white-space:nowrap;">@(string.IsNullOrWhiteSpace(service.DeliveryTime) ? "—" : service.DeliveryTime)</td>
                                 <td style="padding:12px 14px;max-width:240px;white-space:pre-line;">@service.Description</td>
                                 <td style="padding:12px 14px;max-width:220px;white-space:pre-line;">@service.Features</td>
                                 <td style="padding:12px 14px;text-align:right;white-space:nowrap;">@service.Price.ToString("0.00")</td>
@@ -166,3 +332,31 @@
         }
     </section>
 </div>
+
+<script>
+    (function () {
+        // Multi-select dropdowns: show the picked values in the closed box
+        document.querySelectorAll('details.ms').forEach(function (box) {
+            var summary = box.querySelector('summary');
+            var placeholder = box.getAttribute('data-placeholder') || 'Select';
+            function sync() {
+                var picked = Array.prototype.map.call(box.querySelectorAll('input:checked'), function (i) { return i.value; });
+                summary.textContent = picked.length ? picked.join(', ') : placeholder;
+                summary.title = summary.textContent;
+            }
+            box.addEventListener('change', sync);
+            sync();
+        });
+        // Close an open dropdown when clicking outside it
+        document.addEventListener('click', function (e) {
+            document.querySelectorAll('details.ms[open]').forEach(function (box) {
+                if (!box.contains(e.target)) box.removeAttribute('open');
+            });
+        });
+        // Open "Manage Dropdown Options" after adding/removing an option
+        if (location.hash === '#service-options') {
+            var panel = document.getElementById('service-options');
+            if (panel) { panel.setAttribute('open', ''); panel.scrollIntoView({ block: 'start' }); }
+        }
+    })();
+</script>

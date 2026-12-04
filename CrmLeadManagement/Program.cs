@@ -14,7 +14,10 @@ using System.Threading.RateLimiting;
 var builder = WebApplication.CreateBuilder(args);
 
 // Keep local development restricted to localhost; production uses PORT for reverse-proxy access.
+// Port priority: PORT env var (Render) > --urls / ASPNETCORE_URLS > default http://localhost:5000.
+// So locally you can run on another port when 5000 is busy:  dotnet run --urls "http://localhost:5050"
 var port = Environment.GetEnvironmentVariable("PORT");
+<<<<<<< HEAD
 var configuredUrls = builder.Configuration["urls"] ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
 if (!string.IsNullOrWhiteSpace(configuredUrls))
 {
@@ -23,12 +26,16 @@ if (!string.IsNullOrWhiteSpace(configuredUrls))
 else if (builder.Environment.IsDevelopment())
 {
     builder.WebHost.UseUrls(!string.IsNullOrEmpty(port) ? $"http://localhost:{port}" : "http://localhost:5000");
-}
-else if (!string.IsNullOrEmpty(port))
+=======
+var configuredUrls = builder.Configuration["urls"];
+if (!string.IsNullOrEmpty(port))
 {
-    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+    builder.WebHost.UseUrls(builder.Environment.IsDevelopment()
+        ? $"http://localhost:{port}"
+        : $"http://0.0.0.0:{port}");
+>>>>>>> 75fb0cc (update)
 }
-else
+else if (string.IsNullOrWhiteSpace(configuredUrls))
 {
     builder.WebHost.UseUrls("http://localhost:5000");
 }
@@ -538,6 +545,116 @@ using (var scope = app.Services.CreateScope())
                         CONSTRAINT DF_PortfolioServices_Category DEFAULT N'';
                 IF COL_LENGTH('PortfolioServices', 'ImagePath') IS NULL
                     ALTER TABLE PortfolioServices ADD ImagePath NVARCHAR(500) NULL;
+
+                -- Add Service form: dynamic dropdown fields
+                IF COL_LENGTH('PortfolioServices', 'TechStack') IS NULL
+                    ALTER TABLE PortfolioServices ADD TechStack NVARCHAR(1000) NULL;
+                IF COL_LENGTH('PortfolioServices', 'Platforms') IS NULL
+                    ALTER TABLE PortfolioServices ADD Platforms NVARCHAR(500) NULL;
+                IF COL_LENGTH('PortfolioServices', 'PricingRange') IS NULL
+                    ALTER TABLE PortfolioServices ADD PricingRange NVARCHAR(100) NULL;
+                IF COL_LENGTH('PortfolioServices', 'DeliveryTime') IS NULL
+                    ALTER TABLE PortfolioServices ADD DeliveryTime NVARCHAR(100) NULL;
+
+                IF OBJECT_ID(N'ServiceOptions', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE ServiceOptions (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NULL,
+                        Category NVARCHAR(30) NOT NULL,
+                        Value NVARCHAR(100) NOT NULL,
+                        SortOrder INT NOT NULL DEFAULT 0
+                    );
+                    CREATE INDEX IX_ServiceOptions_AdminId_Category ON ServiceOptions (AdminId, Category);
+                END
+            ");
+
+            // Industry Management: dynamic categories and products
+            db.Database.ExecuteSqlRaw(@"
+                IF OBJECT_ID(N'IndustryCategories', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE IndustryCategories (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NULL,
+                        Name NVARCHAR(100) NOT NULL,
+                        Icon NVARCHAR(50) NULL,
+                        ImagePath NVARCHAR(500) NULL,
+                        ShortDescription NVARCHAR(500) NULL,
+                        FullDescription NVARCHAR(4000) NULL,
+                        IsActive BIT NOT NULL DEFAULT 1,
+                        SortOrder INT NOT NULL DEFAULT 0,
+                        CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                        UpdatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+                    );
+                    CREATE INDEX IX_IndustryCategories_AdminId ON IndustryCategories (AdminId);
+                END
+
+                IF OBJECT_ID(N'IndustryProducts', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE IndustryProducts (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NULL,
+                        IndustryCategoryId INT NOT NULL,
+                        Name NVARCHAR(200) NOT NULL,
+                        ProductType NVARCHAR(50) NOT NULL,
+                        ShortDescription NVARCHAR(500) NULL,
+                        FullDescription NVARCHAR(MAX) NULL,
+                        Features NVARCHAR(4000) NULL,
+                        Modules NVARCHAR(4000) NULL,
+                        Technologies NVARCHAR(1000) NULL,
+                        Platforms NVARCHAR(500) NULL,
+                        DemoUrl NVARCHAR(2048) NULL,
+                        LiveUrl NVARCHAR(2048) NULL,
+                        ImagePath NVARCHAR(500) NULL,
+                        DevelopmentPrice DECIMAL(18,2) NULL,
+                        MonthlyMaintenancePrice DECIMAL(18,2) NULL,
+                        YearlyMaintenancePrice DECIMAL(18,2) NULL,
+                        PricingType NVARCHAR(50) NULL,
+                        PricingDetails NVARCHAR(2000) NULL,
+                        Status NVARCHAR(20) NOT NULL DEFAULT N'Active',
+                        CustomFieldsJson NVARCHAR(MAX) NULL,
+                        SortOrder INT NOT NULL DEFAULT 0,
+                        CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                        UpdatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+                        CONSTRAINT FK_IndustryProducts_IndustryCategories FOREIGN KEY (IndustryCategoryId)
+                            REFERENCES IndustryCategories(Id) ON DELETE CASCADE
+                    );
+                    CREATE INDEX IX_IndustryProducts_IndustryCategoryId ON IndustryProducts (IndustryCategoryId);
+                    CREATE INDEX IX_IndustryProducts_AdminId ON IndustryProducts (AdminId);
+                END
+
+                -- Industry items: Service / Custom Software fields
+                IF COL_LENGTH('IndustryProducts', 'Kind') IS NULL
+                    ALTER TABLE IndustryProducts ADD Kind NVARCHAR(20) NOT NULL
+                        CONSTRAINT DF_IndustryProducts_Kind DEFAULT N'Product';
+                IF COL_LENGTH('IndustryProducts', 'DeliveryTime') IS NULL
+                    ALTER TABLE IndustryProducts ADD DeliveryTime NVARCHAR(100) NULL;
+                IF COL_LENGTH('IndustryProducts', 'RevisionsIncluded') IS NULL
+                    ALTER TABLE IndustryProducts ADD RevisionsIncluded INT NULL;
+                IF COL_LENGTH('IndustryProducts', 'SupportPeriod') IS NULL
+                    ALTER TABLE IndustryProducts ADD SupportPeriod NVARCHAR(100) NULL;
+                IF COL_LENGTH('IndustryProducts', 'Deliverables') IS NULL
+                    ALTER TABLE IndustryProducts ADD Deliverables NVARCHAR(4000) NULL;
+                IF COL_LENGTH('IndustryProducts', 'HourlyRate') IS NULL
+                    ALTER TABLE IndustryProducts ADD HourlyRate DECIMAL(18,2) NULL;
+                IF COL_LENGTH('IndustryProducts', 'DeploymentType') IS NULL
+                    ALTER TABLE IndustryProducts ADD DeploymentType NVARCHAR(100) NULL;
+                IF COL_LENGTH('IndustryProducts', 'UserLimit') IS NULL
+                    ALTER TABLE IndustryProducts ADD UserLimit NVARCHAR(100) NULL;
+                IF COL_LENGTH('IndustryProducts', 'Integrations') IS NULL
+                    ALTER TABLE IndustryProducts ADD Integrations NVARCHAR(1000) NULL;
+                IF COL_LENGTH('IndustryProducts', 'LicenseType') IS NULL
+                    ALTER TABLE IndustryProducts ADD LicenseType NVARCHAR(50) NULL;
+
+                IF OBJECT_ID(N'IndustryCatalogSeeds', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE IndustryCatalogSeeds (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        OwnerKey INT NOT NULL,
+                        SeededAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+                    );
+                    CREATE UNIQUE INDEX IX_IndustryCatalogSeeds_OwnerKey ON IndustryCatalogSeeds (OwnerKey);
+                END
             ");
 
             db.Database.ExecuteSqlRaw(@"
