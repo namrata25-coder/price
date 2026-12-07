@@ -1,4 +1,4 @@
-using CrmLeadManagement.Models;
+﻿using CrmLeadManagement.Models;
 using CrmLeadManagement.Models.Dtos;
 using CrmLeadManagement.Filters;
 using CrmLeadManagement.Security;
@@ -182,7 +182,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 });
 
 // Lets the static LeadStore/SettingsStore classes reach the current request's
-// AppDbContext without changing every controller's constructor — see DbAccessor.cs.
+// AppDbContext without changing every controller's constructor â€” see DbAccessor.cs.
 builder.Services.AddHttpContextAccessor();
 
 // Authentication: Cookie scheme for browser sessions + Bearer scheme for API/mobile
@@ -267,7 +267,7 @@ builder.Services.AddControllersWithViews(options =>
     .AddJsonOptions(options =>
     {
         // Keep API responses readable (PascalCase already matches the model properties,
-        // this just avoids surprises if a client sends camelCase — it's accepted either way).
+        // this just avoids surprises if a client sends camelCase â€” it's accepted either way).
         options.JsonSerializerOptions.PropertyNamingPolicy = null;
         options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
     });
@@ -663,6 +663,8 @@ using (var scope = app.Services.CreateScope())
 
                 IF OBJECT_ID(N'IndustryCatalogSeeds', N'U') IS NULL
                 BEGIN 
+                IF OBJECT_ID(N'IndustryCatalogSeeds', N'U') IS NULL
+                BEGIN
                     CREATE TABLE IndustryCatalogSeeds (
                         Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         OwnerKey INT NOT NULL,

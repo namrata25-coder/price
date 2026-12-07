@@ -1,4 +1,4 @@
-namespace CrmLeadManagement.Models;
+﻿namespace CrmLeadManagement.Models;
 
 /// <summary>
 /// An industry category on the Industry Management page (Hospital, Tourism, Salon, ...).
@@ -38,7 +38,7 @@ public class IndustryProduct
 
     public string Name { get; set; } = "";
     /// <summary>Product Type / Service Type / Software Category, depending on Kind.</summary>
-    public string ProductType { get; set; } = "";
+    public string ProductType { get; set; } = "";       // Website / Mobile App / Software / any custom type
     public string? ShortDescription { get; set; }
     public string? FullDescription { get; set; }
     public string? Features { get; set; }               // one per line

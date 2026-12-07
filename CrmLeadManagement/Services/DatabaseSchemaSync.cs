@@ -1,4 +1,4 @@
-using System.Data.Common;
+﻿using System.Data.Common;
 using Microsoft.Extensions.Logging;
 
 namespace CrmLeadManagement.Services;
@@ -1068,7 +1068,7 @@ public static class DatabaseSchemaSync
             ""PlatformName"" text NOT NULL,
             ""SupportEmail"" text,
             ""SupportPhone"" text,
-            ""CurrencySymbol"" text NOT NULL DEFAULT '₹',
+            ""CurrencySymbol"" text NOT NULL DEFAULT 'â‚¹',
             ""CurrencyCode"" text NOT NULL DEFAULT 'INR',
             ""DefaultTrialDays"" integer NOT NULL DEFAULT 14,
             ""DefaultTrialMaxLeads"" integer NOT NULL DEFAULT 100,
