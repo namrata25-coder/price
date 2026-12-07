@@ -284,7 +284,6 @@ public class AppDbContext : DbContext
             product.Property(p => p.PricingDetails).HasMaxLength(2000);
             product.Property(p => p.Status).IsRequired().HasMaxLength(20);
             product.Property(p => p.CustomFieldsJson).HasMaxLength(8000);
-<<<<<<< HEAD
             product.Property(p => p.Kind).IsRequired().HasMaxLength(20);
             product.Property(p => p.DeliveryTime).HasMaxLength(100);
             product.Property(p => p.SupportPeriod).HasMaxLength(100);
@@ -294,8 +293,6 @@ public class AppDbContext : DbContext
             product.Property(p => p.UserLimit).HasMaxLength(100);
             product.Property(p => p.Integrations).HasMaxLength(1000);
             product.Property(p => p.LicenseType).HasMaxLength(50);
-=======
->>>>>>> 915399b (update)
             product.HasIndex(p => p.IndustryCategoryId);
             product.HasIndex(p => p.AdminId);
         });

@@ -33,17 +33,12 @@ public class IndustryProduct
     public int IndustryCategoryId { get; set; }
     public IndustryCategory? IndustryCategory { get; set; }
 
-<<<<<<< HEAD
     /// <summary>Product, Service or CustomSoftware (see IndustryItemKinds).</summary>
     public string Kind { get; set; } = IndustryItemKinds.Product;
 
     public string Name { get; set; } = "";
     /// <summary>Product Type / Service Type / Software Category, depending on Kind.</summary>
     public string ProductType { get; set; } = "";
-=======
-    public string Name { get; set; } = "";
-    public string ProductType { get; set; } = "";       // Website / Mobile App / Software / any custom type
->>>>>>> 915399b (update)
     public string? ShortDescription { get; set; }
     public string? FullDescription { get; set; }
     public string? Features { get; set; }               // one per line
@@ -60,7 +55,6 @@ public class IndustryProduct
     public string? PricingDetails { get; set; }
     public string Status { get; set; } = "Active";      // Active / Inactive / Draft
     public string? CustomFieldsJson { get; set; }       // extra label/value fields added by the user
-<<<<<<< HEAD
 
     // Service / Custom Software specific
     public string? DeliveryTime { get; set; }           // Service: delivery time, Custom Software: development timeline
@@ -72,8 +66,6 @@ public class IndustryProduct
     public string? UserLimit { get; set; }              // Custom Software
     public string? Integrations { get; set; }           // Custom Software, comma separated
     public string? LicenseType { get; set; }            // Custom Software
-=======
->>>>>>> 915399b (update)
     public int SortOrder { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -93,7 +85,6 @@ public class IndustryCustomField
     public string Value { get; set; } = "";
 }
 
-<<<<<<< HEAD
 public static class IndustryItemKinds
 {
     public const string Product = "Product";
@@ -110,13 +101,10 @@ public static class IndustryItemKinds
     };
 }
 
-=======
->>>>>>> 915399b (update)
 public static class IndustryCatalogDefaults
 {
     public static readonly string[] ProductTypes = { "Website", "Mobile App", "Software", "Custom" };
 
-<<<<<<< HEAD
     public static readonly string[] ServiceTypes =
     {
         "Web Development", "App Development", "UI/UX Design", "SEO & Digital Marketing",
@@ -137,8 +125,6 @@ public static class IndustryCatalogDefaults
     public static readonly string[] LicenseTypes =
         { "One-time License", "Subscription", "Per User", "Source Code Ownership" };
 
-=======
->>>>>>> 915399b (update)
     public static readonly string[] PricingTypes =
         { "Fixed", "Starting From", "Subscription", "One-time + AMC", "Custom Quote" };
 
