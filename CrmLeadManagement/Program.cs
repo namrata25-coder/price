@@ -327,6 +327,7 @@ builder.Services.AddSwaggerGen(options =>
 
     options.CustomSchemaIds(type => type.FullName);
     options.ResolveConflictingActions(apiDescriptions => apiDescriptions.First());
+    options.OperationFilter<CrmLeadManagement.Services.AppServiceRequestMediaTypesOperationFilter>();
 
     var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
     var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);

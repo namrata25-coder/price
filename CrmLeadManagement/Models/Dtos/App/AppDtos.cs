@@ -2,6 +2,11 @@ using System.Text.Json.Serialization;
 
 namespace CrmLeadManagement.Models.Dtos.App;
 
+/// <summary>Pricing and delivery-time options available for app service requests.</summary>
+public sealed record AppServiceOptionsDto(
+    IReadOnlyList<string> PricingRanges,
+    IReadOnlyList<string> DeliveryTimes);
+
 /// <summary>
 /// Uniform envelope for successful REST API responses.
 /// </summary>

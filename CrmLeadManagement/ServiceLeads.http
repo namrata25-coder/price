@@ -3,6 +3,27 @@
 @serviceId = 1
 @leadId = LD-1001
 
+### Get available app-service pricing and delivery options
+GET {{baseUrl}}/api/v1/app/services/options
+Authorization: Bearer {{accessToken}}
+
+### Create an app service using JSON
+POST {{baseUrl}}/api/v1/app/services
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "projectName": "CRM Mobile App",
+  "category": "Software",
+  "type": "App",
+  "description": "A mobile CRM application for managing customer relationships.",
+  "features": "Lead management, reporting, notifications",
+  "price": 12000,
+  "pricingRange": "10000 - 15000",
+  "deliveryTime": "3-4 weeks",
+  "demoLink": "https://example.com/demo"
+}
+
 ### List service leads visible to the authenticated user
 GET {{baseUrl}}/api/leads/service
 Authorization: Bearer {{accessToken}}

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Models.Dtos.App;
 using CrmLeadManagement.Security;
@@ -30,6 +31,29 @@ public class AppServiceController : ControllerBase
         _db = db;
         _logger = logger;
         _env = env;
+    }
+
+    /// <summary>Returns the current user's available pricing-range and delivery-time options.</summary>
+    [HttpGet("options")]
+    public async Task<IActionResult> GetOptions(CancellationToken cancellationToken)
+    {
+        if (!CanPerform("View"))
+            return Forbidden("You do not have permission to view service options.");
+
+        await EnsureDefaultServiceOptionsAsync(cancellationToken);
+        var options = await ProductDataScope.ServiceOptions(_db, CurrentUser())
+            .AsNoTracking()
+            .Where(option =>
+                option.Category == ServiceOptionCategories.PricingRange ||
+                option.Category == ServiceOptionCategories.DeliveryTime)
+            .ToListAsync(cancellationToken);
+
+        var response = new AppServiceOptionsDto(
+            GetOptionValues(options, ServiceOptionCategories.PricingRange),
+            GetOptionValues(options, ServiceOptionCategories.DeliveryTime));
+        return Ok(AppApiResponse<AppServiceOptionsDto>.Ok(
+            response,
+            "Service options retrieved successfully."));
     }
 
     /// <summary>
@@ -147,16 +171,16 @@ public class AppServiceController : ControllerBase
         if (input == null) return BadRequest(AppApiErrorResponse.Fail("Request body is required."));
 
         NormalizeInputDemoLink(input);
-        var model = new PortfolioServiceInputModel
+        var model = new AppServiceValidationModel
         {
             ProjectName = input.ProjectName ?? "",
             Type = input.Type ?? "",
             Description = input.Description ?? "",
             Features = input.Features ?? "",
-            Price = input.Price ?? 0m,
+            Price = input.Price,
             DemoLink = input.DemoLink
         };
-        if (!TryValidateModel(model)) return ValidationFailure();
+        if (!TryValidateModel(model) || model.Price is null) return ValidationFailure();
 
         var file = PortfolioImageHelper.PickFile(input.Image, input.File, Request);
         var imageError = PortfolioImageHelper.ValidateImage(file);
@@ -175,7 +199,9 @@ public class AppServiceController : ControllerBase
             Type = model.Type.Trim(),
             Description = model.Description.Trim(),
             Features = CleanFeatures(model.Features),
-            Price = model.Price,
+            Price = model.Price.Value,
+            PricingRange = CleanOptional(input.PricingRange),
+            DeliveryTime = CleanOptional(input.DeliveryTime),
             DemoLink = string.IsNullOrWhiteSpace(model.DemoLink) ? null : model.DemoLink.Trim(),
             ImagePath = imagePath
         };
@@ -227,6 +253,10 @@ public class AppServiceController : ControllerBase
             service.Features = CleanFeatures(input.Features);
         if (input.Price.HasValue && input.Price.Value >= 0)
             service.Price = input.Price.Value;
+        if (input.PricingRange != null)
+            service.PricingRange = CleanOptional(input.PricingRange);
+        if (input.DeliveryTime != null)
+            service.DeliveryTime = CleanOptional(input.DeliveryTime);
         if (input.DemoLink != null)
             service.DemoLink = string.IsNullOrWhiteSpace(input.DemoLink) ? null : input.DemoLink.Trim();
 
@@ -309,6 +339,9 @@ public class AppServiceController : ControllerBase
     private static string CleanFeatures(string features) =>
         string.Join("\n", SplitFeatures(features));
 
+    private static string? CleanOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private static List<string> SplitFeatures(string? features) =>
         (features ?? "")
             .Split('\n')
@@ -327,10 +360,94 @@ public class AppServiceController : ControllerBase
         Features = service.Features,
         FeatureList = SplitFeatures(service.Features),
         Price = service.Price,
+        PricingRange = service.PricingRange,
+        DeliveryTime = service.DeliveryTime,
         DemoLink = service.DemoLink,
         ImagePath = service.ImagePath,
         ImageUrl = PortfolioImageHelper.ToImageUrl(Request, service.ImagePath)
     };
+
+    private async Task EnsureDefaultServiceOptionsAsync(CancellationToken cancellationToken)
+    {
+        if (await _db.ServiceOptions.AnyAsync(option => option.AdminId == null, cancellationToken))
+            return;
+
+        foreach (var (category, values) in ServiceOptionCategories.Defaults)
+        {
+            for (var index = 0; index < values.Length; index++)
+            {
+                _db.ServiceOptions.Add(new ServiceOption
+                {
+                    AdminId = null,
+                    Category = category,
+                    Value = values[index],
+                    SortOrder = index + 1
+                });
+            }
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static IReadOnlyList<string> GetOptionValues(
+        IEnumerable<ServiceOption> options,
+        string category) =>
+        options
+            .Where(option => option.Category == category)
+            .OrderBy(option => option.AdminId.HasValue ? 1 : 0)
+            .ThenBy(option => option.SortOrder)
+            .ThenBy(option => option.Value)
+            .Select(option => option.Value)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private sealed class AppServiceValidationModel : IValidatableObject
+    {
+        [Required(ErrorMessage = "Project name is required.")]
+        [StringLength(200)]
+        public string ProjectName { get; init; } = "";
+
+        [Required(ErrorMessage = "Select a service type.")]
+        [RegularExpression("^(Web|App)$", ErrorMessage = "Select Web or App.")]
+        public string Type { get; init; } = "";
+
+        [Required(ErrorMessage = "Description is required.")]
+        [StringLength(4000)]
+        public string Description { get; init; } = "";
+
+        [Required(ErrorMessage = "At least one feature is required.")]
+        [StringLength(4000)]
+        public string Features { get; init; } = "";
+
+        [Required(ErrorMessage = "Price is required.")]
+        [Range(typeof(decimal), "0", "9999999999999999.99", ErrorMessage = "Price must be 0 or more.")]
+        public decimal? Price { get; init; }
+
+        [StringLength(2048)]
+        public string? DemoLink { get; init; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (!string.IsNullOrWhiteSpace(DemoLink))
+            {
+                var link = DemoLink.Trim();
+                if (!link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                    !link.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    link = "https://" + link;
+                }
+
+                if (!Uri.TryCreate(link, UriKind.Absolute, out var uri) ||
+                    (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                    !uri.Host.Contains('.'))
+                {
+                    yield return new ValidationResult(
+                        "Enter a valid demo URL, e.g. www.example.com/demo",
+                        new[] { nameof(DemoLink) });
+                }
+            }
+        }
+    }
 }
 
 public class AppServiceInputModel
@@ -341,6 +458,10 @@ public class AppServiceInputModel
     public string? Description { get; set; }
     public string? Features { get; set; }
     public decimal? Price { get; set; }
+    [StringLength(100)]
+    public string? PricingRange { get; set; }
+    [StringLength(100)]
+    public string? DeliveryTime { get; set; }
     public string? DemoLink { get; set; }
     public string? ImagePath { get; set; }
     public IFormFile? Image { get; set; }
@@ -357,6 +478,8 @@ public class AppServiceDto
     public string Features { get; set; } = "";
     public List<string> FeatureList { get; set; } = new();
     public decimal Price { get; set; }
+    public string? PricingRange { get; set; }
+    public string? DeliveryTime { get; set; }
     public string? DemoLink { get; set; }
     public string? ImagePath { get; set; }
     public string? ImageUrl { get; set; }
