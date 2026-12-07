@@ -79,6 +79,12 @@ public class AppDbContext : DbContext
         var lead = modelBuilder.Entity<Lead>();
         lead.HasKey(l => l.Id);
         lead.HasIndex(l => l.LeadId).IsUnique();
+        lead.Property(l => l.Address).HasMaxLength(500);
+        lead.Property(l => l.City).HasMaxLength(200);
+        lead.Property(l => l.State).HasMaxLength(200);
+        lead.Property(l => l.Country).HasMaxLength(200);
+        lead.HasIndex(l => l.ProductId);
+        lead.HasIndex(l => l.ServiceId);
 
         lead.OwnsMany(l => l.CallHistory,       b => b.WithOwner().HasForeignKey("LeadId_FK"));
         lead.OwnsMany(l => l.FollowUps,         b => b.WithOwner().HasForeignKey("LeadId_FK"));
@@ -278,6 +284,7 @@ public class AppDbContext : DbContext
             product.Property(p => p.PricingDetails).HasMaxLength(2000);
             product.Property(p => p.Status).IsRequired().HasMaxLength(20);
             product.Property(p => p.CustomFieldsJson).HasMaxLength(8000);
+<<<<<<< HEAD
             product.Property(p => p.Kind).IsRequired().HasMaxLength(20);
             product.Property(p => p.DeliveryTime).HasMaxLength(100);
             product.Property(p => p.SupportPeriod).HasMaxLength(100);
@@ -287,6 +294,8 @@ public class AppDbContext : DbContext
             product.Property(p => p.UserLimit).HasMaxLength(100);
             product.Property(p => p.Integrations).HasMaxLength(1000);
             product.Property(p => p.LicenseType).HasMaxLength(50);
+=======
+>>>>>>> 915399b (update)
             product.HasIndex(p => p.IndustryCategoryId);
             product.HasIndex(p => p.AdminId);
         });

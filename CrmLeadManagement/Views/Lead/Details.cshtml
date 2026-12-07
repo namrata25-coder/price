@@ -10,6 +10,49 @@
     var latestCall = lead.CallHistory.Count > 0 ? lead.CallHistory[^1] : null;
     var latestFollowUp = lead.FollowUps.Count > 0 ? lead.FollowUps[^1] : null;
     var latestVisit = lead.Visits.Count > 0 ? lead.Visits[^1] : null;
+    var productFields = ViewBag.ProductFields as IReadOnlyList<CrmLeadManagement.Models.ProductLeadDetailField>
+        ?? Array.Empty<CrmLeadManagement.Models.ProductLeadDetailField>();
+    var serviceFields = ViewBag.ServiceFields as IReadOnlyList<CrmLeadManagement.Models.ServiceLeadDetailField>
+        ?? Array.Empty<CrmLeadManagement.Models.ServiceLeadDetailField>();
+    var activityHistory = new List<(string Date, string Time, string Type, string Details, string Employee)>();
+    activityHistory.AddRange(lead.CallHistory.Select(call => (
+        call.CallDate ?? "",
+        call.CallTime ?? "",
+        "Call",
+        string.Join(" | ", new[] { call.CallType, call.CallStatus, call.Duration, call.Notes }
+            .Where(value => !string.IsNullOrWhiteSpace(value))),
+        call.Employee ?? lead.AssignedTo ?? "")));
+    activityHistory.AddRange(lead.FollowUps.Select(followUp => (
+        followUp.FollowUpDate ?? "",
+        followUp.FollowUpTime ?? "",
+        "Follow-up",
+        string.Join(" | ", new[] { followUp.FollowUpType, followUp.Status, followUp.Remarks }
+            .Where(value => !string.IsNullOrWhiteSpace(value))),
+        followUp.AssignedEmployee ?? "")));
+    activityHistory.AddRange(lead.AssignmentHistory.Select(assignment => (
+        assignment.AssignmentDate ?? "",
+        "",
+        "Assignment",
+        assignment.Remarks ?? "",
+        assignment.AssignedEmployee ?? "")));
+    activityHistory.AddRange(lead.Requirements.Select(requirement => (
+        requirement.ExpectedDate ?? "",
+        "",
+        "Requirement",
+        string.Join(" | ", new[] { requirement.Title, requirement.Status, requirement.Description, requirement.Remarks }
+            .Where(value => !string.IsNullOrWhiteSpace(value))),
+        "")));
+    activityHistory.AddRange(lead.Visits.Select(visit => (
+        visit.VisitDate ?? "",
+        visit.VisitTime ?? "",
+        "Visit",
+        string.Join(" | ", new[] { visit.VisitLocation, visit.Outcome, visit.Conversation, visit.Remarks }
+            .Where(value => !string.IsNullOrWhiteSpace(value))),
+        visit.Employee ?? "")));
+    activityHistory = activityHistory
+        .OrderByDescending(item => item.Date, StringComparer.Ordinal)
+        .ThenByDescending(item => item.Time, StringComparer.Ordinal)
+        .ToList();
 }
 
 <div class="breadcrumb-row">
@@ -40,27 +83,146 @@
     </div>
 </div>
 
-<!-- ============ TABS: Call | Follow-up | Requirement | Assign/Re-assign | Finance | Visit ============ -->
+<!-- ============ TABS: Call | Follow-up | History | Visit ============ -->
 <div class="tabs-bar" role="tablist">
-    <button type="button" class="tab-btn" data-tab="call" onclick="switchLeadTab('call')">
+    <button type="button" class="tab-btn" data-tab="call" onclick="switchLeadTab('call', true)">
         <i class="bi bi-telephone-fill"></i> Call
     </button>
-    <button type="button" class="tab-btn" data-tab="followup" onclick="switchLeadTab('followup')">
+    <button type="button" class="tab-btn" data-tab="followup" onclick="switchLeadTab('followup', true)">
         <i class="bi bi-calendar-check-fill"></i> Follow-up
     </button>
-    <button type="button" class="tab-btn" data-tab="requirement" onclick="switchLeadTab('requirement')">
-        <i class="bi bi-clipboard-check"></i> Requirement
+    <button type="button" class="tab-btn" data-tab="history" onclick="switchLeadTab('history', true)">
+        <i class="bi bi-clock-history"></i> History
     </button>
-    <button type="button" class="tab-btn" data-tab="assign" onclick="switchLeadTab('assign')">
-        <i class="bi bi-person-gear"></i> Assign / Re-assign
-    </button>
-    <button type="button" class="tab-btn" data-tab="finance" onclick="switchLeadTab('finance')">
-        <i class="bi bi-cash-coin"></i> Finance
-    </button>
-    <button type="button" class="tab-btn" data-tab="visit" onclick="switchLeadTab('visit')">
+    <button type="button" class="tab-btn" data-tab="visit" onclick="switchLeadTab('visit', true)">
         <i class="bi bi-geo-alt-fill"></i> Visit
     </button>
+    <button type="button" class="tab-btn" data-tab="requirement" onclick="switchLeadTab('requirement', true)">
+        <i class="bi bi-clipboard-check"></i> Requirement
+    </button>
+    <button type="button" class="tab-btn" data-tab="assign" onclick="switchLeadTab('assign', true)">
+        <i class="bi bi-person-gear"></i> Assign / Re-assign
+    </button>
+    <button type="button" class="tab-btn" data-tab="finance" onclick="switchLeadTab('finance', true)">
+        <i class="bi bi-cash-coin"></i> Finance
+    </button>
 </div>
+
+@if (lead.ProductId.HasValue)
+{
+    <div class="panel" style="margin-bottom:22px;">
+        <div class="panel-header">
+            <div>
+                <h2>Product Lead Details</h2>
+                <div class="hint">Lead ID: @lead.LeadId</div>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="info-grid">
+                <div class="info-item"><div class="lbl">LEAD NAME</div><div class="val">@lead.LeadName</div></div>
+                <div class="info-item"><div class="lbl">COMPANY NAME</div><div class="val">@lead.CompanyName</div></div>
+                <div class="info-item"><div class="lbl">MOBILE NUMBER</div><div class="val">@lead.MobileNumber</div></div>
+                <div class="info-item"><div class="lbl">EMAIL</div><div class="val">@lead.Email</div></div>
+                <div class="info-item"><div class="lbl">ADDRESS</div><div class="val">@lead.Address</div></div>
+                <div class="info-item"><div class="lbl">CITY</div><div class="val">@lead.City</div></div>
+                <div class="info-item"><div class="lbl">STATE</div><div class="val">@lead.State</div></div>
+                <div class="info-item"><div class="lbl">COUNTRY</div><div class="val">@lead.Country</div></div>
+                <div class="info-item"><div class="lbl">LEAD SOURCE</div><div class="val">@lead.Source</div></div>
+                <div class="info-item"><div class="lbl">LEAD STATUS</div><div class="val">@lead.LeadStatus</div></div>
+                <div class="info-item"><div class="lbl">ASSIGNED TO</div><div class="val">@lead.AssignedTo</div></div>
+                <div class="info-item"><div class="lbl">CREATED DATE</div><div class="val">@lead.CreatedDate</div></div>
+                <div class="info-item full"><div class="lbl">REMARKS</div><div class="val">@lead.Remarks</div></div>
+            </div>
+        </div>
+    </div>
+    <div class="panel" style="margin-bottom:22px;">
+        <div class="panel-header">
+            <div>
+                <h2>Associated Product Details</h2>
+                <div class="hint">Product ID: @lead.ProductId</div>
+            </div>
+            <a asp-controller="Product" asp-action="Details" asp-route-id="@lead.ProductId" class="btn btn-ghost btn-sm">
+                View Product
+            </a>
+        </div>
+        <div class="panel-body">
+            <div class="info-grid">
+                @foreach (var field in productFields)
+                {
+                    <div class="info-item @(field.Name is nameof(ProductInputModel.Description) or nameof(ProductInputModel.Features) ? "full" : "")">
+                        <div class="lbl">@field.Label</div>
+                        <div class="val" style="white-space:pre-wrap;overflow-wrap:anywhere;">
+                            @if (!string.IsNullOrWhiteSpace(field.FileUrl))
+                            {
+                                <a href="@field.FileUrl" target="_blank" rel="noopener noreferrer">@field.Value</a>
+                            }
+                            else
+                            {
+                                @(string.IsNullOrWhiteSpace(field.Value) ? "—" : field.Value)
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+else if (lead.ServiceId.HasValue)
+{
+    <div class="panel" style="margin-bottom:22px;">
+        <div class="panel-header">
+            <div>
+                <h2>Service Lead Details</h2>
+                <div class="hint">Lead ID: @lead.LeadId</div>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="info-grid">
+                <div class="info-item"><div class="lbl">LEAD NAME</div><div class="val">@lead.LeadName</div></div>
+                <div class="info-item"><div class="lbl">COMPANY NAME</div><div class="val">@lead.CompanyName</div></div>
+                <div class="info-item"><div class="lbl">MOBILE NUMBER</div><div class="val">@lead.MobileNumber</div></div>
+                <div class="info-item"><div class="lbl">EMAIL</div><div class="val">@lead.Email</div></div>
+                <div class="info-item"><div class="lbl">ADDRESS</div><div class="val">@lead.Address</div></div>
+                <div class="info-item"><div class="lbl">CITY</div><div class="val">@lead.City</div></div>
+                <div class="info-item"><div class="lbl">STATE</div><div class="val">@lead.State</div></div>
+                <div class="info-item"><div class="lbl">COUNTRY</div><div class="val">@lead.Country</div></div>
+                <div class="info-item"><div class="lbl">LEAD SOURCE</div><div class="val">@lead.Source</div></div>
+                <div class="info-item"><div class="lbl">LEAD STATUS</div><div class="val">@lead.LeadStatus</div></div>
+                <div class="info-item"><div class="lbl">ASSIGNED TO</div><div class="val">@lead.AssignedTo</div></div>
+                <div class="info-item"><div class="lbl">CREATED DATE</div><div class="val">@lead.CreatedDate</div></div>
+                <div class="info-item full"><div class="lbl">REMARKS</div><div class="val">@lead.Remarks</div></div>
+            </div>
+        </div>
+    </div>
+    <div class="panel" style="margin-bottom:22px;">
+        <div class="panel-header">
+            <div>
+                <h2>Associated Service Details</h2>
+                <div class="hint">Service ID: @lead.ServiceId</div>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="info-grid">
+                @foreach (var field in serviceFields)
+                {
+                    <div class="info-item @(field.Name is nameof(PortfolioServiceInputModel.Description) or nameof(PortfolioServiceInputModel.Features) ? "full" : "")">
+                        <div class="lbl">@field.Label</div>
+                        <div class="val" style="white-space:pre-wrap;overflow-wrap:anywhere;">
+                            @if (!string.IsNullOrWhiteSpace(field.FileUrl))
+                            {
+                                <a href="@field.FileUrl" target="_blank" rel="noopener noreferrer">@field.Value</a>
+                            }
+                            else
+                            {
+                                @(string.IsNullOrWhiteSpace(field.Value) ? "—" : field.Value)
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
 
 <!-- ============ TAB CONTENT (only one panel visible at a time) ============ -->
 <div class="panel" style="margin-bottom:22px;">
@@ -190,6 +352,45 @@
                     </table>
                 </div>
             </div>
+        </div>
+
+        <div class="tab-panel" id="tab-history">
+            <div class="section-title">Activity History</div>
+            @if (activityHistory.Count == 0)
+            {
+                <div class="empty-state">
+                    <i class="bi bi-clock-history"></i>
+                    <p>No activity history recorded for this lead.</p>
+                </div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Time</th>
+                                <th>Activity</th>
+                                <th>Details</th>
+                                <th>Employee</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in activityHistory)
+                            {
+                                <tr>
+                                    <td>@(string.IsNullOrWhiteSpace(entry.Date) ? "--" : entry.Date)</td>
+                                    <td>@(string.IsNullOrWhiteSpace(entry.Time) ? "--" : entry.Time)</td>
+                                    <td>@entry.Type</td>
+                                    <td style="max-width:420px;white-space:pre-wrap;">@(string.IsNullOrWhiteSpace(entry.Details) ? "--" : entry.Details)</td>
+                                    <td>@(string.IsNullOrWhiteSpace(entry.Employee) ? "--" : entry.Employee)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
         </div>
 
         <!-- ============ REQUIREMENT TAB — Add Requirement (with image) + saved list ============ -->
@@ -861,7 +1062,8 @@
     }
 </datalist>
 
-<!-- ============ LEAD INFORMATION — immediately below the tab content ============ -->
+@if (!lead.ProductId.HasValue)
+{
 <div class="panel" style="margin-bottom:22px;">
     <div class="panel-header">
         <div>
@@ -875,7 +1077,6 @@
             <div class="info-item"><div class="lbl">COMPANY NAME</div><div class="val">@lead.CompanyName</div></div>
             <div class="info-item"><div class="lbl">MOBILE NUMBER</div><div class="val">@lead.MobileNumber</div></div>
             <div class="info-item"><div class="lbl">EMAIL</div><div class="val">@lead.Email</div></div>
-            <div class="info-item"><div class="lbl">DESIGNATION</div><div class="val muted">@lead.Designation</div></div>
             <div class="info-item"><div class="lbl">LOCATION</div><div class="val muted">@lead.Location</div></div>
             <div class="info-item"><div class="lbl">LEAD SOURCE</div><div class="val muted">@lead.Source</div></div>
             <div class="info-item"><div class="lbl">LEAD STATUS</div><div class="val">@Html.Raw(StatusBadge(lead.LeadStatus))</div></div>
@@ -890,54 +1091,6 @@
         </div>
     </div>
 </div>
-
-@if (lead.Visits.Count > 0)
-{
-    <div class="panel">
-        <div class="panel-header">
-            <div>
-                <h2>Visit History</h2>
-                <div class="hint">Complete record of in-person visits for this lead</div>
-            </div>
-        </div>
-        <div class="panel-body">
-            <div class="table-wrap">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Visit Date</th><th>Visit Time</th><th>Visit Location</th><th>Salesperson</th>
-                            <th>Conversation</th><th>Result / Outcome</th><th>Remarks</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var v in lead.Visits)
-                        {
-                            <tr>
-                                <td>@v.VisitDate</td>
-                                <td>@v.VisitTime</td>
-                                <td style="max-width:220px;">@v.VisitLocation</td>
-                                <td>@v.Employee</td>
-                                <td style="max-width:260px;">@v.Conversation</td>
-                                <td>
-                                    @{
-                                        var outCls = v.Outcome switch
-                                        {
-                                            "Interested" => "st-qualified",
-                                            "Deal Closed" => "st-won",
-                                            "Not Interested" => "st-lost",
-                                            _ => "st-proposalsent"
-                                        };
-                                    }
-                                    <span class="badge-status @outCls">@v.Outcome</span>
-                                </td>
-                                <td style="max-width:220px;">@v.Remarks</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
 }
 
 <!-- ============ ADD CALL DETAIL MODAL ============ -->

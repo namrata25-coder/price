@@ -1,0 +1,64 @@
+@baseUrl = http://localhost:5000
+@token = replace-with-access-token
+@productId = 1005
+@leadId = LD-1009
+
+### List product leads visible to the authenticated user
+GET {{baseUrl}}/api/leads/product
+Authorization: Bearer {{token}}
+
+### Get a product lead including its saved product snapshot
+GET {{baseUrl}}/api/leads/product/{{leadId}}
+Authorization: Bearer {{token}}
+
+### Create a product lead from a visible saved product
+POST {{baseUrl}}/api/leads/product
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": {{productId}},
+  "productPlanIndex": 0,
+  "productPricingIndex": 0,
+  "leadName": "Aarav Mehta",
+  "designation": "Operations Manager",
+  "mobileNumber": "+91 98765 43210",
+  "email": "aarav@example.com",
+  "companyName": "Example Industries",
+  "address": "12 Market Road",
+  "city": "Pune",
+  "state": "Maharashtra",
+  "country": "India",
+  "source": "Website",
+  "leadStatus": "New",
+  "assignedTo": "Ananya Sharma",
+  "remarks": "Interested in a product demonstration."
+}
+
+### Update a product lead and refresh its product snapshot
+PUT {{baseUrl}}/api/leads/product/{{leadId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": {{productId}},
+  "productPlanIndex": 0,
+  "productPricingIndex": 0,
+  "leadName": "Aarav Mehta",
+  "designation": "Operations Manager",
+  "mobileNumber": "+91 98765 43210",
+  "email": "aarav@example.com",
+  "companyName": "Example Industries",
+  "address": "12 Market Road",
+  "city": "Pune",
+  "state": "Maharashtra",
+  "country": "India",
+  "source": "Website",
+  "leadStatus": "Contacted",
+  "assignedTo": "Ananya Sharma",
+  "remarks": "Demo scheduled."
+}
+
+### Delete a product lead without deleting its product
+DELETE {{baseUrl}}/api/leads/product/{{leadId}}
+Authorization: Bearer {{token}}

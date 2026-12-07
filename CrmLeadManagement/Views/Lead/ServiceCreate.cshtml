@@ -1,0 +1,268 @@
+@model CrmLeadManagement.Models.ServiceLeadFormViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Add Service Lead";
+    var sources = LookupData.Sources;
+    var statuses = LookupData.Statuses;
+    var employees = LookupData.Employees;
+    var taxesJson = JsonSerializer.Serialize(Model.Taxes.Select(tax => new { tax.Id, tax.TaxRate }));
+}
+
+<style>
+    .service-lead-fields { display:grid;grid-template-columns:1fr;gap:14px; }
+    .service-lead-value { padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;background:#f8fafc;white-space:pre-wrap;overflow-wrap:anywhere; }
+    .service-lead-multi { position:relative; }
+    .service-lead-multi > summary { list-style:none;cursor:pointer;width:100%;padding:9px 32px 9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;font-size:13px;background:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative; }
+    .service-lead-multi > summary::-webkit-details-marker { display:none; }
+    .service-lead-multi > summary::after { content:"\25BE";position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--ink-500); }
+    .service-lead-multi[open] > summary { border-color:var(--brand-600); }
+    .service-lead-multi-panel { position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 24px rgba(15,23,42,.12);max-height:240px;overflow:auto;padding:6px; }
+    .service-lead-multi-panel label { display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;font-size:13px;cursor:pointer;margin:0; }
+    .service-lead-multi-panel label:hover { background:#f1f5f9; }
+</style>
+
+<div class="breadcrumb-row">
+    <a asp-controller="Home" asp-action="Index">Home</a><span class="sep">/</span>
+    <a asp-controller="Service" asp-action="Details" asp-route-id="@Model.Service.Id">@Model.Service.ProjectName</a><span class="sep">/</span>
+    <span class="current">Add Service Lead</span>
+</div>
+
+<div class="page-head">
+    <div>
+        <h1>Add Lead for @Model.Service.ProjectName</h1>
+        <p>Enter lead details. Service fields are loaded from the saved service.</p>
+    </div>
+    <a asp-controller="Service" asp-action="Details" asp-route-id="@Model.Service.Id" class="btn btn-ghost btn-sm">
+        <i class="bi bi-arrow-left"></i> Back to Service
+    </a>
+</div>
+
+<div class="panel">
+    <div class="panel-body">
+        <form asp-controller="Lead" asp-action="ServiceCreate" method="post">
+            @Html.AntiForgeryToken()
+            <input asp-for="Input.ServiceId" type="hidden" />
+            <div asp-validation-summary="All" class="text-danger" style="margin-bottom:16px;"></div>
+
+            <div class="section-title">Normal Lead Details</div>
+            <div class="service-lead-fields">
+                <div class="form-field">
+                    <label asp-for="Input.LeadName">Lead Name <span class="req">*</span></label>
+                    <input asp-for="Input.LeadName" required maxlength="200" placeholder="Full name" />
+                    <span asp-validation-for="Input.LeadName" class="text-danger"></span>
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.MobileNumber">Mobile Number <span class="req">*</span></label>
+                    <input asp-for="Input.MobileNumber" required type="tel" maxlength="50" placeholder="+91 98765 43210" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.Email">Email <span class="req">*</span></label>
+                    <input asp-for="Input.Email" required type="email" maxlength="200" placeholder="name@company.com" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.CompanyName">Company Name <span class="req">*</span></label>
+                    <input asp-for="Input.CompanyName" required maxlength="200" placeholder="Company name" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.Address">Address</label>
+                    <input asp-for="Input.Address" maxlength="500" placeholder="Street address" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.City">City</label>
+                    <input asp-for="Input.City" maxlength="200" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.State">State</label>
+                    <input asp-for="Input.State" maxlength="200" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.Country">Country</label>
+                    <input asp-for="Input.Country" maxlength="200" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.Source">Lead Source <span class="req">*</span></label>
+                    <select asp-for="Input.Source" required>
+                        @foreach (var source in sources)
+                        {
+                            <option value="@source">@source</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.LeadStatus">Lead Status <span class="req">*</span></label>
+                    <select asp-for="Input.LeadStatus" required>
+                        @foreach (var status in statuses)
+                        {
+                            <option value="@status">@status</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.AssignedTo">Assigned To <span class="req">*</span></label>
+                    <select asp-for="Input.AssignedTo" required>
+                        @foreach (var employee in employees)
+                        {
+                            <option value="@employee">@employee</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.Remarks">Remarks</label>
+                    <textarea asp-for="Input.Remarks" maxlength="4000" placeholder="Additional context about this lead..."></textarea>
+                </div>
+            </div>
+
+            <div class="divider-line"></div>
+            <div class="section-title">Complete Service Details</div>
+            <p style="color:var(--ink-500);font-size:12.5px;margin-top:-8px;">
+                Saved service values are prefilled. Available service dropdown options are loaded from Service Management.
+            </p>
+            <div class="service-lead-fields">
+                @foreach (var field in Model.ServiceFields)
+                {
+                    var inputName = field.Name switch
+                    {
+                        "Type" => "Input.ServiceType",
+                        "TechStack" => "Input.TechStack",
+                        "Platforms" => "Input.Platforms",
+                        "PricingRange" => "Input.PricingRange",
+                        "DeliveryTime" => "Input.DeliveryTime",
+                        _ => ""
+                    };
+                    <div class="form-field">
+                        <label>@field.Label</label>
+                        @if (field.Options.Count > 1 && field.IsMultiSelect)
+                        {
+                            <details class="service-lead-multi" data-placeholder="Select @field.Label">
+                                <summary></summary>
+                                <div class="service-lead-multi-panel">
+                                    @foreach (var option in field.Options)
+                                    {
+                                        <label>
+                                            <input type="checkbox" name="@inputName" value="@option"
+                                                   checked="@field.SelectedValues.Contains(option, StringComparer.OrdinalIgnoreCase)" />
+                                            @option
+                                        </label>
+                                    }
+                                </div>
+                            </details>
+                        }
+                        else if (field.Options.Count > 1)
+                        {
+                            <select name="@inputName" aria-label="@field.Label">
+                                @foreach (var option in field.Options)
+                                {
+                                    <option value="@option" selected="@field.SelectedValues.Contains(option, StringComparer.OrdinalIgnoreCase)">@option</option>
+                                }
+                            </select>
+                        }
+                        else if (field.Options.Count == 1)
+                        {
+                            <div class="service-lead-value">@(field.SelectedValues.FirstOrDefault() ?? field.Options[0])</div>
+                            @if (!string.IsNullOrWhiteSpace(inputName))
+                            {
+                                <input type="hidden" name="@inputName"
+                                       value="@(field.SelectedValues.FirstOrDefault() ?? field.Options[0])" />
+                            }
+                        }
+                        else if (!string.IsNullOrWhiteSpace(field.FileUrl))
+                        {
+                            <div class="service-lead-value">
+                                <a href="@field.FileUrl" target="_blank" rel="noopener noreferrer">@field.Value</a>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="service-lead-value">@(string.IsNullOrWhiteSpace(field.Value) ? "—" : field.Value)</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(inputName))
+                        {
+                            @Html.ValidationMessage(inputName, "", new { @class = "text-danger" })
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="divider-line"></div>
+            <div class="section-title">Tax and Total Price</div>
+            <div class="service-lead-fields">
+                <div class="form-field">
+                    <label>Service Price</label>
+                    <div class="service-lead-value" id="serviceLeadBasePrice">@Model.Service.Price.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</div>
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.TaxId">Tax</label>
+                    @if (Model.Taxes.Count > 0)
+                    {
+                        <select name="Input.TaxId" id="serviceLeadTaxSelect">
+                            <option value="" selected="@(Model.Input.TaxId is null)">No Tax (0%)</option>
+                            @foreach (var tax in Model.Taxes)
+                            {
+                                <option value="@tax.Id" selected="@(tax.Id == Model.Input.TaxId)">
+                                    @tax.TaxName (@tax.TaxType - @tax.TaxRate.ToString("0.##")%)
+                                </option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <div class="service-lead-value">No active taxes available</div>
+                    }
+                    <span asp-validation-for="Input.TaxId" class="text-danger"></span>
+                </div>
+                <div class="form-field">
+                    <label>Tax Amount</label>
+                    <div class="service-lead-value" id="serviceLeadTaxAmount">—</div>
+                </div>
+                <div class="form-field">
+                    <label>Total Price (Including Tax)</label>
+                    <div class="service-lead-value" id="serviceLeadTotalPrice" style="border-color:#a7f3d0;background:#ecfdf5;color:#047857;font-weight:700;">—</div>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a asp-controller="Service" asp-action="Details" asp-route-id="@Model.Service.Id" class="btn btn-outline">Cancel</a>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Save Lead</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    (function () {
+        document.querySelectorAll('details.service-lead-multi').forEach(function (box) {
+            var summary = box.querySelector('summary');
+            var placeholder = box.getAttribute('data-placeholder') || 'Select';
+            function sync() {
+                var picked = Array.prototype.map.call(box.querySelectorAll('input:checked'), function (input) { return input.value; });
+                summary.textContent = picked.length ? picked.join(', ') : placeholder;
+                summary.title = summary.textContent;
+            }
+            box.addEventListener('change', sync);
+            sync();
+        });
+        document.addEventListener('click', function (event) {
+            document.querySelectorAll('details.service-lead-multi[open]').forEach(function (box) {
+                if (!box.contains(event.target)) box.removeAttribute('open');
+            });
+        });
+
+        var price = Number(@Html.Raw(JsonSerializer.Serialize(Model.Service.Price)));
+        var taxes = @Html.Raw(taxesJson);
+        var taxSelect = document.getElementById('serviceLeadTaxSelect');
+        var taxAmount = document.getElementById('serviceLeadTaxAmount');
+        var totalPrice = document.getElementById('serviceLeadTotalPrice');
+        var currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 });
+        function updateTotal() {
+            var selected = taxSelect && taxSelect.value
+                ? taxes.find(function (tax) { return String(tax.Id) === taxSelect.value; })
+                : null;
+            var rate = selected ? Number(selected.TaxRate) : 0;
+            var amount = Math.round((price * rate / 100 + Number.EPSILON) * 100) / 100;
+            taxAmount.textContent = currency.format(amount);
+            totalPrice.textContent = currency.format(price + amount);
+        }
+        if (taxSelect) taxSelect.addEventListener('change', updateTotal);
+        updateTotal();
+    })();
+</script>

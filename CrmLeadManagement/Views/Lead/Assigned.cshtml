@@ -116,11 +116,6 @@
 </div>
 
 @await Html.PartialAsync("_LeadFormModal")
-@await Html.PartialAsync("_QuotaUpgradeModal")
-
-<script>
-    window.leadQuotaReached = @(ViewBag.IsLimitReached == true ? "true" : "false");
-</script>
 
 @functions {
     string StatusBadge(string? status)
@@ -158,6 +153,10 @@
             $"email:'{Esc(l.Email)}'," +
             $"designation:'{Esc(l.Designation)}'," +
             $"location:'{Esc(l.Location)}'," +
+            $"address:'{Esc(l.Address)}'," +
+            $"city:'{Esc(l.City)}'," +
+            $"state:'{Esc(l.State)}'," +
+            $"country:'{Esc(l.Country)}'," +
             $"source:'{Esc(l.Source)}'," +
             $"leadStatus:'{Esc(l.LeadStatus)}'," +
             $"assignedTo:'{Esc(l.AssignedTo)}'," +

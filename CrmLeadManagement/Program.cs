@@ -383,6 +383,26 @@ using (var scope = app.Services.CreateScope())
         {
             startupLogger.LogInformation("Using Microsoft SQL Server. Ensuring database and tables exist in 'pricingdb'...");
             db.Database.EnsureCreated();
+            db.Database.ExecuteSqlRaw(@"
+                IF COL_LENGTH(N'dbo.Leads', N'Address') IS NULL ALTER TABLE [dbo].[Leads] ADD [Address] NVARCHAR(500) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'City') IS NULL ALTER TABLE [dbo].[Leads] ADD [City] NVARCHAR(200) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'State') IS NULL ALTER TABLE [dbo].[Leads] ADD [State] NVARCHAR(200) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'Country') IS NULL ALTER TABLE [dbo].[Leads] ADD [Country] NVARCHAR(200) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'ProductId') IS NULL ALTER TABLE [dbo].[Leads] ADD [ProductId] INT NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'ProductDetailsJson') IS NULL ALTER TABLE [dbo].[Leads] ADD [ProductDetailsJson] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'ServiceId') IS NULL ALTER TABLE [dbo].[Leads] ADD [ServiceId] INT NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'ServiceDetailsJson') IS NULL ALTER TABLE [dbo].[Leads] ADD [ServiceDetailsJson] NVARCHAR(MAX) NULL;
+                IF NOT EXISTS (
+                    SELECT 1 FROM sys.indexes
+                    WHERE name = N'IX_Leads_ProductId' AND object_id = OBJECT_ID(N'dbo.Leads')
+                )
+                    CREATE INDEX [IX_Leads_ProductId] ON [dbo].[Leads] ([ProductId]);
+                IF NOT EXISTS (
+                    SELECT 1 FROM sys.indexes
+                    WHERE name = N'IX_Leads_ServiceId' AND object_id = OBJECT_ID(N'dbo.Leads')
+                )
+                    CREATE INDEX [IX_Leads_ServiceId] ON [dbo].[Leads] ([ServiceId]);
+            ");
             startupLogger.LogInformation("SQL Server 'pricingdb' tables verified.");
 
             db.Database.ExecuteSqlRaw(@"
@@ -616,6 +636,7 @@ using (var scope = app.Services.CreateScope())
                     CREATE INDEX IX_IndustryProducts_AdminId ON IndustryProducts (AdminId);
                 END
 
+<<<<<<< HEAD
                 -- Industry items: Service / Custom Software fields
                 IF COL_LENGTH('IndustryProducts', 'Kind') IS NULL
                     ALTER TABLE IndustryProducts ADD Kind NVARCHAR(20) NOT NULL
@@ -639,6 +660,8 @@ using (var scope = app.Services.CreateScope())
                 IF COL_LENGTH('IndustryProducts', 'LicenseType') IS NULL
                     ALTER TABLE IndustryProducts ADD LicenseType NVARCHAR(50) NULL;
 
+=======
+>>>>>>> 915399b (update)
                 IF OBJECT_ID(N'IndustryCatalogSeeds', N'U') IS NULL
                 BEGIN
                     CREATE TABLE IndustryCatalogSeeds (

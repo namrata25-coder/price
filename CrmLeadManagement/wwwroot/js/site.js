@@ -164,6 +164,10 @@ function openEditLeadModal(lead) {
   setLeadFormField('Input.Email', lead.email);
   setLeadFormField('Input.Designation', lead.designation);
   setLeadFormField('Input.Location', lead.location);
+  setLeadFormField('Input.Address', lead.address);
+  setLeadFormField('Input.City', lead.city);
+  setLeadFormField('Input.State', lead.state);
+  setLeadFormField('Input.Country', lead.country);
   setLeadFormField('Input.Source', lead.source);
   setLeadFormField('Input.LeadStatus', lead.leadStatus);
   setLeadFormField('Input.AssignedTo', lead.assignedTo);
@@ -185,7 +189,7 @@ function confirmDeleteLead(leadName) {
 // ===== Lead Details: Tab interface (Call / Follow-up / Requirement / Assign) =====
 
 // Switches the visible tab on the Lead Details page without any page reload.
-function switchLeadTab(tabName) {
+function switchLeadTab(tabName, scrollToPanel = false) {
   if (!tabName) return;
 
   document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -195,6 +199,10 @@ function switchLeadTab(tabName) {
   document.querySelectorAll('.tab-panel').forEach(panel => {
     panel.classList.toggle('active', panel.id === `tab-${tabName}`);
   });
+
+  if (scrollToPanel) {
+    document.getElementById(`tab-${tabName}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 // Shows/hides the inline "Add Requirement" form within the Requirement tab.

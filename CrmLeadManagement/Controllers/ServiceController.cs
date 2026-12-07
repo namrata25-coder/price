@@ -1,5 +1,6 @@
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Security;
+using CrmLeadManagement.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -52,6 +53,35 @@ public class ServiceController : Controller
         SetPageState();
         SetPermissions();
         return View(await BuildPageModelAsync(input, editId));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Details(int id)
+    {
+        if (!HasPermission("View")) return AccessDenied();
+
+        var service = await ServicesForCurrentUser()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == id);
+        if (service is null) return NotFound();
+
+        await EnsureDefaultOptionsAsync();
+        var input = new ServiceLeadInputModel
+        {
+            ServiceId = service.Id,
+            ServiceType = service.Type,
+            TechStack = ServiceOptionCategories.Split(service.TechStack),
+            Platforms = ServiceOptionCategories.Split(service.Platforms),
+            PricingRange = service.PricingRange,
+            DeliveryTime = service.DeliveryTime
+        };
+        ViewBag.ServiceFields = ServiceLeadDetailsBuilder.BuildFormFields(
+            service,
+            await LoadOptionsAsync(),
+            input);
+        ViewBag.CanCreateServiceLead = CanCreateLead(CurrentUser());
+        SetPageState();
+        return View(service);
     }
 
     [HttpPost]
@@ -429,6 +459,12 @@ public class ServiceController : Controller
         ViewData["CanDeleteService"] = HasPermission("Delete");
         ViewData["CurrentUserEntry"] = CurrentUser();
     }
+
+    private bool CanCreateLead(UserRoleEntry? user) =>
+        PermissionChecker.IsAdmin(User, user) ||
+        PermissionChecker.IsSuperAdmin(User, user) ||
+        PermissionChecker.HasModulePermission(_db, user, "Lead List", "Create") ||
+        PermissionChecker.HasModulePermission(_db, user, "Assigned Leads", "Create");
 
     private IActionResult AccessDenied()
     {

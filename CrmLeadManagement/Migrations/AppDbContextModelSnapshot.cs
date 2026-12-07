@@ -699,8 +699,20 @@ namespace CrmLeadManagement.Migrations
                     b.Property<string>("AssignedTo")
                         .HasColumnType("text");
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("CompanyName")
                         .HasColumnType("text");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Country")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("CreatedDate")
                         .HasColumnType("text");
@@ -734,16 +746,36 @@ namespace CrmLeadManagement.Migrations
                     b.Property<string>("Priority")
                         .HasColumnType("text");
 
+                    b.Property<string>("ProductDetailsJson")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Remarks")
                         .HasColumnType("text");
 
+                    b.Property<string>("ServiceDetailsJson")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("ServiceId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Source")
                         .HasColumnType("text");
+
+                    b.Property<string>("State")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("LeadId")
                         .IsUnique();
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("ServiceId");
 
                     b.ToTable("Leads");
                 });

@@ -108,6 +108,7 @@
     .pd-cols { display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px; }
     .row-gap { display:flex;flex-wrap:wrap;gap:8px;margin-top:12px; }
     .chk { display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px; }
+<<<<<<< HEAD
     .kind-tabs { display:flex;flex-wrap:wrap;gap:6px;margin-top:1.25rem; }
     .kind-tab { display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-size:13.5px;font-weight:600;color:var(--ink-700);cursor:pointer; }
     .kind-tab .cnt { font-size:11px;font-weight:700;background:#f1f5f9;color:var(--ink-500);border-radius:999px;padding:1px 7px; }
@@ -118,6 +119,8 @@
     .k-CustomSoftware { background:#ecfeff !important;color:#0e7490 !important; }
     .ind-prod.kind-Service .thumb { background:linear-gradient(135deg,#f5f3ff,#ede9fe);color:#6d28d9; }
     .ind-prod.kind-CustomSoftware .thumb { background:linear-gradient(135deg,#ecfeff,#cffafe);color:#0e7490; }
+=======
+>>>>>>> 915399b (update)
     .ind-toast { position:fixed;right:20px;bottom:20px;z-index:2000;display:flex;flex-direction:column;gap:8px; }
     .ind-toast div { padding:11px 16px;border-radius:10px;color:#fff;font-size:14px;font-weight:600;box-shadow:0 8px 20px rgba(0,0,0,.15);max-width:360px; }
     .ind-toast .ok { background:#16a34a; } .ind-toast .err { background:#dc2626; }
@@ -159,8 +162,11 @@
         <div class="ind-info" id="catInfo" hidden></div>
     </section>
 
+<<<<<<< HEAD
     <div class="kind-tabs" id="kindTabs" role="tablist" aria-label="Item type"></div>
 
+=======
+>>>>>>> 915399b (update)
     <div class="ind-tools">
         <div class="search">
             <i class="bi bi-search"></i>
@@ -359,8 +365,13 @@
 
                 <div class="f-sec">Extra Fields</div>
                 <div class="f-hint" style="margin-bottom:8px;">Add any other detail this product needs, e.g. "Hosting" → "AWS included".</div>
+<<<<<<< HEAD
                 <div id="cfRows" class="cf-rows"></div>
                 <button type="button" class="btn btn-sm btn-outline" data-action="add-field" data-target="cfRows"><i class="bi bi-plus-lg"></i> Add field</button>
+=======
+                <div id="cfRows"></div>
+                <button type="button" class="btn btn-sm btn-outline" data-action="add-field"><i class="bi bi-plus-lg"></i> Add field</button>
+>>>>>>> 915399b (update)
                 <div class="f-err" data-err="CustomFields"></div>
             </div>
             <div class="ind-foot">
@@ -370,6 +381,7 @@
         </form>
 </div>
 
+<<<<<<< HEAD
 @* ---------- Service form modal ---------- *@
 <div class="modal-backdrop-custom ind-modal" id="svcModal" role="dialog" aria-modal="true" aria-labelledby="svcModalTitle" style="display:none;">
         <form class="modal-box ind-xl" id="svcForm" novalidate>
@@ -667,6 +679,8 @@
         </form>
 </div>
 
+=======
+>>>>>>> 915399b (update)
 @* ---------- Product detail modal ---------- *@
 <div class="modal-backdrop-custom ind-modal" id="detailModal" role="dialog" aria-modal="true" aria-labelledby="detailTitle" style="display:none;">
         <div class="modal-box ind-xl">
@@ -692,6 +706,7 @@
     var CSRF = app.dataset.csrf;
     var perms = { create: app.dataset.canCreate === 'true', edit: app.dataset.canEdit === 'true', del: app.dataset.canDelete === 'true' };
     var TYPE_ICON = { 'website': 'globe', 'mobile app': 'phone', 'software': 'pc-display', 'custom': 'puzzle' };
+<<<<<<< HEAD
     var KIND = {
         Product: { label: 'Product', plural: 'Products', endpoint: '/products', icon: 'box-seam', modal: 'prodModal', form: 'prodForm', save: 'prodSave', cf: 'cfRows' },
         Service: { label: 'Service', plural: 'Services', endpoint: '/services', icon: 'gear', modal: 'svcModal', form: 'svcForm', save: 'svcSave', cf: 'svcCfRows' },
@@ -705,6 +720,14 @@
     var kindTabs = document.getElementById('kindTabs');
     var prodArea = document.getElementById('prodArea');
 
+=======
+
+    var state = { categories: [], products: [], meta: null, activeId: null, search: '', type: '', status: '', editingCategory: null, editingProduct: null, searchTimer: null, loadToken: 0 };
+
+    var catBar = document.getElementById('catBar');
+    var catInfo = document.getElementById('catInfo');
+    var prodArea = document.getElementById('prodArea');
+>>>>>>> 915399b (update)
     // Uses the CRM's own modal style (.modal-backdrop-custom) like the other pages.
     function makeModal(id) {
         var el = document.getElementById(id);
@@ -717,10 +740,16 @@
             }
         };
     }
+<<<<<<< HEAD
     var modals = {
         catModal: makeModal('catModal'), prodModal: makeModal('prodModal'), svcModal: makeModal('svcModal'),
         swModal: makeModal('swModal'), detailModal: makeModal('detailModal')
     };
+=======
+    var catModal = makeModal('catModal');
+    var prodModal = makeModal('prodModal');
+    var detailModal = makeModal('detailModal');
+>>>>>>> 915399b (update)
 
     // ---------- helpers ----------
     function esc(v) {
@@ -733,11 +762,15 @@
         return '₹' + Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     }
     function safeUrl(u) { return /^https?:\/\//i.test(u || '') ? u : ''; }
+<<<<<<< HEAD
     function iconFor(item) {
         if (item.Kind === 'Service') return 'gear';
         if (item.Kind === 'CustomSoftware') return 'code-square';
         return TYPE_ICON[(item.Type || '').toLowerCase()] || 'box-seam';
     }
+=======
+    function iconFor(type) { return TYPE_ICON[(type || '').toLowerCase()] || 'box-seam'; }
+>>>>>>> 915399b (update)
     function toast(msg, ok) {
         var box = document.getElementById('indToast');
         var el = document.createElement('div');
@@ -780,21 +813,31 @@
             catBar.innerHTML = '<div class="ind-empty" style="width:100%;"><i class="bi bi-grid"></i>No categories yet.' +
                 (perms.create ? ' Click <b>Add Category</b> to create the first one.' : '') + '</div>';
             catInfo.hidden = true;
+<<<<<<< HEAD
             kindTabs.innerHTML = '';
+=======
+>>>>>>> 915399b (update)
             return;
         }
         var html = state.categories.map(function (c) {
             var icon = c.ImageUrl ? '<img src="' + esc(c.ImageUrl) + '" alt="">' : '<i class="bi bi-' + esc(c.Icon || 'grid') + '"></i>';
             return '<button type="button" role="tab" class="ind-cat' + (c.Id === state.activeId ? ' active' : '') + (c.IsActive ? '' : ' inactive') +
                 '" data-cat="' + c.Id + '" aria-selected="' + (c.Id === state.activeId) + '" title="' + esc(c.ShortDescription || c.Name) + '">' +
+<<<<<<< HEAD
                 '<span class="ic">' + icon + '</span>' + esc(c.Name) + '<span class="cnt">' + c.ItemCount + '</span></button>';
+=======
+                '<span class="ic">' + icon + '</span>' + esc(c.Name) + '<span class="cnt">' + c.ProductCount + '</span></button>';
+>>>>>>> 915399b (update)
         }).join('');
         if (perms.create) html += '<button type="button" class="ind-cat add" data-action="add-category"><span class="ic"><i class="bi bi-plus-lg"></i></span>Add Category</button>';
         catBar.innerHTML = html;
         var activeBtn = catBar.querySelector('.ind-cat.active');
         if (activeBtn) activeBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         renderCategoryInfo();
+<<<<<<< HEAD
         renderKindTabs();
+=======
+>>>>>>> 915399b (update)
     }
 
     function renderCategoryInfo() {
@@ -814,6 +857,7 @@
         catInfo.hidden = false;
     }
 
+<<<<<<< HEAD
     function renderKindTabs() {
         var c = activeCategory();
         if (!c) { kindTabs.innerHTML = ''; return; }
@@ -824,6 +868,8 @@
         }).join('');
     }
 
+=======
+>>>>>>> 915399b (update)
     function loadCategories(selectId) {
         return api('/categories').then(function (res) {
             state.categories = res.Data || [];
@@ -844,6 +890,7 @@
         state.activeId = id;
         renderCategories();
         setUrl();
+<<<<<<< HEAD
         loadItems();
     }
 
@@ -865,11 +912,19 @@
 
     // ---------- items ----------
     function loadItems() {
+=======
+        loadProducts();
+    }
+
+    // ---------- products ----------
+    function loadProducts() {
+>>>>>>> 915399b (update)
         if (!state.activeId) {
             prodArea.innerHTML = '';
             return Promise.resolve();
         }
         var token = ++state.loadToken;
+<<<<<<< HEAD
         prodArea.innerHTML = '<div class="ind-loading"><span class="ind-spin"></span> Loading...</div>';
         var q = '?categoryId=' + state.activeId;
         if (state.kind) q += '&kind=' + encodeURIComponent(state.kind);
@@ -880,12 +935,24 @@
             if (token !== state.loadToken) return;
             state.items = res.Data || [];
             renderItems();
+=======
+        prodArea.innerHTML = '<div class="ind-loading"><span class="ind-spin"></span> Loading products...</div>';
+        var q = '?categoryId=' + state.activeId;
+        if (state.search) q += '&search=' + encodeURIComponent(state.search);
+        if (state.type) q += '&type=' + encodeURIComponent(state.type);
+        if (state.status) q += '&status=' + encodeURIComponent(state.status);
+        return api('/products' + q).then(function (res) {
+            if (token !== state.loadToken) return;
+            state.products = res.Data || [];
+            renderProducts();
+>>>>>>> 915399b (update)
         }).catch(function (e) {
             if (token !== state.loadToken) return;
             prodArea.innerHTML = '<div class="ind-card ind-empty"><i class="bi bi-exclamation-triangle"></i>' + esc(e.message) + '</div>';
         });
     }
 
+<<<<<<< HEAD
     function priceLine(p) {
         var main = '', sub = '';
         if (p.Kind === 'Service') {
@@ -934,11 +1001,44 @@
     }
 
     // ---------- detail ----------
+=======
+    function renderProducts() {
+        var c = activeCategory();
+        if (!state.products.length) {
+            var filtered = state.search || state.type || state.status;
+            prodArea.innerHTML = '<div class="ind-card ind-empty"><i class="bi bi-box-seam"></i>' +
+                (filtered ? 'No products match your search or filters.' : 'No products in <b>' + esc(c ? c.Name : '') + '</b> yet.') +
+                (!filtered && perms.create ? '<div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">' +
+                    '<button type="button" class="btn btn-primary" data-action="add-product"><i class="bi bi-plus-lg"></i> Add Product</button>' +
+                    '<button type="button" class="btn btn-primary" data-action="add-service"><i class="bi bi-gear"></i> Add Service</button>' +
+                    '<button type="button" class="btn btn-primary" data-action="add-custom-software"><i class="bi bi-code-square"></i> Add Custom Software</button>' +
+                    '</div>' : '') +
+                '</div>';
+            return;
+        }
+        prodArea.innerHTML = '<div class="ind-grid">' + state.products.map(function (p) {
+            var media = p.ImageUrl ? '<img src="' + esc(p.ImageUrl) + '" alt="">' : '<i class="bi bi-' + iconFor(p.ProductType) + '"></i>';
+            var tech = (p.TechnologyList || []).slice(0, 4).map(function (t) { return '<span class="ind-chip">' + esc(t) + '</span>'; }).join('');
+            var maint = p.MonthlyMaintenancePrice != null ? money(p.MonthlyMaintenancePrice) + '/mo'
+                : (p.YearlyMaintenancePrice != null ? money(p.YearlyMaintenancePrice) + '/yr' : '');
+            return '<button type="button" class="ind-prod" data-prod="' + p.Id + '" aria-label="View ' + esc(p.Name) + '">' +
+                '<div class="thumb">' + media + '<div class="badges"><span class="ind-badge">' + esc(p.ProductType) + '</span>' +
+                '<span class="ind-badge st-' + esc(p.Status) + '">' + esc(p.Status) + '</span></div></div>' +
+                '<div class="body"><h3>' + esc(p.Name) + '</h3>' +
+                (p.ShortDescription ? '<p class="desc">' + esc(p.ShortDescription) + '</p>' : '') +
+                (tech ? '<div class="ind-chips">' + tech + '</div>' : '') +
+                '<div class="price"><b>' + (p.DevelopmentPrice != null ? (p.PricingType === 'Starting From' ? 'From ' : '') + money(p.DevelopmentPrice) : esc(p.PricingType || 'Price on request')) + '</b>' +
+                (maint ? '<span>Maintenance ' + esc(maint) + '</span>' : '') + '</div></div></button>';
+        }).join('') + '</div>';
+    }
+
+>>>>>>> 915399b (update)
     function openDetail(id) {
         var body = document.getElementById('detailBody');
         var footer = document.getElementById('detailFooter');
         body.innerHTML = '<div class="ind-loading"><span class="ind-spin"></span> Loading...</div>';
         footer.innerHTML = '';
+<<<<<<< HEAD
         document.getElementById('detailTitle').textContent = 'Details';
         modals.detailModal.show();
         api('/items/' + id).then(function (res) {
@@ -948,10 +1048,20 @@
             var list = function (items) { return '<ul class="pd-list">' + items.map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul>'; };
             var chips = function (items) { return '<div class="ind-chips">' + items.map(function (i) { return '<span class="ind-chip" style="font-size:12px;">' + esc(i) + '</span>'; }).join('') + '</div>'; };
             var section = function (title, items, asChips) { return (items || []).length ? '<div class="pd-sec"><h4>' + title + '</h4>' + (asChips ? chips(items) : list(items)) + '</div>' : ''; };
+=======
+        document.getElementById('detailTitle').textContent = 'Product details';
+        detailModal.show();
+        api('/products/' + id).then(function (res) {
+            var p = res.Data;
+            document.getElementById('detailTitle').textContent = p.Name;
+            var list = function (items) { return '<ul class="pd-list">' + items.map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul>'; };
+            var chips = function (items) { return '<div class="ind-chips">' + items.map(function (i) { return '<span class="ind-chip" style="font-size:12px;">' + esc(i) + '</span>'; }).join('') + '</div>'; };
+>>>>>>> 915399b (update)
             var link = function (label, url, icon) {
                 var u = safeUrl(url);
                 return u ? '<a class="btn btn-outline btn-sm" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer"><i class="bi bi-' + icon + '"></i> ' + label + '</a>' : '';
             };
+<<<<<<< HEAD
 
             var prices, links, kv, sections;
             if (p.Kind === 'Service') {
@@ -978,11 +1088,21 @@
             var priceHtml = prices.filter(function (x) { return x[1] != null; })
                 .map(function (x) { return '<div class="pd-price"><small>' + x[0] + '</small><b>' + money(x[1]) + '</b></div>'; }).join('');
             var kvHtml = kv.concat((p.CustomFields || []).map(function (f) { return [f.Label, f.Value]; }))
+=======
+            var prices = [['Development Price', p.DevelopmentPrice], ['Monthly Maintenance', p.MonthlyMaintenancePrice], ['Yearly Maintenance', p.YearlyMaintenancePrice]]
+                .filter(function (x) { return x[1] != null; })
+                .map(function (x) { return '<div class="pd-price"><small>' + x[0] + '</small><b>' + money(x[1]) + '</b></div>'; }).join('');
+            var links = link('Open Demo', p.DemoUrl, 'play-circle') + link('Open Live', p.LiveUrl, 'box-arrow-up-right');
+            var kv = [['Category', p.CategoryName], ['Product Type', p.ProductType], ['Status', p.Status], ['Platforms', (p.PlatformList || []).join(', ')],
+                ['Pricing Type', p.PricingType], ['Demo URL', p.DemoUrl], ['Live URL', p.LiveUrl]]
+                .concat((p.CustomFields || []).map(function (f) { return [f.Label, f.Value]; }))
+>>>>>>> 915399b (update)
                 .filter(function (x) { return x[1]; })
                 .map(function (x) { return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('');
 
             body.innerHTML =
                 '<div class="pd-cols"><div>' +
+<<<<<<< HEAD
                 '<div class="pd-hero" style="' + (p.Kind === 'Service' ? 'background:linear-gradient(135deg,#f5f3ff,#ede9fe);color:#6d28d9;' : p.Kind === 'CustomSoftware' ? 'background:linear-gradient(135deg,#ecfeff,#cffafe);color:#0e7490;' : '') + '">' +
                 (p.ImageUrl ? '<img src="' + esc(p.ImageUrl) + '" alt="">' : '<i class="bi bi-' + iconFor(p) + '"></i>') + '</div>' +
                 '<div class="row-gap"><span class="ind-badge k-' + esc(p.Kind) + '" style="box-shadow:none;">' + esc(p.KindLabel) + '</span>' +
@@ -991,10 +1111,19 @@
                 '<span class="ind-badge st-' + esc(p.Status) + '" style="box-shadow:none;">' + esc(p.Status) + '</span></div>' +
                 (links ? '<div class="row-gap">' + links + '</div>' : '') +
                 (priceHtml ? '<div class="pd-sec"><h4>Pricing</h4><div class="pd-prices">' + priceHtml + '</div>' +
+=======
+                '<div class="pd-hero">' + (p.ImageUrl ? '<img src="' + esc(p.ImageUrl) + '" alt="">' : '<i class="bi bi-' + iconFor(p.ProductType) + '"></i>') + '</div>' +
+                '<div class="row-gap"><span class="ind-badge" style="box-shadow:none;background:#eff6ff;color:var(--brand-600);">' + esc(p.CategoryName) + '</span>' +
+                '<span class="ind-badge" style="box-shadow:none;background:#f1f5f9;">' + esc(p.ProductType) + '</span>' +
+                '<span class="ind-badge st-' + esc(p.Status) + '" style="box-shadow:none;">' + esc(p.Status) + '</span></div>' +
+                (links ? '<div class="row-gap">' + links + '</div>' : '') +
+                (prices ? '<div class="pd-sec"><h4>Pricing</h4><div class="pd-prices">' + prices + '</div>' +
+>>>>>>> 915399b (update)
                     (p.PricingDetails ? '<p style="margin:8px 0 0;font-size:13px;color:var(--ink-500);white-space:pre-line;">' + esc(p.PricingDetails) + '</p>' : '') + '</div>' : '') +
                 '</div><div>' +
                 (p.ShortDescription ? '<p style="font-size:15px;font-weight:600;margin:0 0 8px;">' + esc(p.ShortDescription) + '</p>' : '') +
                 (p.FullDescription ? '<p style="font-size:14px;color:var(--ink-700);white-space:pre-line;">' + esc(p.FullDescription) + '</p>' : '') +
+<<<<<<< HEAD
                 sections +
                 '<div class="pd-sec"><h4>Details</h4><dl class="pd-kv">' + kvHtml + '</dl></div>' +
                 '</div></div>';
@@ -1004,6 +1133,20 @@
             actions += '<button type="button" class="btn btn-outline" data-action="close-modal">Close</button>';
             if (perms.edit) actions += '<button type="button" class="btn btn-primary" data-action="edit-item"><i class="bi bi-pencil"></i> Edit</button>';
             footer.innerHTML = actions;
+=======
+                ((p.FeatureList || []).length ? '<div class="pd-sec"><h4>Features</h4>' + list(p.FeatureList) + '</div>' : '') +
+                ((p.ModuleList || []).length ? '<div class="pd-sec"><h4>Modules</h4>' + list(p.ModuleList) + '</div>' : '') +
+                ((p.TechnologyList || []).length ? '<div class="pd-sec"><h4>Technology Stack</h4>' + chips(p.TechnologyList) + '</div>' : '') +
+                '<div class="pd-sec"><h4>Details</h4><dl class="pd-kv">' + kv + '</dl></div>' +
+                '</div></div>';
+
+            var actions = '';
+            if (perms.del) actions += '<button type="button" class="btn btn-outline" data-action="delete-product" data-id="' + p.Id + '" style="color:#dc2626;margin-right:auto;"><i class="bi bi-trash"></i> Delete</button>';
+            actions += '<button type="button" class="btn btn-outline" data-action="close-modal">Close</button>';
+            if (perms.edit) actions += '<button type="button" class="btn btn-primary" data-action="edit-product" data-id="' + p.Id + '"><i class="bi bi-pencil"></i> Edit</button>';
+            footer.innerHTML = actions;
+            state.detailProduct = p;
+>>>>>>> 915399b (update)
         }).catch(function (e) {
             body.innerHTML = '<div class="ind-empty"><i class="bi bi-exclamation-triangle"></i>' + esc(e.message) + '</div>';
         });
@@ -1034,6 +1177,7 @@
         if (busy) { btn.dataset.html = btn.innerHTML; btn.innerHTML = '<span class="ind-spin"></span> Saving...'; }
         else if (btn.dataset.html) btn.innerHTML = btn.dataset.html;
     }
+<<<<<<< HEAD
     function options(list) { return (list || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join(''); }
     function categoryOptions() {
         return state.categories.map(function (c) { return '<option value="' + c.Id + '">' + esc(c.Name) + '</option>'; }).join('');
@@ -1048,6 +1192,8 @@
         row.querySelector('[data-cf="value"]').value = value || '';
         document.getElementById(containerId).appendChild(row);
     }
+=======
+>>>>>>> 915399b (update)
 
     // ---------- category form ----------
     function renderIconPicker(selected) {
@@ -1069,8 +1215,13 @@
         document.getElementById('cFull').value = category ? (category.FullDescription || '') : '';
         document.getElementById('cStatus').value = category && !category.IsActive ? 'false' : 'true';
         document.getElementById('cRemoveWrap').hidden = !(category && category.ImageUrl);
+<<<<<<< HEAD
         modals.catModal.show();
         setTimeout(function () { document.getElementById('cName').focus(); }, 100);
+=======
+        catModal.show();
+        setTimeout(function () { document.getElementById('cName').focus(); }, 300);
+>>>>>>> 915399b (update)
     }
     document.getElementById('catForm').addEventListener('submit', function (e) {
         e.preventDefault();
@@ -1083,15 +1234,23 @@
         var editing = state.editingCategory;
         api(editing ? '/categories/' + editing.Id : '/categories', { method: editing ? 'PUT' : 'POST', body: new FormData(form) })
             .then(function (res) {
+<<<<<<< HEAD
                 modals.catModal.hide();
                 toast(res.Message || 'Category saved.');
                 var id = res.Data ? res.Data.Id : state.activeId;
                 return loadCategories(id).then(loadItems);
+=======
+                catModal.hide();
+                toast(res.Message || 'Category saved.');
+                var id = res.Data ? res.Data.Id : state.activeId;
+                return loadCategories(id).then(loadProducts);
+>>>>>>> 915399b (update)
             })
             .catch(function (err) { showErrors(form, err); })
             .finally(function () { setBusy(btn, false); });
     });
 
+<<<<<<< HEAD
     // ---------- item forms (Product / Service / Custom Software) ----------
     // field id -> value from the item (API DTO names)
     var FORM_FIELDS = {
@@ -1184,12 +1343,100 @@
                 .catch(function (err) { showErrors(form, err); })
                 .finally(function () { setBusy(btn, false); });
         });
+=======
+    // ---------- product form ----------
+    function addFieldRow(label, value) {
+        var row = document.createElement('div');
+        row.className = 'cf-row';
+        row.innerHTML = '<input class="ind-input" maxlength="100" placeholder="Field name" data-cf="label">' +
+            '<input class="ind-input" maxlength="1000" placeholder="Value" data-cf="value">' +
+            '<button type="button" class="btn btn-outline btn-sm" data-action="remove-field" aria-label="Remove field" style="color:#dc2626;"><i class="bi bi-x-lg"></i></button>';
+        row.querySelector('[data-cf="label"]').value = label || '';
+        row.querySelector('[data-cf="value"]').value = value || '';
+        document.getElementById('cfRows').appendChild(row);
+    }
+    function fillLists() {
+        var meta = state.meta || {};
+        document.getElementById('typeList').innerHTML = (meta.ProductTypes || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('');
+        document.getElementById('pricingList').innerHTML = (meta.PricingTypes || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('');
+        document.getElementById('pCategory').innerHTML = state.categories.map(function (c) {
+            return '<option value="' + c.Id + '">' + esc(c.Name) + '</option>';
+        }).join('');
+    }
+    // presetType/title are used by "Add Service" and "Add Custom Software"
+    function openProductForm(product, presetType, title) {
+        var form = document.getElementById('prodForm');
+        form.reset();
+        clearErrors(form);
+        fillLists();
+        document.getElementById('cfRows').innerHTML = '';
+        state.editingProduct = product || null;
+        document.getElementById('prodModalTitle').textContent = product ? 'Edit Product' : (title || 'Add Product');
+        var set = function (id, v) { document.getElementById(id).value = v == null ? '' : v; };
+        set('pCategory', product ? product.IndustryCategoryId : state.activeId);
+        set('pName', product && product.Name);
+        set('pType', product ? product.ProductType : (presetType || ''));
+        set('pStatus', product ? product.Status : 'Active');
+        set('pShort', product && product.ShortDescription);
+        set('pFull', product && product.FullDescription);
+        set('pFeatures', product && product.Features);
+        set('pModules', product && product.Modules);
+        set('pTech', product && product.Technologies);
+        set('pPlatforms', product && product.Platforms);
+        set('pDemo', product && product.DemoUrl);
+        set('pLive', product && product.LiveUrl);
+        set('pDev', product && product.DevelopmentPrice);
+        set('pMonthly', product && product.MonthlyMaintenancePrice);
+        set('pYearly', product && product.YearlyMaintenancePrice);
+        set('pPricingType', product && product.PricingType);
+        set('pPricingDetails', product && product.PricingDetails);
+        (product && product.CustomFields || []).forEach(function (f) { addFieldRow(f.Label, f.Value); });
+        document.getElementById('pRemoveWrap').hidden = !(product && product.ImageUrl);
+        prodModal.show();
+        setTimeout(function () { document.getElementById('pName').focus(); }, 300);
+    }
+    document.getElementById('prodForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var form = e.target;
+        clearErrors(form);
+        var local = {};
+        if (!form.Name.value.trim()) local.Name = 'Product name is required.';
+        if (!form.ProductType.value.trim()) local.ProductType = 'Product type is required.';
+        if (!form.IndustryCategoryId.value) local.IndustryCategoryId = 'Select a category.';
+        if (Object.keys(local).length) { showErrors(form, { errors: local }); return; }
+
+        var data = new FormData(form);
+        var fields = [];
+        document.querySelectorAll('#cfRows .cf-row').forEach(function (row) {
+            var label = row.querySelector('[data-cf="label"]').value.trim();
+            var value = row.querySelector('[data-cf="value"]').value.trim();
+            if (label) fields.push({ Label: label, Value: value });
+        });
+        data.set('CustomFieldsJson', JSON.stringify(fields));
+        ['DevelopmentPrice', 'MonthlyMaintenancePrice', 'YearlyMaintenancePrice'].forEach(function (k) {
+            if (!String(data.get(k) || '').trim()) data.delete(k);
+        });
+
+        var btn = document.getElementById('prodSave');
+        setBusy(btn, true);
+        var editing = state.editingProduct;
+        api(editing ? '/products/' + editing.Id : '/products', { method: editing ? 'PUT' : 'POST', body: data })
+            .then(function (res) {
+                prodModal.hide();
+                toast(res.Message || 'Product saved.');
+                var catId = res.Data ? res.Data.IndustryCategoryId : state.activeId;
+                return Promise.all([loadMeta(), loadCategories(catId)]).then(loadProducts);
+            })
+            .catch(function (err) { showErrors(form, err); })
+            .finally(function () { setBusy(btn, false); });
+>>>>>>> 915399b (update)
     });
 
     // ---------- deletes ----------
     function deleteCategory() {
         var c = activeCategory();
         if (!c) return;
+<<<<<<< HEAD
         var msg = c.ItemCount > 0
             ? 'Delete "' + c.Name + '" and its ' + c.ItemCount + ' item(s)? This cannot be undone.'
             : 'Delete the "' + c.Name + '" category?';
@@ -1204,6 +1451,21 @@
         if (!confirm('Delete "' + p.Name + '"? This cannot be undone.')) return;
         api(KIND[p.Kind].endpoint + '/' + p.Id, { method: 'DELETE' })
             .then(function (res) { modals.detailModal.hide(); toast(res.Message || 'Deleted.'); return loadCategories().then(loadItems); })
+=======
+        var msg = c.ProductCount > 0
+            ? 'Delete "' + c.Name + '" and its ' + c.ProductCount + ' product(s)? This cannot be undone.'
+            : 'Delete the "' + c.Name + '" category?';
+        if (!confirm(msg)) return;
+        api('/categories/' + c.Id, { method: 'DELETE' })
+            .then(function (res) { toast(res.Message || 'Category deleted.'); state.activeId = null; return loadCategories().then(loadProducts); })
+            .catch(function (err) { toast(err.message, false); });
+    }
+    function deleteProduct(id) {
+        var p = state.detailProduct;
+        if (!confirm('Delete "' + (p ? p.Name : 'this product') + '"? This cannot be undone.')) return;
+        api('/products/' + id, { method: 'DELETE' })
+            .then(function (res) { detailModal.hide(); toast(res.Message || 'Product deleted.'); return loadCategories().then(loadProducts); })
+>>>>>>> 915399b (update)
             .catch(function (err) { toast(err.message, false); });
     }
 
@@ -1211,6 +1473,7 @@
     document.addEventListener('click', function (e) {
         var cat = e.target.closest('[data-cat]');
         if (cat) { selectCategory(Number(cat.dataset.cat)); return; }
+<<<<<<< HEAD
         var kindBtn = e.target.closest('[data-kind]');
         if (kindBtn && kindTabs.contains(kindBtn)) {
             state.kind = kindBtn.dataset.kind;
@@ -1221,12 +1484,17 @@
         }
         var itemCard = e.target.closest('[data-item]');
         if (itemCard) { openDetail(Number(itemCard.dataset.item)); return; }
+=======
+        var prod = e.target.closest('[data-prod]');
+        if (prod) { openDetail(Number(prod.dataset.prod)); return; }
+>>>>>>> 915399b (update)
         var act = e.target.closest('[data-action]');
         if (!act) return;
         switch (act.dataset.action) {
             case 'add-category': openCategoryForm(null); break;
             case 'edit-category': openCategoryForm(activeCategory()); break;
             case 'delete-category': deleteCategory(); break;
+<<<<<<< HEAD
             case 'add-product': openItemForm('Product', null); break;
             case 'add-service': openItemForm('Service', null); break;
             case 'add-custom-software': openItemForm('CustomSoftware', null); break;
@@ -1241,16 +1509,39 @@
             case 'close-modal':
                 var m = act.closest('.ind-modal');
                 if (m && modals[m.id]) modals[m.id].hide();
+=======
+            case 'add-product': openProductForm(null); break;
+            case 'add-service': openProductForm(null, 'Service', 'Add Service'); break;
+            case 'add-custom-software': openProductForm(null, 'Custom Software', 'Add Custom Software'); break;
+            case 'edit-product':
+                var p = state.detailProduct;
+                detailModal.hide();
+                if (p) setTimeout(function () { openProductForm(p); }, 250);
+                break;
+            case 'delete-product': deleteProduct(Number(act.dataset.id)); break;
+            case 'add-field': addFieldRow('', ''); break;
+            case 'remove-field': act.closest('.cf-row').remove(); break;
+            case 'close-modal':
+                var m = act.closest('.ind-modal');
+                if (m) ({ catModal: catModal, prodModal: prodModal, detailModal: detailModal })[m.id].hide();
+>>>>>>> 915399b (update)
                 break;
         }
     });
 
     document.getElementById('prodSearch').addEventListener('input', function (e) {
         clearTimeout(state.searchTimer);
+<<<<<<< HEAD
         state.searchTimer = setTimeout(function () { state.search = e.target.value.trim(); loadItems(); }, 300);
     });
     document.getElementById('prodType').addEventListener('change', function (e) { state.type = e.target.value; loadItems(); });
     document.getElementById('prodStatus').addEventListener('change', function (e) { state.status = e.target.value; loadItems(); });
+=======
+        state.searchTimer = setTimeout(function () { state.search = e.target.value.trim(); loadProducts(); }, 300);
+    });
+    document.getElementById('prodType').addEventListener('change', function (e) { state.type = e.target.value; loadProducts(); });
+    document.getElementById('prodStatus').addEventListener('change', function (e) { state.status = e.target.value; loadProducts(); });
+>>>>>>> 915399b (update)
 
     // Arrow keys move between category buttons
     catBar.addEventListener('keydown', function (e) {
@@ -1266,7 +1557,16 @@
     function loadMeta() {
         return api('/meta').then(function (res) {
             state.meta = res.Data;
+<<<<<<< HEAD
             fillTypeFilter();
+=======
+            var sel = document.getElementById('prodType');
+            var current = sel.value;
+            sel.innerHTML = '<option value="">All types</option>' + (state.meta.ProductTypes || []).map(function (t) {
+                return '<option value="' + esc(t) + '">' + esc(t) + '</option>';
+            }).join('');
+            sel.value = current;
+>>>>>>> 915399b (update)
         }).catch(function () { /* filters still work without meta */ });
     }
 
@@ -1275,7 +1575,11 @@
     var initialProd = Number(app.dataset.initialProduct) || null;
     loadMeta()
         .then(function () { return loadCategories(initialCat); })
+<<<<<<< HEAD
         .then(loadItems)
+=======
+        .then(loadProducts)
+>>>>>>> 915399b (update)
         .then(function () { if (initialProd) openDetail(initialProd); });
 })();
 </script>

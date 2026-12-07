@@ -33,6 +33,14 @@ public static class ProductLookupHelper
     public static decimal ComputeTotalPrice(decimal price, decimal taxRate) =>
         price + ComputeTaxAmount(price, taxRate);
 
+    public static decimal GetStartingPrice(Product product) =>
+        GetProductPlans(product)
+            .SelectMany(plan => plan.Pricings ?? new List<ProductPlanPricingItem>())
+            .Where(pricing => pricing.Price.HasValue)
+            .Select(pricing => pricing.Price!.Value)
+            .DefaultIfEmpty(0m)
+            .Min();
+
     /// <summary>
     /// Returns dynamic categories from ProductCategoryOptions plus existing categories
     /// used across Products, PortfolioServices, and IndustryDemoLinks.

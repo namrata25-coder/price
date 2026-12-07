@@ -1,0 +1,69 @@
+@baseUrl = http://localhost:5000
+@accessToken = replace-with-a-valid-token
+@serviceId = 1
+@leadId = LD-1001
+
+### List service leads visible to the authenticated user
+GET {{baseUrl}}/api/leads/service
+Authorization: Bearer {{accessToken}}
+
+### Get a service lead and its saved service snapshot
+GET {{baseUrl}}/api/leads/service/{{leadId}}
+Authorization: Bearer {{accessToken}}
+
+### Create a service lead
+POST {{baseUrl}}/api/leads/service
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "serviceId": {{serviceId}},
+  "leadName": "Asha Mehta",
+  "companyName": "Example Studio",
+  "mobileNumber": "+91 98765 43210",
+  "email": "asha@example.com",
+  "address": "12 Market Road",
+  "city": "Pune",
+  "state": "Maharashtra",
+  "country": "India",
+  "source": "Website",
+  "leadStatus": "New",
+  "assignedTo": "Sales Executive",
+  "remarks": "Interested in the selected service.",
+  "serviceType": "Web",
+  "techStack": ["React", ".NET Core"],
+  "platforms": ["Website"],
+  "pricingRange": "Custom Quote",
+  "deliveryTime": "2 – 3 Months",
+  "taxId": null
+}
+
+### Update a service lead without changing its original service association
+PUT {{baseUrl}}/api/leads/service/{{leadId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "leadName": "Asha Mehta",
+  "companyName": "Example Studio",
+  "mobileNumber": "+91 98765 43210",
+  "email": "asha@example.com",
+  "address": "12 Market Road",
+  "city": "Pune",
+  "state": "Maharashtra",
+  "country": "India",
+  "source": "Website",
+  "leadStatus": "Contacted",
+  "assignedTo": "Sales Executive",
+  "remarks": "Follow-up requested.",
+  "serviceType": "Web",
+  "techStack": ["React", ".NET Core"],
+  "platforms": ["Website"],
+  "pricingRange": "Custom Quote",
+  "deliveryTime": "2 – 3 Months",
+  "taxId": null
+}
+
+### Delete a service lead
+DELETE {{baseUrl}}/api/leads/service/{{leadId}}
+Authorization: Bearer {{accessToken}}
