@@ -162,21 +162,29 @@ public static class LeadStore
         var existing = GetById(updated.LeadId);
         if (existing is null) return false;
 
+        ApplyUpdate(existing, updated);
+        DbAccessor.Db.SaveChanges();
+        return true;
+    }
+
+    internal static void ApplyUpdate(Lead existing, Lead updated)
+    {
         existing.LeadName = updated.LeadName;
         existing.CompanyName = updated.CompanyName;
         existing.MobileNumber = updated.MobileNumber;
         existing.Email = updated.Email;
         existing.Designation = updated.Designation;
         existing.Location = updated.Location;
+        existing.Address = updated.Address;
+        existing.City = updated.City;
+        existing.State = updated.State;
+        existing.Country = updated.Country;
         existing.LeadStatus = updated.LeadStatus;
         existing.Source = updated.Source;
         existing.AssignedTo = updated.AssignedTo;
         existing.FollowUpDate = updated.FollowUpDate;
         existing.Priority = updated.Priority;
         existing.Remarks = updated.Remarks;
-
-        DbAccessor.Db.SaveChanges();
-        return true;
     }
 
     /// <summary>Removes a lead permanently from the database.</summary>

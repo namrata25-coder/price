@@ -14,13 +14,11 @@ public class LeadController : Controller
 {
     private readonly AppDbContext _db;
     private readonly ISaaSPaymentService _paymentService;
-    private readonly ISubscriptionLimitService _limitService;
 
-    public LeadController(AppDbContext db, ISaaSPaymentService paymentService, ISubscriptionLimitService limitService)
+    public LeadController(AppDbContext db, ISaaSPaymentService paymentService)
     {
         _db = db;
         _paymentService = paymentService;
-        _limitService = limitService;
     }
 
     // GET /Lead/Stats - Web endpoint returning LeadStatsResponseDto with tenant & role scoping
@@ -29,33 +27,6 @@ public class LeadController : Controller
     {
         var stats = await LeadStatsHelper.BuildStatsAsync(_db, User, filter);
         return Json(stats);
-    }
-
-    private void PopulateTenantQuotaInfo(UserRoleEntry? currentUser, int? overrideAdminId = null)
-    {
-        var effectiveAdminId = overrideAdminId ?? currentUser?.GetEffectiveAdminId();
-        if (effectiveAdminId.HasValue && effectiveAdminId.Value > 0)
-        {
-            var sub = _db.CompanySubscriptions.FirstOrDefault(s => s.AdminId == effectiveAdminId.Value);
-            var currentCount = _db.Leads.Count(l => l.AdminId == effectiveAdminId.Value);
-            int maxLeads = sub?.MaxLeads > 0 ? sub.MaxLeads : 10;
-            bool isExpired = sub != null && (DateTime.UtcNow > sub.EndDate || string.Equals(sub.Status, "Expired", StringComparison.OrdinalIgnoreCase));
-
-            ViewBag.TenantSub = sub;
-            ViewBag.CurrentLeadsCount = currentCount;
-            ViewBag.MaxLeads = maxLeads;
-            ViewBag.IsLimitReached = isExpired || (currentCount >= maxLeads);
-            ViewBag.EffectiveAdminId = effectiveAdminId.Value;
-            ViewBag.PlanName = sub?.PlanName ?? "Free Trial";
-            ViewBag.AvailablePlans = _db.SubscriptionPlans.Where(p => p.IsActive).OrderBy(p => p.DisplayOrder).ToList();
-        }
-        else
-        {
-            ViewBag.IsLimitReached = false;
-            ViewBag.MaxLeads = 10;
-            ViewBag.CurrentLeadsCount = 0;
-            ViewBag.AvailablePlans = _db.SubscriptionPlans.Where(p => p.IsActive).OrderBy(p => p.DisplayOrder).ToList();
-        }
     }
 
     // GET /Lead/List
@@ -77,13 +48,31 @@ public class LeadController : Controller
         }
 
         var effectiveAdminFilter = isSuperAdmin ? adminId : null;
-        PopulateTenantQuotaInfo(currentUser, effectiveAdminFilter);
-
         ViewData["Title"] = "Lead List";
         ViewData["ActivePage"] = "LeadList";
         ViewBag.SelectedAdminId = effectiveAdminFilter;
 
-        return View(LeadDataScope.VisibleLeads(_db, User, effectiveAdminFilter).ToList());
+        var leads = LeadDataScope.VisibleLeads(_db, User, effectiveAdminFilter).ToList();
+        ViewBag.ProductLeads = leads
+            .Where(lead => lead.ProductId.HasValue)
+            .Select(lead => new ProductLeadListItem(
+                lead,
+                ProductLeadDetailsBuilder.GetSnapshotValue(lead.ProductDetailsJson, nameof(Product.Name)),
+                ProductLeadDetailsBuilder.GetSnapshotValue(lead.ProductDetailsJson, nameof(Product.Category)),
+                ProductLeadDetailsBuilder.GetSnapshotValue(lead.ProductDetailsJson, nameof(Product.ServiceType)),
+                ProductLeadDetailsBuilder.GetLeadTotalPrice(lead.ProductDetailsJson)))
+            .ToList();
+        ViewBag.ServiceLeads = leads
+            .Where(lead => lead.ServiceId.HasValue)
+            .Select(lead => new ServiceLeadListItem(
+                lead,
+                ServiceLeadDetailsBuilder.GetSnapshotValue(lead.ServiceDetailsJson, nameof(PortfolioService.ProjectName)),
+                ServiceLeadDetailsBuilder.GetSnapshotValue(lead.ServiceDetailsJson, nameof(PortfolioService.Category)),
+                ServiceLeadDetailsBuilder.GetSnapshotValue(lead.ServiceDetailsJson, nameof(PortfolioService.Type)),
+                ServiceLeadDetailsBuilder.GetLeadTotalPrice(lead.ServiceDetailsJson)))
+            .ToList();
+
+        return View(leads.Where(lead => !lead.ProductId.HasValue && !lead.ServiceId.HasValue).ToList());
     }
 
     // GET /Lead/Assigned
@@ -102,8 +91,6 @@ public class LeadController : Controller
             TempData["ErrorMessage"] = "Access Denied: You do not have permission to view Assigned Leads.";
             return RedirectToAction("Projects", "Work");
         }
-
-        PopulateTenantQuotaInfo(currentUser);
 
         ViewData["Title"] = "Assigned Leads";
         ViewData["ActivePage"] = "AssignedList";
@@ -140,7 +127,217 @@ public class LeadController : Controller
         ViewData["ActivePage"] = "LeadList";
         ViewData["ActiveTab"] = string.IsNullOrWhiteSpace(tab) ? "call" : tab;
         ViewData["ActiveFinanceSubTab"] = string.IsNullOrWhiteSpace(subtab) ? "estimation" : subtab;
+        ViewBag.ProductFields = lead.ProductId.HasValue
+            ? ProductLeadDetailsBuilder.ReadSnapshotFields(lead.ProductDetailsJson)
+            : Array.Empty<ProductLeadDetailField>();
+        ViewBag.ServiceFields = lead.ServiceId.HasValue
+            ? ServiceLeadDetailsBuilder.ReadSnapshotFields(lead.ServiceDetailsJson)
+            : Array.Empty<ServiceLeadDetailField>();
         return View(lead);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ProductCreate(int productId)
+    {
+        var currentUser = CurrentUser();
+        if (!CanCreateLead(currentUser))
+        {
+            TempData["ErrorMessage"] = "Access Denied: You do not have permission to create leads.";
+            return RedirectToAction(nameof(List));
+        }
+
+        var product = await FindVisibleProductAsync(productId, currentUser);
+        if (product is null)
+        {
+            TempData["ErrorMessage"] = "Product not found or you do not have access to it.";
+            return RedirectToAction("Index", "Product");
+        }
+
+        var input = new ProductLeadInputModel
+        {
+            ProductId = product.Id,
+            ProductCategory = product.Category,
+            ProductServiceType = product.ServiceType,
+            Source = LookupData.Sources.FirstOrDefault() ?? "",
+            LeadStatus = LookupData.Statuses.FirstOrDefault() ?? "",
+            AssignedTo = LookupData.Employees.FirstOrDefault() ?? ""
+        };
+        var defaultPricing = ProductLeadDetailsBuilder.GetDefaultPricingSelection(product);
+        if (defaultPricing.HasValue)
+        {
+            input.ProductPlanIndex = defaultPricing.Value.PlanIndex;
+            input.ProductPricingIndex = defaultPricing.Value.PricingIndex;
+        }
+
+        return View(await BuildProductLeadFormAsync(product, input, currentUser));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ProductCreate([Bind(Prefix = "Input")] ProductLeadInputModel input)
+    {
+        var currentUser = CurrentUser();
+        if (!CanCreateLead(currentUser))
+        {
+            TempData["ErrorMessage"] = "Access Denied: You do not have permission to create leads.";
+            return RedirectToAction(nameof(List));
+        }
+
+        var product = await FindVisibleProductAsync(input.ProductId, currentUser);
+        if (product is null)
+        {
+            TempData["ErrorMessage"] = "Product not found or you do not have access to it.";
+            return RedirectToAction("Index", "Product");
+        }
+
+        input.ProductCategory ??= product.Category;
+        input.ProductServiceType ??= product.ServiceType;
+        var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(_db, currentUser);
+        var serviceTypes = await ProductLookupHelper.GetDynamicServiceTypesAsync(_db, currentUser);
+
+        if (string.IsNullOrWhiteSpace(input.LeadName))
+            ModelState.AddModelError("Input." + nameof(input.LeadName), "Lead name is required.");
+        if (string.IsNullOrWhiteSpace(input.CompanyName))
+            ModelState.AddModelError("Input." + nameof(input.CompanyName), "Company name is required.");
+        if (string.IsNullOrWhiteSpace(input.MobileNumber))
+            ModelState.AddModelError("Input." + nameof(input.MobileNumber), "Mobile number is required.");
+        if (string.IsNullOrWhiteSpace(input.Email))
+            ModelState.AddModelError("Input." + nameof(input.Email), "Email is required.");
+        if (!ProductLeadDetailsBuilder.IsOptionAllowed(input.ProductCategory, product.Category, categories))
+            ModelState.AddModelError("Input." + nameof(input.ProductCategory), "Select a valid product category.");
+        if (!ProductLeadDetailsBuilder.IsOptionAllowed(
+                input.ProductServiceType,
+                product.ServiceType,
+                serviceTypes,
+                allowEmpty: true))
+        {
+            ModelState.AddModelError("Input." + nameof(input.ProductServiceType), "Select a valid product service type.");
+        }
+        if (!ProductLeadDetailsBuilder.TryGetPricingSelection(
+                product,
+                input.ProductPlanIndex,
+                input.ProductPricingIndex,
+                out _,
+                out _))
+        {
+            ModelState.AddModelError("Input." + nameof(input.ProductPlanIndex), "Select a valid product plan and duration.");
+        }
+
+        if (!ModelState.IsValid)
+            return View(await BuildProductLeadFormAsync(product, input, currentUser));
+
+        var effectiveAdminId = currentUser?.GetEffectiveAdminId();
+
+        var lead = input.ToLead();
+        lead.Location = string.Join(", ", new[] { input.Address, input.City, input.State, input.Country }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
+        lead.ProductId = product.Id;
+        lead.ProductDetailsJson = ProductLeadDetailsBuilder.CreateSnapshot(
+            product,
+            input.ProductPlanIndex,
+            input.ProductPricingIndex,
+            input.ProductCategory,
+            input.ProductServiceType);
+        lead.AdminId = effectiveAdminId;
+        lead.AdminCode = currentUser?.AdminCode;
+        LeadStore.AddLead(lead);
+
+        TempData["SuccessMessage"] = "Product lead created successfully.";
+        return RedirectToAction(nameof(Details), new { id = lead.LeadId });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ServiceCreate(int serviceId)
+    {
+        var currentUser = CurrentUser();
+        if (!CanCreateLead(currentUser))
+        {
+            TempData["ErrorMessage"] = "Access Denied: You do not have permission to create leads.";
+            return RedirectToAction(nameof(List));
+        }
+
+        var service = await FindVisibleServiceAsync(serviceId, currentUser);
+        if (service is null)
+        {
+            TempData["ErrorMessage"] = "Service not found or you do not have access to it.";
+            return RedirectToAction("Index", "Service");
+        }
+
+        var taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser);
+        var input = new ServiceLeadInputModel
+        {
+            ServiceId = service.Id,
+            ServiceType = service.Type,
+            TechStack = ServiceOptionCategories.Split(service.TechStack),
+            Platforms = ServiceOptionCategories.Split(service.Platforms),
+            PricingRange = service.PricingRange,
+            DeliveryTime = service.DeliveryTime,
+            TaxId = taxes.FirstOrDefault()?.Id,
+            Source = LookupData.Sources.FirstOrDefault() ?? "",
+            LeadStatus = LookupData.Statuses.FirstOrDefault() ?? "",
+            AssignedTo = LookupData.Employees.FirstOrDefault() ?? ""
+        };
+
+        return View(await BuildServiceLeadFormAsync(service, input, currentUser));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ServiceCreate([Bind(Prefix = "Input")] ServiceLeadInputModel input)
+    {
+        var currentUser = CurrentUser();
+        if (!CanCreateLead(currentUser))
+        {
+            TempData["ErrorMessage"] = "Access Denied: You do not have permission to create leads.";
+            return RedirectToAction(nameof(List));
+        }
+
+        var service = await FindVisibleServiceAsync(input.ServiceId, currentUser);
+        if (service is null)
+        {
+            TempData["ErrorMessage"] = "Service not found or you do not have access to it.";
+            return RedirectToAction("Index", "Service");
+        }
+
+        var options = await LoadServiceLeadOptionsAsync(currentUser);
+        foreach (var error in ServiceLeadDetailsBuilder.ValidateSelections(input, service, options))
+            ModelState.AddModelError("Input." + error.Field, error.Message);
+
+        if (string.IsNullOrWhiteSpace(input.LeadName))
+            ModelState.AddModelError("Input." + nameof(input.LeadName), "Lead name is required.");
+        if (string.IsNullOrWhiteSpace(input.CompanyName))
+            ModelState.AddModelError("Input." + nameof(input.CompanyName), "Company name is required.");
+        if (string.IsNullOrWhiteSpace(input.MobileNumber))
+            ModelState.AddModelError("Input." + nameof(input.MobileNumber), "Mobile number is required.");
+        if (string.IsNullOrWhiteSpace(input.Email))
+            ModelState.AddModelError("Input." + nameof(input.Email), "Email is required.");
+
+        var taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser);
+        TaxMaster? selectedTax = null;
+        var selectedTaxId = input.TaxId.GetValueOrDefault();
+        if (selectedTaxId > 0)
+        {
+            selectedTax = taxes.FirstOrDefault(tax => tax.Id == selectedTaxId);
+            if (selectedTax is null)
+                ModelState.AddModelError("Input." + nameof(input.TaxId), "Select an active tax available to your company.");
+        }
+
+        if (!ModelState.IsValid)
+            return View(await BuildServiceLeadFormAsync(service, input, currentUser));
+
+        var lead = input.ToLead();
+        lead.Location = string.Join(", ", new[] { input.Address, input.City, input.State, input.Country }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
+        lead.ProductId = null;
+        lead.ProductDetailsJson = null;
+        lead.ServiceId = service.Id;
+        lead.ServiceDetailsJson = ServiceLeadDetailsBuilder.CreateSnapshot(service, input, selectedTax);
+        lead.AdminId = currentUser?.GetEffectiveAdminId();
+        lead.AdminCode = currentUser?.AdminCode;
+        LeadStore.AddLead(lead);
+
+        TempData["SuccessMessage"] = "Service lead created successfully.";
+        return RedirectToAction(nameof(Details), new { id = lead.LeadId });
     }
 
     /// <summary>
@@ -166,16 +363,6 @@ public class LeadController : Controller
         if (string.IsNullOrWhiteSpace(Input.LeadId))
         {
             var effectiveAdminId = currentUser?.GetEffectiveAdminId();
-            if (effectiveAdminId.HasValue && effectiveAdminId.Value > 0)
-            {
-                var (allowed, reason, cur, max) = _limitService.CanAddLeadAsync(effectiveAdminId.Value).GetAwaiter().GetResult();
-                if (!allowed)
-                {
-                    TempData["ErrorMessage"] = reason;
-                    return RedirectToReturnUrl(returnUrl, "List");
-                }
-            }
-
             var lead = Input.ToLead();
             lead.AdminId = effectiveAdminId;
             lead.AdminCode = currentUser?.AdminCode;
@@ -800,6 +987,99 @@ public class LeadController : Controller
         }
 
         return items;
+    }
+
+    private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(_db, User);
+
+    private bool CanCreateLead(UserRoleEntry? currentUser) =>
+        PermissionChecker.IsAdmin(User, currentUser) ||
+        PermissionChecker.IsSuperAdmin(User, currentUser) ||
+        PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "Create") ||
+        PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Create");
+
+    private async Task<Product?> FindVisibleProductAsync(int productId, UserRoleEntry? currentUser) =>
+        await ProductDataScope.Products(_db, currentUser)
+            .Include(product => product.Plans)
+            .ThenInclude(plan => plan.Pricings)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(product => product.Id == productId);
+
+    private Task<PortfolioService?> FindVisibleServiceAsync(int serviceId, UserRoleEntry? currentUser) =>
+        ProductDataScope.Services(_db, currentUser)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(service => service.Id == serviceId);
+
+    private async Task<Dictionary<string, List<ServiceOption>>> LoadServiceLeadOptionsAsync(UserRoleEntry? currentUser)
+    {
+        var options = await ProductDataScope.ServiceOptions(_db, currentUser)
+            .AsNoTracking()
+            .OrderBy(option => option.SortOrder)
+            .ThenBy(option => option.Value)
+            .ToListAsync();
+        return options
+            .GroupBy(option => option.Category)
+            .ToDictionary(group => group.Key, group => group.ToList());
+    }
+
+    private async Task<ServiceLeadFormViewModel> BuildServiceLeadFormAsync(
+        PortfolioService service,
+        ServiceLeadInputModel input,
+        UserRoleEntry? currentUser)
+    {
+        ViewData["Title"] = "Add Service Lead";
+        ViewData["ActivePage"] = "LeadList";
+        return new ServiceLeadFormViewModel
+        {
+            Input = input,
+            Service = service,
+            ServiceFields = ServiceLeadDetailsBuilder.BuildFormFields(
+                service,
+                await LoadServiceLeadOptionsAsync(currentUser),
+                input),
+            Taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser)
+        };
+    }
+
+    private async Task<ProductLeadFormViewModel> BuildProductLeadFormAsync(
+        Product product,
+        ProductLeadInputModel input,
+        UserRoleEntry? currentUser)
+    {
+        var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(_db, currentUser);
+        var serviceTypes = await ProductLookupHelper.GetDynamicServiceTypesAsync(_db, currentUser);
+        var taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser);
+
+        ViewData["Title"] = "Add Product Lead";
+        ViewData["ActivePage"] = "LeadList";
+        var productPlans = ProductLookupHelper.GetProductPlans(product);
+        return new ProductLeadFormViewModel
+        {
+            Input = input,
+            Product = product,
+            ProductPlans = productPlans,
+            ProductFields = ProductLeadDetailsBuilder.BuildFormFields(product, categories, serviceTypes, taxes)
+                .Select(field => field.Name switch
+                {
+                    nameof(ProductInputModel.Category) => field with
+                    {
+                        SelectedOptionValue = input.ProductCategory ?? product.Category
+                    },
+                    nameof(ProductInputModel.ServiceType) => field with
+                    {
+                        SelectedOptionValue = input.ProductServiceType ?? product.ServiceType
+                    },
+                    _ => field
+                })
+                .Where(field => field.Name is not nameof(ProductInputModel.Image)
+                    and not nameof(ProductInputModel.PdfFile)
+                    and not nameof(ProductInputModel.Url)
+                    and not nameof(ProductInputModel.PlanItems)
+                    and not nameof(ProductInputModel.PlanDetailsJson)
+                    and not nameof(ProductInputModel.TaxId)
+                    and not nameof(ProductInputModel.TaxType)
+                    and not nameof(ProductInputModel.TaxRate))
+                .ToList()
+        };
     }
 
     private IActionResult RedirectToReturnUrl(string? returnUrl, string fallbackAction)

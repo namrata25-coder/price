@@ -79,6 +79,12 @@ public class AppDbContext : DbContext
         var lead = modelBuilder.Entity<Lead>();
         lead.HasKey(l => l.Id);
         lead.HasIndex(l => l.LeadId).IsUnique();
+        lead.Property(l => l.Address).HasMaxLength(500);
+        lead.Property(l => l.City).HasMaxLength(200);
+        lead.Property(l => l.State).HasMaxLength(200);
+        lead.Property(l => l.Country).HasMaxLength(200);
+        lead.HasIndex(l => l.ProductId);
+        lead.HasIndex(l => l.ServiceId);
 
         lead.OwnsMany(l => l.CallHistory,       b => b.WithOwner().HasForeignKey("LeadId_FK"));
         lead.OwnsMany(l => l.FollowUps,         b => b.WithOwner().HasForeignKey("LeadId_FK"));

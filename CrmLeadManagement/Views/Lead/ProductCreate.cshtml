@@ -1,0 +1,277 @@
+@model ProductLeadFormViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Add Product Lead";
+    var sources = LookupData.Sources;
+    var statuses = LookupData.Statuses;
+    var employees = LookupData.Employees;
+    var hasPlanPricing = Model.ProductPlans.Any(plan => plan.Pricings.Any(pricing => pricing.Price.HasValue));
+    var planPricingJson = JsonSerializer.Serialize(Model.ProductPlans.Select((plan, planIndex) => new
+    {
+        PlanName = plan.PlanName,
+        Pricings = plan.Pricings.Select((pricing, pricingIndex) => new
+            {
+                Index = pricingIndex,
+                Duration = pricing.Duration,
+                Price = pricing.Price
+            })
+            .Where(pricing => pricing.Price.HasValue)
+    }));
+}
+
+<div class="breadcrumb-row">
+    <a asp-controller="Home" asp-action="Index">Home</a><span class="sep">/</span>
+    <a asp-controller="Product" asp-action="Details" asp-route-id="@Model.Product.Id">@Model.Product.Name</a><span class="sep">/</span>
+    <span class="current">Add Product Lead</span>
+</div>
+
+<div class="page-head">
+    <div>
+        <h1>Add Lead for @Model.Product.Name</h1>
+        <p>Enter lead details. Product information is populated from the saved product.</p>
+    </div>
+    <a asp-controller="Product" asp-action="Details" asp-route-id="@Model.Product.Id" class="btn btn-ghost btn-sm">
+        <i class="bi bi-arrow-left"></i> Back to Product
+    </a>
+</div>
+
+<div class="panel">
+    <div class="panel-body">
+        <form asp-controller="Lead" asp-action="ProductCreate" method="post">
+            @Html.AntiForgeryToken()
+            <input asp-for="Input.ProductId" type="hidden" />
+            <div asp-validation-summary="All" class="text-danger" style="margin-bottom:16px;"></div>
+
+            <div class="section-title">Normal Lead Details</div>
+            <div class="form-grid">
+                <div class="form-field">
+                    <label asp-for="Input.LeadName">Lead Name <span class="req">*</span></label>
+                    <input asp-for="Input.LeadName" required maxlength="200" placeholder="Full name" />
+                    <span asp-validation-for="Input.LeadName" class="text-danger"></span>
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.MobileNumber">Mobile Number <span class="req">*</span></label>
+                    <input asp-for="Input.MobileNumber" required type="tel" maxlength="50" placeholder="+91 98765 43210" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.Email">Email <span class="req">*</span></label>
+                    <input asp-for="Input.Email" required type="email" maxlength="200" placeholder="name@company.com" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.CompanyName">Company Name <span class="req">*</span></label>
+                    <input asp-for="Input.CompanyName" required maxlength="200" placeholder="Company name" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.Address">Address</label>
+                    <input asp-for="Input.Address" maxlength="500" placeholder="Street address" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.City">City</label>
+                    <input asp-for="Input.City" maxlength="200" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.State">State</label>
+                    <input asp-for="Input.State" maxlength="200" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.Country">Country</label>
+                    <input asp-for="Input.Country" maxlength="200" />
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.Source">Lead Source <span class="req">*</span></label>
+                    <select asp-for="Input.Source" required>
+                        @foreach (var source in sources)
+                        {
+                            <option value="@source">@source</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.LeadStatus">Lead Status <span class="req">*</span></label>
+                    <select asp-for="Input.LeadStatus" required>
+                        @foreach (var status in statuses)
+                        {
+                            <option value="@status">@status</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.AssignedTo">Assigned To <span class="req">*</span></label>
+                    <select asp-for="Input.AssignedTo" required>
+                        @foreach (var employee in employees)
+                        {
+                            <option value="@employee">@employee</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field full">
+                    <label asp-for="Input.Remarks">Remarks</label>
+                    <textarea asp-for="Input.Remarks" maxlength="4000" placeholder="Additional context about this lead..."></textarea>
+                </div>
+            </div>
+
+            <div class="divider-line"></div>
+            <div class="section-title">Select Product Plan &amp; Price</div>
+            <p style="color:var(--ink-500);font-size:12.5px;margin-top:-8px;">
+                Choose a plan and duration. Tax from the saved product is applied automatically.
+            </p>
+            @if (!hasPlanPricing)
+            {
+                <div class="text-danger" style="margin-bottom:14px;">
+                    This product has no plan pricing. Add a plan and duration price before creating a product lead.
+                </div>
+            }
+            <div class="form-grid">
+                <div class="form-field">
+                    <label asp-for="Input.ProductPlanIndex">Select Plan <span class="req">*</span></label>
+                    <select asp-for="Input.ProductPlanIndex" id="productPlanSelect" required>
+                        @for (var index = 0; index < Model.ProductPlans.Count; index++)
+                        {
+                            <option value="@index"
+                                    disabled="@(!Model.ProductPlans[index].Pricings.Any(pricing => pricing.Price.HasValue))">
+                                @Model.ProductPlans[index].PlanName
+                            </option>
+                        }
+                    </select>
+                    <span asp-validation-for="Input.ProductPlanIndex" class="text-danger"></span>
+                </div>
+                <div class="form-field">
+                    <label asp-for="Input.ProductPricingIndex">Duration <span class="req">*</span></label>
+                    <select asp-for="Input.ProductPricingIndex" id="productPricingSelect" required></select>
+                    <span asp-validation-for="Input.ProductPricingIndex" class="text-danger"></span>
+                </div>
+                <div class="form-field">
+                    <label>Selected Plan Price</label>
+                    <div id="selectedPlanPrice" style="padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;">—</div>
+                </div>
+                <div class="form-field">
+                    <label>Tax (@Model.Product.TaxRate.ToString("0.##")%)</label>
+                    <div id="selectedPlanTax" style="padding:9px 12px;border:1.5px solid var(--line,#e5e7eb);border-radius:9px;">—</div>
+                </div>
+                <div class="form-field full">
+                    <label>Total Price (Including Tax)</label>
+                    <div id="selectedPlanTotal" style="padding:10px 12px;border:1.5px solid #a7f3d0;border-radius:9px;background:#ecfdf5;color:#047857;font-weight:700;">—</div>
+                </div>
+            </div>
+
+            <div class="divider-line"></div>
+            <div class="section-title">Complete Product Details</div>
+            <p style="color:var(--ink-500);font-size:12.5px;margin-top:-8px;">
+                These values are read from the selected product and are saved with the lead automatically.
+            </p>
+            <div class="form-grid">
+                @foreach (var field in Model.ProductFields)
+                {
+                    <div class="form-field @(field.Name is nameof(ProductInputModel.Description) or nameof(ProductInputModel.Features) or nameof(ProductInputModel.PlanItems) or nameof(ProductInputModel.PlanDetailsJson) ? "full" : "")">
+                        <label>@field.Label</label>
+                        @if (!string.IsNullOrWhiteSpace(field.FileUrl))
+                        {
+                            <div>
+                                <a href="@field.FileUrl" target="_blank" rel="noopener noreferrer">
+                                    @(string.IsNullOrWhiteSpace(field.Value) ? "View attachment" : field.Value)
+                                </a>
+                            </div>
+                        }
+                        else if (field.Name is nameof(ProductInputModel.Category) or nameof(ProductInputModel.ServiceType) || field.Options.Count > 1)
+                        {
+                            <select name="@(field.Name == nameof(ProductInputModel.Category) ? "Input.ProductCategory" : "Input.ProductServiceType")"
+                                    aria-label="@field.Label">
+                                @foreach (var option in field.Options)
+                                {
+                                    <option value="@option.Value" selected="@(option.Value == field.SelectedOptionValue)">@option.Label</option>
+                                }
+                            </select>
+                        }
+                        else if (field.Options.Count == 1)
+                        {
+                            <div>@(string.IsNullOrWhiteSpace(field.Value) ? field.Options[0].Label : field.Value)</div>
+                        }
+                        else
+                        {
+                            <div style="white-space:pre-wrap;overflow-wrap:anywhere;">@(string.IsNullOrWhiteSpace(field.Value) ? "—" : field.Value)</div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="form-actions">
+                <a asp-controller="Product" asp-action="Details" asp-route-id="@Model.Product.Id" class="btn btn-outline">Cancel</a>
+                <button type="submit" class="btn btn-primary" disabled="@(!hasPlanPricing)"><i class="bi bi-check-lg"></i> Save Lead</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    (function () {
+        var plans = @Html.Raw(planPricingJson);
+        var taxRate = @Html.Raw(JsonSerializer.Serialize(Model.Product.TaxRate));
+        var planSelect = document.getElementById('productPlanSelect');
+        var pricingSelect = document.getElementById('productPricingSelect');
+        var initialPricingIndex = @Html.Raw(JsonSerializer.Serialize(Model.Input.ProductPricingIndex));
+        var priceElement = document.getElementById('selectedPlanPrice');
+        var taxElement = document.getElementById('selectedPlanTax');
+        var totalElement = document.getElementById('selectedPlanTotal');
+        var currency = new Intl.NumberFormat('en-IN', {
+            style: 'currency',
+            currency: 'INR',
+            minimumFractionDigits: 2
+        });
+
+        function updateTotals() {
+            if (!planSelect || !pricingSelect) return;
+            var plan = plans[Number(planSelect.value)];
+            var pricing = plan && plan.Pricings[Number(pricingSelect.value)];
+            if (!pricing || pricing.Price === null || pricing.Price === undefined) {
+                priceElement.textContent = '—';
+                taxElement.textContent = '—';
+                totalElement.textContent = '—';
+                return;
+            }
+
+            var price = Number(pricing.Price);
+            var tax = Math.round((price * Number(taxRate) / 100 + Number.EPSILON) * 100) / 100;
+            priceElement.textContent = currency.format(price);
+            taxElement.textContent = currency.format(tax);
+            totalElement.textContent = currency.format(price + tax);
+        }
+
+        function updatePricings(selectedIndex) {
+            if (!planSelect || !pricingSelect) return;
+            var plan = plans[Number(planSelect.value)];
+            pricingSelect.innerHTML = '';
+
+            if (!plan || plan.Pricings.length === 0) {
+                var emptyOption = document.createElement('option');
+                emptyOption.value = '';
+                emptyOption.textContent = 'No duration pricing available';
+                pricingSelect.appendChild(emptyOption);
+                pricingSelect.disabled = true;
+                updateTotals();
+                return;
+            }
+
+            plan.Pricings.forEach(function (pricing) {
+                var option = document.createElement('option');
+                option.value = pricing.Index;
+                option.textContent = pricing.Duration + ' — ' + currency.format(Number(pricing.Price));
+                pricingSelect.appendChild(option);
+            });
+
+            pricingSelect.disabled = false;
+            var matchingOption = Array.from(pricingSelect.options).find(function (option) {
+                return Number(option.value) === Number(selectedIndex);
+            });
+            pricingSelect.value = matchingOption ? matchingOption.value : pricingSelect.options[0].value;
+            updateTotals();
+        }
+
+        if (planSelect && pricingSelect) {
+            planSelect.addEventListener('change', function () {
+                updatePricings(0);
+            });
+            pricingSelect.addEventListener('change', updateTotals);
+            updatePricings(initialPricingIndex);
+        }
+    })();
+</script>

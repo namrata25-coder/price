@@ -36,10 +36,6 @@ public class ProductInputModel : IValidatableObject
     [StringLength(4000, ErrorMessage = "Features can be at most 4000 characters in total.")]
     public string Features { get; set; } = "";
 
-    [Required(ErrorMessage = "Price is required.")]
-    [Range(typeof(decimal), "0", "9999999999999999.99", ErrorMessage = "Price must be 0 or more.")]
-    public decimal Price { get; set; }
-
     public int? TaxId { get; set; }
 
     [StringLength(20)]
@@ -92,6 +88,15 @@ public class ProductInputModel : IValidatableObject
         foreach (var err in CrmLeadManagement.Services.ProductLookupHelper.ValidatePlanItems(PlanItems, PlanDetailsJson))
         {
             yield return new ValidationResult(err.ErrorMessage, new[] { err.MemberName });
+        }
+
+        if (!(PlanItems ?? new List<ProductPlanDetailItem>()).Any(plan =>
+                plan.IsSelected &&
+                (plan.Pricings ?? new List<ProductPlanPricingItem>()).Any(pricing => pricing.Price.HasValue)))
+        {
+            yield return new ValidationResult(
+                "Add at least one plan with a duration and price.",
+                new[] { nameof(PlanItems) });
         }
     }
 }

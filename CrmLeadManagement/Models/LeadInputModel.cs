@@ -13,6 +13,10 @@ public class LeadInputModel
     public string Email { get; set; } = "";
     public string Designation { get; set; } = "";
     public string Location { get; set; } = "";
+    public string Address { get; set; } = "";
+    public string City { get; set; } = "";
+    public string State { get; set; } = "";
+    public string Country { get; set; } = "";
     public string Source { get; set; } = "";
     public string LeadStatus { get; set; } = "";
     public string AssignedTo { get; set; } = "";
@@ -31,6 +35,10 @@ public class LeadInputModel
             Email = Email,
             Designation = Designation,
             Location = Location,
+            Address = Address,
+            City = City,
+            State = State,
+            Country = Country,
             Source = Source,
             LeadStatus = LeadStatus,
             AssignedTo = AssignedTo,

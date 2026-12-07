@@ -1,0 +1,59 @@
+@model CrmLeadManagement.Models.PortfolioService
+@{
+    var serviceFields = ViewBag.ServiceFields as IReadOnlyList<CrmLeadManagement.Models.ServiceLeadDetailField>
+        ?? Array.Empty<CrmLeadManagement.Models.ServiceLeadDetailField>();
+    var canCreateLead = ViewBag.CanCreateServiceLead as bool? ?? false;
+}
+
+<div class="breadcrumb-row">
+    <a asp-controller="Home" asp-action="Index">Home</a><span class="sep">/</span>
+    <a asp-controller="Service" asp-action="Index">Services</a><span class="sep">/</span>
+    <span class="current">@Model.ProjectName</span>
+</div>
+
+<div class="page-head">
+    <div>
+        <h1>@Model.ProjectName</h1>
+        <p>Saved service details</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+        @if (canCreateLead)
+        {
+            <a asp-controller="Lead" asp-action="ServiceCreate" asp-route-serviceId="@Model.Id" class="btn btn-primary">
+                <i class="bi bi-plus-lg"></i> Add Lead
+            </a>
+        }
+        <a asp-controller="Service" asp-action="Index" class="btn btn-ghost btn-sm">
+            <i class="bi bi-arrow-left"></i> Back to Services
+        </a>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Service Details</h2>
+            <div class="hint">Service ID: @Model.Id</div>
+        </div>
+    </div>
+    <div class="panel-body">
+        <div style="display:grid;grid-template-columns:1fr;gap:12px;">
+            @foreach (var field in serviceFields)
+            {
+                <div style="padding:12px 14px;border:1px solid var(--line,#e5e7eb);border-radius:9px;">
+                    <div style="font-size:11px;font-weight:700;color:var(--ink-500);text-transform:uppercase;margin-bottom:5px;">@field.Label</div>
+                    <div style="white-space:pre-wrap;overflow-wrap:anywhere;">
+                        @if (!string.IsNullOrWhiteSpace(field.FileUrl))
+                        {
+                            <a href="@field.FileUrl" target="_blank" rel="noopener noreferrer">@field.Value</a>
+                        }
+                        else
+                        {
+                            @(string.IsNullOrWhiteSpace(field.Value) ? "—" : field.Value)
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>

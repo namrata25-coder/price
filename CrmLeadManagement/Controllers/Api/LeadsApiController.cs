@@ -159,9 +159,350 @@ public class LeadsApiController : ControllerBase
         return Ok(lead);
     }
 
+    /// <summary>Returns product leads visible to the authenticated user.</summary>
+    [HttpGet("product")]
+    public async Task<ActionResult<IEnumerable<Lead>>> GetProductLeads(CancellationToken cancellationToken)
+    {
+        var leads = await LeadDataScope.ScopedLeadsQuery(_db, User)
+            .Where(lead => lead.ProductId.HasValue)
+            .ToListAsync(cancellationToken);
+        return Ok(leads);
+    }
+
+    /// <summary>Returns the complete lead and saved product snapshot for a product lead.</summary>
+    [HttpGet("product/{id}")]
+    public async Task<ActionResult<Lead>> GetProductLeadById(string id, CancellationToken cancellationToken)
+    {
+        var lead = await LeadDataScope.ScopedLeadsQuery(_db, User)
+            .FirstOrDefaultAsync(
+                item => item.LeadId == id && item.ProductId.HasValue,
+                cancellationToken);
+        if (lead is null)
+            return NotFound(new ApiError { Message = $"Product lead '{id}' not found." });
+        return Ok(lead);
+    }
+
+    /// <summary>Creates a product lead using a product visible to the authenticated user.</summary>
+    [HttpPost("product")]
+    public async Task<ActionResult<Lead>> CreateProductLead(
+        [FromBody] ProductLeadInputModel input,
+        CancellationToken cancellationToken)
+    {
+        if (input.ProductId <= 0 || string.IsNullOrWhiteSpace(input.LeadName))
+            return BadRequest(new ApiError { Message = "ProductId and LeadName are required." });
+
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        var product = await FindVisibleProductAsync(input.ProductId, currentUser, cancellationToken);
+        if (product is null)
+            return NotFound(new ApiError { Message = $"Product '{input.ProductId}' not found." });
+        if (!TryResolveProductLeadPricing(product, input, out var planIndex, out var pricingIndex))
+            return BadRequest(new ApiError { Message = "Select a valid product plan and duration." });
+        if (!await TryResolveProductLeadOptionsAsync(product, input, currentUser))
+            return BadRequest(new ApiError { Message = "Select a valid product category and service type." });
+
+        var effectiveAdminId = currentUser?.GetEffectiveAdminId();
+
+        var lead = input.ToLead();
+        lead.LeadId = "";
+        lead.Location = string.Join(", ", new[] { input.Address, input.City, input.State, input.Country }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
+        lead.ProductId = product.Id;
+        lead.ProductDetailsJson = ProductLeadDetailsBuilder.CreateSnapshot(
+            product,
+            planIndex,
+            pricingIndex,
+            input.ProductCategory,
+            input.ProductServiceType);
+        lead.AdminId = effectiveAdminId;
+        lead.AdminCode = currentUser?.AdminCode;
+        lead = LeadStore.AddLead(lead);
+        return CreatedAtAction(nameof(GetProductLeadById), new { id = lead.LeadId }, lead);
+    }
+
+    /// <summary>Updates a product lead and refreshes its snapshot from an accessible product.</summary>
+    [HttpPut("product/{id}")]
+    public async Task<ActionResult<Lead>> UpdateProductLead(
+        string id,
+        [FromBody] ProductLeadInputModel input,
+        CancellationToken cancellationToken)
+    {
+        var existing = await LeadDataScope.ScopedLeadsQuery(_db, User)
+            .FirstOrDefaultAsync(
+                lead => lead.LeadId == id && lead.ProductId.HasValue,
+                cancellationToken);
+        if (existing is null)
+            return NotFound(new ApiError { Message = $"Product lead '{id}' not found." });
+        if (input.ProductId <= 0 || string.IsNullOrWhiteSpace(input.LeadName))
+            return BadRequest(new ApiError { Message = "ProductId and LeadName are required." });
+
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        var product = await FindVisibleProductAsync(input.ProductId, currentUser, cancellationToken);
+        if (product is null)
+            return NotFound(new ApiError { Message = $"Product '{input.ProductId}' not found." });
+        if (!TryResolveProductLeadPricing(product, input, out var planIndex, out var pricingIndex))
+            return BadRequest(new ApiError { Message = "Select a valid product plan and duration." });
+        if (!await TryResolveProductLeadOptionsAsync(product, input, currentUser))
+            return BadRequest(new ApiError { Message = "Select a valid product category and service type." });
+
+        input.LeadId = id;
+        var updated = input.ToLead();
+        updated.Location = string.Join(", ", new[] { input.Address, input.City, input.State, input.Country }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
+        LeadStore.ApplyUpdate(existing, updated);
+
+        existing.ProductId = product.Id;
+        existing.ProductDetailsJson = ProductLeadDetailsBuilder.CreateSnapshot(
+            product,
+            planIndex,
+            pricingIndex,
+            input.ProductCategory,
+            input.ProductServiceType);
+        await _db.SaveChangesAsync(cancellationToken);
+        return Ok(existing);
+    }
+
+    /// <summary>Deletes a product lead without affecting the associated product.</summary>
+    [HttpDelete("product/{id}")]
+    public async Task<IActionResult> DeleteProductLead(string id, CancellationToken cancellationToken)
+    {
+        var lead = await LeadDataScope.ScopedLeadsQuery(_db, User)
+            .FirstOrDefaultAsync(
+                item => item.LeadId == id && item.ProductId.HasValue,
+                cancellationToken);
+        if (lead is null)
+            return NotFound(new ApiError { Message = $"Product lead '{id}' not found." });
+
+        _db.Leads.Remove(lead);
+        await _db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Returns service leads visible to the authenticated user.</summary>
+    [HttpGet("service")]
+    public async Task<ActionResult<IEnumerable<Lead>>> GetServiceLeads(CancellationToken cancellationToken)
+    {
+        var leads = await LeadDataScope.ScopedLeadsQuery(_db, User)
+            .Where(lead => lead.ServiceId.HasValue)
+            .ToListAsync(cancellationToken);
+        return Ok(leads);
+    }
+
+    /// <summary>Returns the complete lead and saved service snapshot for a service lead.</summary>
+    [HttpGet("service/{id}")]
+    public async Task<ActionResult<Lead>> GetServiceLeadById(string id, CancellationToken cancellationToken)
+    {
+        var lead = await LeadDataScope.ScopedLeadsQuery(_db, User)
+            .FirstOrDefaultAsync(
+                item => item.LeadId == id && item.ServiceId.HasValue,
+                cancellationToken);
+        if (lead is null)
+            return NotFound(new ApiError { Message = $"Service lead '{id}' not found." });
+        return Ok(lead);
+    }
+
+    /// <summary>Creates a service lead from a service visible to the authenticated user.</summary>
+    [HttpPost("service")]
+    public async Task<ActionResult<Lead>> CreateServiceLead(
+        [FromBody] ServiceLeadInputModel input,
+        CancellationToken cancellationToken)
+    {
+        if (input.ServiceId <= 0 ||
+            string.IsNullOrWhiteSpace(input.LeadName) ||
+            string.IsNullOrWhiteSpace(input.CompanyName) ||
+            string.IsNullOrWhiteSpace(input.MobileNumber) ||
+            string.IsNullOrWhiteSpace(input.Email))
+        {
+            return BadRequest(new ApiError { Message = "ServiceId, LeadName, CompanyName, MobileNumber and Email are required." });
+        }
+
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        var service = await FindVisibleServiceAsync(input.ServiceId, currentUser, cancellationToken);
+        if (service is null)
+            return NotFound(new ApiError { Message = $"Service '{input.ServiceId}' not found." });
+
+        var options = await LoadServiceLeadOptionsAsync(currentUser, cancellationToken);
+        var selectionErrors = ServiceLeadDetailsBuilder.ValidateSelections(input, service, options);
+        if (selectionErrors.Count > 0)
+            return BadRequest(new ApiError { Message = selectionErrors[0].Message });
+
+        var taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser);
+        TaxMaster? selectedTax = null;
+        var selectedTaxId = input.TaxId.GetValueOrDefault();
+        if (selectedTaxId > 0)
+        {
+            selectedTax = taxes.FirstOrDefault(tax => tax.Id == selectedTaxId);
+            if (selectedTax is null)
+                return BadRequest(new ApiError { Message = "Select an active tax available to your company." });
+        }
+
+        input.LeadId = "";
+        var lead = input.ToLead();
+        lead.Location = string.Join(", ", new[] { input.Address, input.City, input.State, input.Country }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
+        lead.ProductId = null;
+        lead.ProductDetailsJson = null;
+        lead.ServiceId = service.Id;
+        lead.ServiceDetailsJson = ServiceLeadDetailsBuilder.CreateSnapshot(service, input, selectedTax);
+        lead.AdminId = currentUser?.GetEffectiveAdminId();
+        lead.AdminCode = currentUser?.AdminCode;
+        lead = LeadStore.AddLead(lead);
+        return CreatedAtAction(nameof(GetServiceLeadById), new { id = lead.LeadId }, lead);
+    }
+
+    /// <summary>Updates the lead details and service snapshot while preserving the original service association.</summary>
+    [HttpPut("service/{id}")]
+    public async Task<ActionResult<Lead>> UpdateServiceLead(
+        string id,
+        [FromBody] ServiceLeadInputModel input,
+        CancellationToken cancellationToken)
+    {
+        var existing = await LeadDataScope.ScopedLeadsQuery(_db, User)
+            .FirstOrDefaultAsync(
+                lead => lead.LeadId == id && lead.ServiceId.HasValue,
+                cancellationToken);
+        if (existing is null)
+            return NotFound(new ApiError { Message = $"Service lead '{id}' not found." });
+        if (string.IsNullOrWhiteSpace(input.LeadName) ||
+            string.IsNullOrWhiteSpace(input.CompanyName) ||
+            string.IsNullOrWhiteSpace(input.MobileNumber) ||
+            string.IsNullOrWhiteSpace(input.Email))
+        {
+            return BadRequest(new ApiError { Message = "LeadName, CompanyName, MobileNumber and Email are required." });
+        }
+
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        var serviceId = existing.ServiceId!.Value;
+        var service = await FindVisibleServiceAsync(serviceId, currentUser, cancellationToken);
+        if (service is null)
+            return NotFound(new ApiError { Message = $"Service '{serviceId}' not found." });
+
+        var options = await LoadServiceLeadOptionsAsync(currentUser, cancellationToken);
+        var selectionErrors = ServiceLeadDetailsBuilder.ValidateSelections(input, service, options);
+        if (selectionErrors.Count > 0)
+            return BadRequest(new ApiError { Message = selectionErrors[0].Message });
+
+        var taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser);
+        TaxMaster? selectedTax = null;
+        var selectedTaxId = input.TaxId.GetValueOrDefault();
+        if (selectedTaxId > 0)
+        {
+            selectedTax = taxes.FirstOrDefault(tax => tax.Id == selectedTaxId);
+            if (selectedTax is null)
+                return BadRequest(new ApiError { Message = "Select an active tax available to your company." });
+        }
+
+        input.LeadId = id;
+        var updated = input.ToLead();
+        updated.Location = string.Join(", ", new[] { input.Address, input.City, input.State, input.Country }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
+        LeadStore.ApplyUpdate(existing, updated);
+        existing.ProductId = null;
+        existing.ProductDetailsJson = null;
+        existing.ServiceId = service.Id;
+        existing.ServiceDetailsJson = ServiceLeadDetailsBuilder.CreateSnapshot(service, input, selectedTax);
+        await _db.SaveChangesAsync(cancellationToken);
+        return Ok(existing);
+    }
+
+    /// <summary>Deletes a service lead without affecting the associated service.</summary>
+    [HttpDelete("service/{id}")]
+    public async Task<IActionResult> DeleteServiceLead(string id, CancellationToken cancellationToken)
+    {
+        var lead = await LeadDataScope.ScopedLeadsQuery(_db, User)
+            .FirstOrDefaultAsync(
+                item => item.LeadId == id && item.ServiceId.HasValue,
+                cancellationToken);
+        if (lead is null)
+            return NotFound(new ApiError { Message = $"Service lead '{id}' not found." });
+
+        _db.Leads.Remove(lead);
+        await _db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    private Task<Product?> FindVisibleProductAsync(
+        int productId,
+        UserRoleEntry? currentUser,
+        CancellationToken cancellationToken) =>
+        ProductDataScope.Products(_db, currentUser)
+            .Include(product => product.Plans)
+            .ThenInclude(plan => plan.Pricings)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(product => product.Id == productId, cancellationToken);
+
+    private Task<PortfolioService?> FindVisibleServiceAsync(
+        int serviceId,
+        UserRoleEntry? currentUser,
+        CancellationToken cancellationToken) =>
+        ProductDataScope.Services(_db, currentUser)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(service => service.Id == serviceId, cancellationToken);
+
+    private async Task<Dictionary<string, List<ServiceOption>>> LoadServiceLeadOptionsAsync(
+        UserRoleEntry? currentUser,
+        CancellationToken cancellationToken)
+    {
+        var options = await ProductDataScope.ServiceOptions(_db, currentUser)
+            .AsNoTracking()
+            .OrderBy(option => option.SortOrder)
+            .ThenBy(option => option.Value)
+            .ToListAsync(cancellationToken);
+        return options
+            .GroupBy(option => option.Category)
+            .ToDictionary(group => group.Key, group => group.ToList());
+    }
+
+    private static bool TryResolveProductLeadPricing(
+        Product product,
+        ProductLeadInputModel input,
+        out int? planIndex,
+        out int? pricingIndex)
+    {
+        planIndex = input.ProductPlanIndex;
+        pricingIndex = input.ProductPricingIndex;
+
+        if (!planIndex.HasValue && !pricingIndex.HasValue)
+        {
+            var defaultSelection = ProductLeadDetailsBuilder.GetDefaultPricingSelection(product);
+            if (!defaultSelection.HasValue)
+                return false;
+
+            planIndex = defaultSelection.Value.PlanIndex;
+            pricingIndex = defaultSelection.Value.PricingIndex;
+        }
+
+        return ProductLeadDetailsBuilder.TryGetPricingSelection(
+            product,
+            planIndex,
+            pricingIndex,
+            out _,
+            out _);
+    }
+
+    private async Task<bool> TryResolveProductLeadOptionsAsync(
+        Product product,
+        ProductLeadInputModel input,
+        UserRoleEntry? currentUser)
+    {
+        input.ProductCategory ??= product.Category;
+        input.ProductServiceType ??= product.ServiceType;
+
+        var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(_db, currentUser);
+        var serviceTypes = await ProductLookupHelper.GetDynamicServiceTypesAsync(_db, currentUser);
+        return ProductLeadDetailsBuilder.IsOptionAllowed(
+                   input.ProductCategory,
+                   product.Category,
+                   categories) &&
+               ProductLeadDetailsBuilder.IsOptionAllowed(
+                   input.ProductServiceType,
+                   product.ServiceType,
+                   serviceTypes,
+                   allowEmpty: true);
+    }
+
     // POST /api/leads
     [HttpPost]
-    public async Task<ActionResult<Lead>> Create([FromBody] LeadInputModel input, [FromServices] CrmLeadManagement.Services.ISubscriptionLimitService limitService)
+    public async Task<ActionResult<Lead>> Create([FromBody] LeadInputModel input)
     {
         if (string.IsNullOrWhiteSpace(input.LeadName))
             return BadRequest(new ApiError { Message = "LeadName is required." });
@@ -169,15 +510,6 @@ public class LeadsApiController : ControllerBase
         var authEmail = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
         var effectiveAdminId = currentUser?.GetEffectiveAdminId();
-
-        if (effectiveAdminId.HasValue && effectiveAdminId.Value > 0)
-        {
-            var (allowed, reason, cur, max) = await limitService.CanAddLeadAsync(effectiveAdminId.Value);
-            if (!allowed)
-            {
-                return StatusCode(StatusCodes.Status403Forbidden, new { message = reason, current = cur, max = max });
-            }
-        }
 
         // Ignore any client-supplied LeadId on create; the store always assigns the next id.
         input.LeadId = "";

@@ -172,13 +172,13 @@ public class ProductController : Controller
             ProductCode = string.IsNullOrWhiteSpace(input.ProductCode) ? null : input.ProductCode.Trim(),
             Description = (input.Description ?? "").Trim(),
             Features = (input.Features ?? "").Trim(),
-            Price = input.Price,
             Url = NormalizeUrl(input.Url),
             ImagePath = imagePath,
             PdfPath = pdfPath,
             ShareToken = ProductLookupHelper.GenerateShareToken()
         };
         await ProductLookupHelper.SyncProductPlansAsync(_db, user, product, input.PlanItems, input.PlanDetailsJson, input.PlanType);
+        product.Price = ProductLookupHelper.GetStartingPrice(product);
         ProductLookupHelper.ApplyTax(product, resolvedTax);
         _db.Products.Add(product);
 
@@ -219,6 +219,12 @@ public class ProductController : Controller
         var ownsProduct = ProductDataScope.CanModify(CurrentUser(), product.AdminId);
         ViewData["CanEditProduct"] = ownsProduct && HasPermission("Edit");
         ViewData["CanDeleteProduct"] = ownsProduct && HasPermission("Delete");
+        var currentUser = CurrentUser();
+        ViewData["CanCreateProductLead"] =
+            PermissionChecker.IsAdmin(User, currentUser) ||
+            PermissionChecker.IsSuperAdmin(User, currentUser) ||
+            PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "Create") ||
+            PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Create");
         ViewData["ShareUrl"] = BuildShareUrl(product);
         ViewData["ShowQuickShare"] = TempData["ShowQuickShare"] is true;
 
@@ -355,7 +361,6 @@ public class ProductController : Controller
             ProductCode = product.ProductCode,
             Description = product.Description,
             Features = product.Features,
-            Price = product.Price,
             TaxId = product.TaxId,
             TaxType = product.TaxType,
             TaxRate = product.TaxRate,
@@ -405,7 +410,7 @@ public class ProductController : Controller
         product.ProductCode = string.IsNullOrWhiteSpace(input.ProductCode) ? null : input.ProductCode.Trim();
         product.Description = (input.Description ?? "").Trim();
         product.Features = (input.Features ?? "").Trim();
-        product.Price = input.Price;
+        product.Price = ProductLookupHelper.GetStartingPrice(product);
         ProductLookupHelper.ApplyTax(product, resolvedTax);
         product.Url = NormalizeUrl(input.Url);
         if (string.IsNullOrWhiteSpace(product.ShareToken))
