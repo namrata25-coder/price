@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace CrmLeadManagement.Models;
@@ -452,7 +452,7 @@ public class AppDbContext : DbContext
                  .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── Work Management ──────────────────────────────────────────────────
+        // â”€â”€ Work Management â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
         // Project -> Milestones  (Cascade delete)
         modelBuilder.Entity<WorkProject>()
@@ -468,7 +468,7 @@ public class AppDbContext : DbContext
             .HasForeignKey(t => t.ProjectId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Milestone -> Tasks  — NoAction prevents multiple-cascade-paths SQL Server error
+        // Milestone -> Tasks  â€” NoAction prevents multiple-cascade-paths SQL Server error
         modelBuilder.Entity<WorkMilestone>()
             .HasMany(m => m.Tasks)
             .WithOne(t => t.Milestone)
