@@ -637,33 +637,19 @@ using (var scope = app.Services.CreateScope())
                 END
 
 <<<<<<< HEAD
+
+                           END
+
                 -- Industry items: Service / Custom Software fields
                 IF COL_LENGTH('IndustryProducts', 'Kind') IS NULL
                     ALTER TABLE IndustryProducts ADD Kind NVARCHAR(20) NOT NULL
                         CONSTRAINT DF_IndustryProducts_Kind DEFAULT N'Product';
-                IF COL_LENGTH('IndustryProducts', 'DeliveryTime') IS NULL
-                    ALTER TABLE IndustryProducts ADD DeliveryTime NVARCHAR(100) NULL;
-                IF COL_LENGTH('IndustryProducts', 'RevisionsIncluded') IS NULL
-                    ALTER TABLE IndustryProducts ADD RevisionsIncluded INT NULL;
-                IF COL_LENGTH('IndustryProducts', 'SupportPeriod') IS NULL
-                    ALTER TABLE IndustryProducts ADD SupportPeriod NVARCHAR(100) NULL;
-                IF COL_LENGTH('IndustryProducts', 'Deliverables') IS NULL
-                    ALTER TABLE IndustryProducts ADD Deliverables NVARCHAR(4000) NULL;
-                IF COL_LENGTH('IndustryProducts', 'HourlyRate') IS NULL
-                    ALTER TABLE IndustryProducts ADD HourlyRate DECIMAL(18,2) NULL;
-                IF COL_LENGTH('IndustryProducts', 'DeploymentType') IS NULL
-                    ALTER TABLE IndustryProducts ADD DeploymentType NVARCHAR(100) NULL;
-                IF COL_LENGTH('IndustryProducts', 'UserLimit') IS NULL
-                    ALTER TABLE IndustryProducts ADD UserLimit NVARCHAR(100) NULL;
-                IF COL_LENGTH('IndustryProducts', 'Integrations') IS NULL
-                    ALTER TABLE IndustryProducts ADD Integrations NVARCHAR(1000) NULL;
+                ... (baaki columns same)
                 IF COL_LENGTH('IndustryProducts', 'LicenseType') IS NULL
                     ALTER TABLE IndustryProducts ADD LicenseType NVARCHAR(50) NULL;
 
-=======
->>>>>>> 915399b (update)
                 IF OBJECT_ID(N'IndustryCatalogSeeds', N'U') IS NULL
-                BEGIN
+                BEGIN 
                     CREATE TABLE IndustryCatalogSeeds (
                         Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         OwnerKey INT NOT NULL,
