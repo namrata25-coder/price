@@ -1,0 +1,59 @@
+@baseUrl = http://localhost:5000
+@token = replace-with-a-valid-bearer-token
+@leadId = LD-2001
+
+### List product leads visible to the authenticated user
+GET {{baseUrl}}/api/leads/product
+Authorization: Bearer {{token}}
+
+### Get a product lead and its saved product snapshot
+GET {{baseUrl}}/api/leads/product/{{leadId}}
+Authorization: Bearer {{token}}
+
+### Create a product lead (the product snapshot is loaded by the server)
+POST {{baseUrl}}/api/leads/product
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": 1,
+  "leadName": "Taylor Morgan",
+  "designation": "Taylor Morgan",
+  "mobileNumber": "+1 555 0100",
+  "email": "taylor@example.com",
+  "companyName": "Example Company",
+  "address": "100 Main Street",
+  "city": "Austin",
+  "state": "Texas",
+  "country": "United States",
+  "source": "Website",
+  "leadStatus": "New",
+  "assignedTo": "Ananya Sharma",
+  "remarks": "Interested in the selected product."
+}
+
+### Update a product lead
+PUT {{baseUrl}}/api/leads/product/{{leadId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": 1,
+  "leadName": "Taylor Morgan",
+  "designation": "Taylor Morgan",
+  "mobileNumber": "+1 555 0100",
+  "email": "taylor@example.com",
+  "companyName": "Example Company",
+  "address": "100 Main Street",
+  "city": "Austin",
+  "state": "Texas",
+  "country": "United States",
+  "source": "Website",
+  "leadStatus": "Qualified",
+  "assignedTo": "Ananya Sharma",
+  "remarks": "Follow-up scheduled."
+}
+
+### Delete a product lead
+DELETE {{baseUrl}}/api/leads/product/{{leadId}}
+Authorization: Bearer {{token}}
