@@ -3,7 +3,7 @@
 @serviceId = 1
 @leadId = LD-1001
 
-### Get available app-service pricing and delivery options
+### Get available app-service technology stacks, platforms, pricing ranges, and delivery times
 GET {{baseUrl}}/api/v1/app/services/options
 Authorization: Bearer {{accessToken}}
 

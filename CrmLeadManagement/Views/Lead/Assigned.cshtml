@@ -123,6 +123,9 @@
     </div>
 </div>
 
+@{
+    ViewData["EnableProductPurchaseDetails"] = true;
+}
 @await Html.PartialAsync("_LeadFormModal")
 
 @functions {

@@ -502,14 +502,38 @@ public class LeadsApiController : ControllerBase
 
     // POST /api/leads
     [HttpPost]
-    public async Task<ActionResult<Lead>> Create([FromBody] LeadInputModel input)
+    public async Task<ActionResult<Lead>> Create(
+        [FromBody] LeadInputModel input,
+        [FromServices] ISubscriptionLimitService limitService)
     {
         if (string.IsNullOrWhiteSpace(input.LeadName))
             return BadRequest(new ApiError { Message = "LeadName is required." });
 
         var authEmail = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
+        var isAdmin = User.IsInRole("Admin") ||
+            (currentUser is not null && string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase));
+        if (!isAdmin &&
+            !PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "Create") &&
+            !PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Create"))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError { Message = "You do not have permission to create leads." });
+        }
+
         var effectiveAdminId = currentUser?.GetEffectiveAdminId();
+        if (effectiveAdminId is > 0)
+        {
+            var (allowed, reason, current, maximum) = await limitService.CanAddLeadAsync(effectiveAdminId.Value);
+            if (!allowed)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    message = reason,
+                    current,
+                    max = maximum
+                });
+            }
+        }
 
         // Ignore any client-supplied LeadId on create; the store always assigns the next id.
         input.LeadId = "";
@@ -705,6 +729,9 @@ public class LeadsApiController : ControllerBase
         string imagePath = "";
         if (image is not null && image.Length > 0)
         {
+            if (image.Length > 5 * 1024 * 1024)
+                return BadRequest(new ApiError { Message = "Image size must be 5 MB or less." });
+
             var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
             var ext = Path.GetExtension(image.FileName).ToLowerInvariant();
             if (!allowedExtensions.Contains(ext))
@@ -716,10 +743,8 @@ public class LeadsApiController : ControllerBase
             var fileName = $"{Guid.NewGuid()}{ext}";
             var filePath = Path.Combine(uploadsFolder, fileName);
 
-            using (var stream = new FileStream(filePath, FileMode.Create))
-            {
-                await image.CopyToAsync(stream);
-            }
+            await using var stream = new FileStream(filePath, FileMode.Create);
+            await image.CopyToAsync(stream);
 
             imagePath = $"/uploads/requirements/{fileName}";
         }

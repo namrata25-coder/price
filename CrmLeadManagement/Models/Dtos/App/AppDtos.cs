@@ -2,8 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace CrmLeadManagement.Models.Dtos.App;
 
-/// <summary>Pricing and delivery-time options available for app service requests.</summary>
+/// <summary>Technology-stack, platform, pricing-range, and delivery-time options for app services.</summary>
 public sealed record AppServiceOptionsDto(
+    IReadOnlyList<string> TechnologyStacks,
+    IReadOnlyList<string> Platforms,
     IReadOnlyList<string> PricingRanges,
     IReadOnlyList<string> DeliveryTimes);
 

@@ -453,14 +453,14 @@ else if (lead.ServiceId.HasValue)
             }
 
             <div id="addRequirementForm" class="req-add-form" style="display:none;">
-                <form method="post" asp-controller="Lead" asp-action="AddRequirement" enctype="multipart/form-data">
+                <form id="requirementImageForm" method="post" asp-controller="Lead" asp-action="AddRequirement" enctype="multipart/form-data">
                     <input type="hidden" name="leadId" value="@lead.LeadId" />
                     
                     <div style="font-weight:700;font-size:15px;color:var(--ink-800);margin-bottom:12px;">Basic Requirement Details</div>
                     <div class="form-grid">
                         <div class="form-field full">
                             <label>Requirement Title / Subject</label>
-                            <input type="text" name="title" placeholder="e.g., UPVC Windows & Doors Project" />
+                            <input type="text" name="title" required placeholder="e.g., UPVC Windows & Doors Project" />
                         </div>
                         <div class="form-field">
                             <label>Priority</label>
@@ -506,8 +506,27 @@ else if (lead.ServiceId.HasValue)
                             <label>Description / Remarks</label>
                             <textarea name="description" rows="2" placeholder="General requirement overview or notes..."></textarea>
                         </div>
+                        <div class="form-field full">
+                            <label>Requirement Image</label>
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <button type="button" class="btn btn-outline" onclick="openRequirementImagePicker('camera')">
+                                    <i class="bi bi-camera-fill"></i> Camera
+                                </button>
+                                <button type="button" class="btn btn-outline" onclick="openRequirementImagePicker('upload')">
+                                    <i class="bi bi-cloud-arrow-up-fill"></i> Upload
+                                </button>
+                                <input type="file" id="requirementImage" name="image" accept="image/*,.jpg,.jpeg,.png,.gif,.webp" hidden onchange="previewRequirementImage(this)" />
+                                <button type="button" id="removeRequirementImage" class="btn btn-ghost btn-sm" style="display:none;" onclick="clearRequirementImage()">
+                                    Remove image
+                                </button>
+                            </div>
+                            <div id="requirementImagePreview" style="display:none;margin-top:10px;">
+                                <img id="requirementImagePreviewImg" src="" alt="Requirement image preview" style="max-width:220px;max-height:160px;border-radius:10px;border:1px solid var(--line);object-fit:cover;" />
+                            </div>
+                        </div>
                     </div>
 
+                    <div id="requirementApiError" class="form-error-banner" role="alert" style="display:none;margin-top:12px;"></div>
                     <div class="form-actions" style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
                         <button type="button" class="btn btn-outline" onclick="toggleRequirementForm()">Cancel</button>
                         <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Save Requirement</button>
@@ -546,6 +565,18 @@ else if (lead.ServiceId.HasValue)
                                 <img src="@r.ImagePath" alt="Requirement attachment" style="max-width:220px;max-height:160px;border-radius:10px;border:1px solid var(--line);object-fit:cover;" />
                             </div>
                         }
+                        <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+                            <button type="button" class="btn btn-outline btn-sm" onclick="openSavedRequirementView(this)"
+                                    data-title="@(string.IsNullOrWhiteSpace(r.Title) ? r.ItemName : r.Title)"
+                                    data-description="@r.Description"
+                                    data-priority="@r.Priority"
+                                    data-status="@r.Status"
+                                    data-expected-date="@r.ExpectedDate"
+                                    data-budget="@r.Budget"
+                                    data-image="@r.ImagePath">
+                                <i class="bi bi-eye"></i> View
+                            </button>
+                        </div>
                     </div>
                 }
             }
@@ -1412,6 +1443,35 @@ else if (lead.ServiceId.HasValue)
     </div>
 </div>
 
+<div class="modal-backdrop-custom" id="savedRequirementViewModal" role="dialog" aria-modal="true" style="display:none;align-items:center;justify-content:center;">
+    <div class="modal-box" style="max-width:680px;width:95%;">
+        <div class="modal-box-head">
+            <div>
+                <h3 id="savedRequirementViewTitle">Requirement</h3>
+                <p>Saved requirement details</p>
+            </div>
+            <button type="button" class="modal-close" onclick="closeModal('savedRequirementViewModal')" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="modal-box-body">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+                <span class="badge-priority" id="savedRequirementViewPriority"></span>
+                <span class="badge-status" id="savedRequirementViewStatus"></span>
+            </div>
+            <div style="font-size:13px;color:var(--ink-700);white-space:pre-wrap;" id="savedRequirementViewDescription"></div>
+            <div style="font-size:12px;color:var(--ink-500);margin-top:8px;">
+                <span id="savedRequirementViewExpectedDate"></span>
+                <span id="savedRequirementViewBudget"></span>
+            </div>
+            <div id="savedRequirementViewImageContainer" style="display:none;margin-top:14px;">
+                <img id="savedRequirementViewImage" src="" alt="Requirement attachment" style="max-width:100%;max-height:60vh;border-radius:10px;border:1px solid var(--line);object-fit:contain;" />
+            </div>
+        </div>
+        <div class="form-actions" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-outline" onclick="closeModal('savedRequirementViewModal')">Close</button>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
     <script>
         (function () {
@@ -1433,6 +1493,120 @@ else if (lead.ServiceId.HasValue)
             } else {
                 // DOM already parsed (script executing after content) — run immediately.
                 activate();
+            }
+        })();
+
+        function openSavedRequirementView(button) {
+            document.getElementById('savedRequirementViewTitle').textContent = button.dataset.title || 'Requirement';
+            document.getElementById('savedRequirementViewPriority').textContent = (button.dataset.priority || 'Medium') + ' priority';
+            document.getElementById('savedRequirementViewStatus').textContent = button.dataset.status || 'New';
+            document.getElementById('savedRequirementViewDescription').textContent = button.dataset.description || 'No description provided.';
+
+            var expectedDate = button.dataset.expectedDate || '';
+            var budget = button.dataset.budget || '';
+            document.getElementById('savedRequirementViewExpectedDate').textContent = expectedDate ? 'Expected by ' + expectedDate : '';
+            document.getElementById('savedRequirementViewBudget').textContent = budget ? (expectedDate ? ' · ' : '') + 'Budget: ' + budget : '';
+
+            var imageContainer = document.getElementById('savedRequirementViewImageContainer');
+            var image = document.getElementById('savedRequirementViewImage');
+            if (button.dataset.image) {
+                image.src = button.dataset.image;
+                imageContainer.style.display = 'block';
+            } else {
+                image.removeAttribute('src');
+                imageContainer.style.display = 'none';
+            }
+
+            openModal('savedRequirementViewModal');
+        }
+
+        (function () {
+            const form = document.getElementById('requirementImageForm');
+            const imageInput = document.getElementById('requirementImage');
+            const preview = document.getElementById('requirementImagePreview');
+            const previewImage = document.getElementById('requirementImagePreviewImg');
+            const removeButton = document.getElementById('removeRequirementImage');
+            const errorBanner = document.getElementById('requirementApiError');
+            let previewUrl = null;
+
+            window.openRequirementImagePicker = function (source) {
+                if (!imageInput) return;
+                if (source === 'camera') {
+                    imageInput.setAttribute('capture', 'environment');
+                } else {
+                    imageInput.removeAttribute('capture');
+                }
+                imageInput.click();
+            };
+
+            window.previewRequirementImage = function (input) {
+                const file = input.files && input.files[0];
+                if (!file) return;
+
+                const extension = file.name.split('.').pop().toLowerCase();
+                if (!['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(extension) || file.size > 5 * 1024 * 1024) {
+                    errorBanner.textContent = file.size > 5 * 1024 * 1024
+                        ? 'Image size must be 5 MB or less.'
+                        : 'Choose a JPG, JPEG, PNG, GIF or WEBP image.';
+                    errorBanner.style.display = 'flex';
+                    input.value = '';
+                    return;
+                }
+
+                errorBanner.style.display = 'none';
+                if (previewUrl) URL.revokeObjectURL(previewUrl);
+                previewUrl = URL.createObjectURL(file);
+                previewImage.src = previewUrl;
+                preview.style.display = 'block';
+                removeButton.style.display = 'inline-flex';
+            };
+
+            window.clearRequirementImage = function () {
+                imageInput.value = '';
+                previewImage.removeAttribute('src');
+                preview.style.display = 'none';
+                removeButton.style.display = 'none';
+                if (previewUrl) {
+                    URL.revokeObjectURL(previewUrl);
+                    previewUrl = null;
+                }
+            };
+
+            if (form) {
+                form.addEventListener('submit', async function (event) {
+                    event.preventDefault();
+                    errorBanner.style.display = 'none';
+
+                    const formData = new FormData(form);
+                    const leadId = formData.get('leadId');
+                    const submitButton = form.querySelector('button[type="submit"]');
+                    const originalButtonHtml = submitButton.innerHTML;
+                    submitButton.disabled = true;
+                    submitButton.textContent = 'Saving...';
+
+                    try {
+                        const response = await fetch(`/api/leads/${encodeURIComponent(leadId)}/requirements/upload`, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Accept': 'application/json' },
+                            body: formData
+                        });
+
+                        if (!response.ok) {
+                            const errorBody = await response.json().catch(() => null);
+                            throw new Error(errorBody?.Message || errorBody?.message || `Unable to save requirement (${response.status}).`);
+                        }
+
+                        const detailsUrl = new URL(window.location.href);
+                        detailsUrl.searchParams.set('tab', 'requirement');
+                        window.location.assign(detailsUrl.toString());
+                    } catch (error) {
+                        errorBanner.textContent = error.message || 'Unable to save requirement. Please try again.';
+                        errorBanner.style.display = 'flex';
+                        submitButton.disabled = false;
+                        submitButton.innerHTML = originalButtonHtml;
+                    }
+                });
             }
         })();
 

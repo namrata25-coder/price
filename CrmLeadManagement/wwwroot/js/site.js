@@ -466,6 +466,68 @@ function openEditLeadModal(lead) {
   void loadPurchaseItems(lead.purchaseType, lead);
 }
 
+async function submitNewLeadToApi(event) {
+  const form = event.currentTarget;
+  if (form.querySelector('[name="Input.LeadId"]').value) return;
+
+  event.preventDefault();
+
+  const numericFields = new Set([
+    'PurchaseItemId',
+    'PurchasePrice',
+    'PurchaseTaxRate',
+    'PurchaseTax',
+    'PurchaseTotalPrice',
+    'PurchaseQuantity'
+  ]);
+  const lead = {};
+  new FormData(form).forEach((value, key) => {
+    if (!key.startsWith('Input.')) return;
+
+    const fieldName = key.substring('Input.'.length);
+    const propertyName = fieldName.charAt(0).toLowerCase() + fieldName.slice(1);
+    if (numericFields.has(fieldName)) {
+      lead[propertyName] = value === '' ? null : Number(value);
+    } else if (fieldName === 'ProductPurchaseDetailsIncluded') {
+      lead[propertyName] = value === 'true';
+    } else {
+      lead[propertyName] = value;
+    }
+  });
+  const selectedPurchaseItem = form.querySelector('[name="Input.PurchaseItemId"]')?.selectedOptions[0];
+  if (selectedPurchaseItem?.value) {
+    lead.purchaseItemName = selectedPurchaseItem.textContent.trim();
+  }
+
+  const submitButton = form.querySelector('button[type="submit"]');
+  const saveLabel = document.getElementById('leadSaveBtnLabel');
+  const originalLabel = saveLabel.textContent;
+  submitButton.disabled = true;
+  saveLabel.textContent = 'Saving...';
+
+  try {
+    const response = await fetch('/api/leads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(lead)
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => null);
+      throw new Error(errorBody?.message || errorBody?.title || `Unable to save lead (${response.status}).`);
+    }
+
+    window.location.reload();
+  } catch (error) {
+    alert(error.message || 'Unable to save lead. Please try again.');
+    submitButton.disabled = false;
+    saveLabel.textContent = originalLabel;
+  }
+}
+
+document.getElementById('leadForm')?.addEventListener('submit', submitNewLeadToApi);
+
 // Confirmation guard for delete forms.
 function confirmDeleteLead(leadName) {
   return confirm(`Delete lead "${leadName}"? This action cannot be undone.`);

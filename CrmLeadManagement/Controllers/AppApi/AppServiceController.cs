@@ -33,7 +33,7 @@ public class AppServiceController : ControllerBase
         _env = env;
     }
 
-    /// <summary>Returns the current user's available pricing-range and delivery-time options.</summary>
+    /// <summary>Returns the current user's available technology-stack, platform, pricing-range, and delivery-time options.</summary>
     [HttpGet("options")]
     public async Task<IActionResult> GetOptions(CancellationToken cancellationToken)
     {
@@ -44,11 +44,15 @@ public class AppServiceController : ControllerBase
         var options = await ProductDataScope.ServiceOptions(_db, CurrentUser())
             .AsNoTracking()
             .Where(option =>
+                option.Category == ServiceOptionCategories.TechStack ||
+                option.Category == ServiceOptionCategories.Platform ||
                 option.Category == ServiceOptionCategories.PricingRange ||
                 option.Category == ServiceOptionCategories.DeliveryTime)
             .ToListAsync(cancellationToken);
 
         var response = new AppServiceOptionsDto(
+            GetOptionValues(options, ServiceOptionCategories.TechStack),
+            GetOptionValues(options, ServiceOptionCategories.Platform),
             GetOptionValues(options, ServiceOptionCategories.PricingRange),
             GetOptionValues(options, ServiceOptionCategories.DeliveryTime));
         return Ok(AppApiResponse<AppServiceOptionsDto>.Ok(
