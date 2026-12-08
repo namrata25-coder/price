@@ -316,6 +316,7 @@ table.data-table tbody tr:last-child td{ border-bottom:none; }
 /* ===== Forms ===== */
 .form-grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px 18px; }
 .form-field{ display:flex; flex-direction:column; gap:6px; }
+.lead-list-form .form-field[hidden]{ display:none !important; }
 .form-field.full{ grid-column:1/-1; }
 .form-field label{ font-size:12.5px; font-weight:600; color:var(--ink-700); }
 .form-field .req{ color:var(--accent); }

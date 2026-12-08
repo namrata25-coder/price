@@ -87,6 +87,8 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
                 SoftwarePricingTypes = Merge(IndustryCatalogDefaults.PricingTypes, UsedOf(IndustryItemKinds.CustomSoftware, u => u.PricingType)),
                 DeploymentTypes = Merge(IndustryCatalogDefaults.DeploymentTypes, UsedOf(IndustryItemKinds.CustomSoftware, u => u.DeploymentType)),
                 LicenseTypes = Merge(IndustryCatalogDefaults.LicenseTypes, UsedOf(IndustryItemKinds.CustomSoftware, u => u.LicenseType)),
+                Taxes = (await ProductLookupHelper.GetDynamicProductTaxesAsync(Db, user))
+                    .Select(tax => new { tax.Id, tax.TaxName, tax.TaxType, tax.TaxRate }),
                 Statuses = IndustryCatalogDefaults.Statuses,
                 Icons = IndustryCatalogDefaults.Icons,
                 Permissions = new
@@ -424,6 +426,15 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
 
         // ---- validation ----
         var errors = new Dictionary<string, string>();
+        TaxMaster? selectedTax = null;
+        if (input.TaxId.HasValue && input.TaxId.Value > 0)
+        {
+            var taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(Db, user);
+            selectedTax = taxes.FirstOrDefault(tax => tax.Id == input.TaxId.Value);
+            if (selectedTax is null)
+                errors["TaxId"] = "Select an active tax available to your company.";
+        }
+
         IndustryCategory? category = null;
         if (input.IndustryCategoryId is not > 0) errors["IndustryCategoryId"] = "Select a category.";
         else
@@ -472,6 +483,7 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
                 break;
             case IndustryCustomSoftwareInput c:
                 RequireType(errors, "SoftwareCategory", c.SoftwareCategory, "Software category");
+                CheckLength(errors, "ProjectType", c.ProjectType, 100);
                 CheckLength(errors, "Modules", c.Modules, 4000);
                 CheckLength(errors, "DeploymentType", c.DeploymentType, 100);
                 CheckLength(errors, "Platforms", c.Platforms, 500);
@@ -505,6 +517,7 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
         }
 
         item.IndustryCategoryId = category!.Id;
+        item.TaxId = selectedTax?.Id;
         item.Name = name;
         item.ShortDescription = Clean(input.ShortDescription);
         item.FullDescription = Clean(input.FullDescription);
@@ -574,7 +587,7 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
         item.Modules = null; item.Platforms = null; item.DemoUrl = null; item.LiveUrl = null;
         item.DevelopmentPrice = null; item.MonthlyMaintenancePrice = null; item.YearlyMaintenancePrice = null;
         item.DeliveryTime = null; item.RevisionsIncluded = null; item.SupportPeriod = null; item.Deliverables = null;
-        item.HourlyRate = null; item.DeploymentType = null; item.UserLimit = null; item.Integrations = null; item.LicenseType = null;
+        item.HourlyRate = null; item.DeploymentType = null; item.ProjectType = null; item.UserLimit = null; item.Integrations = null; item.LicenseType = null;
 
         switch (input)
         {
@@ -603,6 +616,7 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
                 item.ProductType = c.SoftwareCategory!.Trim();
                 item.Modules = Clean(c.Modules);
                 item.DeploymentType = Clean(c.DeploymentType);
+                item.ProjectType = Clean(c.ProjectType);
                 item.Platforms = JoinComma(c.Platforms);
                 item.UserLimit = Clean(c.UserLimit);
                 item.Integrations = JoinComma(c.Integrations);
@@ -657,6 +671,7 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
             ["KindLabel"] = IndustryItemKinds.Label(p.Kind),
             ["IndustryCategoryId"] = p.IndustryCategoryId,
             ["CategoryName"] = p.IndustryCategory?.Name,
+            ["TaxId"] = p.TaxId,
             ["Name"] = p.Name,
             ["Type"] = p.ProductType,
             ["ShortDescription"] = p.ShortDescription,
@@ -691,6 +706,7 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
                 break;
             case IndustryItemKinds.CustomSoftware:
                 dto["SoftwareCategory"] = p.ProductType;
+                dto["ProjectType"] = p.ProjectType;
                 dto["Modules"] = p.Modules;
                 dto["ModuleList"] = IndustryCatalogService.SplitLines(p.Modules);
                 dto["DeploymentType"] = p.DeploymentType;

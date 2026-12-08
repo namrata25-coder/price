@@ -28,6 +28,29 @@ public class Lead
     public string? ProductDetailsJson { get; set; }
     public int? ServiceId { get; set; }
     public string? ServiceDetailsJson { get; set; }
+    public string? PurchaseType { get; set; }
+    public int? PurchaseItemId { get; set; }
+    public string? PurchaseItemName { get; set; }
+    public string? PurchaseDescription { get; set; }
+    public string? PurchaseFeatures { get; set; }
+    public decimal? PurchasePrice { get; set; }
+    public decimal? PurchaseTaxRate { get; set; }
+    public decimal? PurchaseTax { get; set; }
+    public decimal? PurchaseTotalPrice { get; set; }
+    public string? PurchaseTaxName { get; set; }
+    public string? PurchaseCategory { get; set; }
+    public string? PurchaseProjectType { get; set; }
+    public string? PurchasePlatform { get; set; }
+    public string? PurchaseTechnologyStack { get; set; }
+    public int? PurchaseQuantity { get; set; }
+    public string? PurchaseDuration { get; set; }
+    public string? PurchaseStartDate { get; set; }
+    public string? PurchaseEndDate { get; set; }
+    public string? PurchaseProductDate { get; set; }
+    public string? PurchaseExpectedDeliveryDate { get; set; }
+    public string? PurchaseProductAdditionalRequirements { get; set; }
+    public string? PurchaseAdditionalRequirements { get; set; }
+    public string? CustomRequirements { get; set; }
 
     // SaaS Multi-tenancy
     public int? AdminId { get; set; }

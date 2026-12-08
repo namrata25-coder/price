@@ -53,6 +53,7 @@ public class LeadController : Controller
         ViewBag.SelectedAdminId = effectiveAdminFilter;
 
         var leads = LeadDataScope.VisibleLeads(_db, User, effectiveAdminFilter).ToList();
+        ViewBag.TotalLeadCount = leads.Count;
         ViewBag.ProductLeads = leads
             .Where(lead => lead.ProductId.HasValue)
             .Select(lead => new ProductLeadListItem(
@@ -134,6 +135,81 @@ public class LeadController : Controller
             ? ServiceLeadDetailsBuilder.ReadSnapshotFields(lead.ServiceDetailsJson)
             : Array.Empty<ServiceLeadDetailField>();
         return View(lead);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> PurchaseItems(string? purchaseType)
+    {
+        var currentUser = CurrentUser();
+        if (!PermissionChecker.IsAdmin(User, currentUser) &&
+            !PermissionChecker.IsSuperAdmin(User, currentUser) &&
+            !PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "View") &&
+            !PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "View"))
+        {
+            return Forbid();
+        }
+
+        var kind = NormalizePurchaseType(purchaseType);
+        if (kind is null)
+        {
+            return BadRequest(new { message = "Select a valid purchase type." });
+        }
+
+        var records = await IndustryCatalogService.Products(_db, currentUser)
+            .AsNoTracking()
+            .Where(item => item.Kind == kind && item.Status == "Active")
+            .OrderBy(item => item.Name)
+            .Select(item => new
+            {
+                item.Id,
+                item.Name,
+                CategoryName = item.IndustryCategory!.Name,
+                item.ProductType,
+                item.ProjectType,
+                item.ShortDescription,
+                item.FullDescription,
+                item.Features,
+                item.Modules,
+                item.Platforms,
+                item.Technologies,
+                item.DevelopmentPrice,
+                item.MonthlyMaintenancePrice,
+                item.HourlyRate,
+                item.DeliveryTime,
+                item.TaxId
+            })
+            .ToListAsync();
+
+        var availableTaxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser);
+        var items = records.Select(item =>
+        {
+            var tax = availableTaxes.FirstOrDefault(option => option.Id == item.TaxId);
+            return new
+            {
+                item.Id,
+                item.Name,
+                Category = kind == IndustryItemKinds.CustomSoftware ? item.ProductType : item.CategoryName,
+                ProjectType = kind == IndustryItemKinds.CustomSoftware ? item.ProjectType : null,
+                Description = item.FullDescription ?? item.ShortDescription,
+                Features = JoinPurchaseFeatures(item.Features, item.Modules),
+                item.Platforms,
+                item.Technologies,
+                Price = item.DevelopmentPrice ?? item.HourlyRate ?? item.MonthlyMaintenancePrice,
+                TaxRate = tax?.TaxRate ?? 0m,
+                TaxName = tax?.TaxName ?? "No Tax",
+                item.DeliveryTime
+            };
+        });
+        var durations = kind == IndustryItemKinds.Service
+            ? records.Select(item => item.DeliveryTime)
+                .Where(duration => !string.IsNullOrWhiteSpace(duration))
+                .Select(duration => duration!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(duration => duration, StringComparer.OrdinalIgnoreCase)
+                .ToList()
+            : new List<string>();
+
+        return Json(new { items, durations });
     }
 
     [HttpGet]
@@ -346,7 +422,7 @@ public class LeadController : Controller
     /// each pass their own URL back in returnUrl so the user lands back where they were.
     /// </summary>
     [HttpPost]
-    public IActionResult Save(LeadInputModel Input, string? returnUrl)
+    public async Task<IActionResult> Save(LeadInputModel Input, string? returnUrl)
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
@@ -360,6 +436,160 @@ public class LeadController : Controller
             return RedirectToReturnUrl(returnUrl, "List");
         }
 
+        Lead? existingLead = null;
+        if (!string.IsNullOrWhiteSpace(Input.LeadId))
+        {
+            existingLead = LeadDataScope.GetVisibleLead(_db, User, Input.LeadId);
+            if (existingLead is null)
+            {
+                TempData["ErrorMessage"] = "Lead not found or access denied.";
+                return RedirectToReturnUrl(returnUrl, "List");
+            }
+        }
+
+        var purchaseType = NormalizePurchaseType(Input.PurchaseType);
+        if (!string.IsNullOrWhiteSpace(Input.PurchaseType) && purchaseType is null)
+        {
+            TempData["ErrorMessage"] = "Select a valid purchase type.";
+            return RedirectToReturnUrl(returnUrl, "List");
+        }
+        if (Input.PurchaseItemId.HasValue && purchaseType is null)
+        {
+            TempData["ErrorMessage"] = "Select a purchase type before choosing an item.";
+            return RedirectToReturnUrl(returnUrl, "List");
+        }
+        if (Input.PurchaseQuantity.HasValue && Input.PurchaseQuantity.Value < 1)
+        {
+            TempData["ErrorMessage"] = "Product quantity must be greater than zero.";
+            return RedirectToReturnUrl(returnUrl, "List");
+        }
+
+        Input.PurchaseType = purchaseType;
+        IndustryProduct? selectedItem = null;
+        TaxMaster? selectedTax = null;
+        var preserveExistingPurchaseSnapshot = false;
+        if (Input.PurchaseItemId.HasValue)
+        {
+            selectedItem = await IndustryCatalogService.Products(_db, currentUser)
+                .AsNoTracking()
+                .Include(item => item.IndustryCategory)
+                .FirstOrDefaultAsync(item =>
+                    item.Id == Input.PurchaseItemId.Value &&
+                    item.Kind == purchaseType &&
+                    item.Status == "Active");
+            preserveExistingPurchaseSnapshot =
+                existingLead?.PurchaseItemId == Input.PurchaseItemId &&
+                string.Equals(existingLead.PurchaseType, purchaseType, StringComparison.OrdinalIgnoreCase);
+            if (selectedItem is null && !preserveExistingPurchaseSnapshot)
+            {
+                TempData["ErrorMessage"] = "The selected purchase item is no longer available.";
+                return RedirectToReturnUrl(returnUrl, "List");
+            }
+            if (selectedItem?.TaxId is int selectedTaxId)
+            {
+                var availableTaxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser);
+                selectedTax = availableTaxes.FirstOrDefault(tax => tax.Id == selectedTaxId);
+            }
+        }
+
+        if (purchaseType == IndustryItemKinds.Service && !string.IsNullOrWhiteSpace(Input.PurchaseDuration))
+        {
+            var durationWasPreviouslySaved = preserveExistingPurchaseSnapshot &&
+                string.Equals(existingLead?.PurchaseDuration, Input.PurchaseDuration.Trim(), StringComparison.OrdinalIgnoreCase);
+            if (!durationWasPreviouslySaved)
+            {
+                var availableDurations = await IndustryCatalogService.Products(_db, currentUser)
+                    .Where(item => item.Kind == IndustryItemKinds.Service && item.Status == "Active")
+                    .Select(item => item.DeliveryTime)
+                    .ToListAsync();
+                if (!availableDurations.Any(duration =>
+                        string.Equals(duration?.Trim(), Input.PurchaseDuration.Trim(), StringComparison.OrdinalIgnoreCase)))
+                {
+                    TempData["ErrorMessage"] = "Select an available service duration.";
+                    return RedirectToReturnUrl(returnUrl, "List");
+                }
+            }
+        }
+
+        Input.PurchaseItemName = preserveExistingPurchaseSnapshot
+            ? existingLead?.PurchaseItemName
+            : selectedItem?.Name;
+        Input.PurchaseDescription = preserveExistingPurchaseSnapshot
+            ? existingLead?.PurchaseDescription
+            : selectedItem?.FullDescription ?? selectedItem?.ShortDescription;
+        Input.PurchaseFeatures = preserveExistingPurchaseSnapshot
+            ? existingLead?.PurchaseFeatures
+            : selectedItem is null ? null : JoinPurchaseFeatures(selectedItem.Features, selectedItem.Modules);
+        Input.PurchasePrice = preserveExistingPurchaseSnapshot
+            ? existingLead?.PurchasePrice
+            : selectedItem is null ? null : GetPurchasePrice(selectedItem);
+        Input.PurchaseTaxName = preserveExistingPurchaseSnapshot
+            ? existingLead?.PurchaseTaxName
+            : selectedItem is null ? null : selectedTax?.TaxName ?? "No Tax";
+        Input.PurchaseTaxRate = preserveExistingPurchaseSnapshot
+            ? existingLead?.PurchaseTaxRate
+            : selectedItem is null ? null : selectedTax?.TaxRate ?? 0m;
+        var taxRate = Input.PurchaseTaxRate ?? 0m;
+        Input.PurchaseTax = preserveExistingPurchaseSnapshot
+            ? existingLead?.PurchaseTax
+            : Input.PurchasePrice.HasValue
+                ? ProductLookupHelper.ComputeTaxAmount(Input.PurchasePrice.Value, taxRate)
+                : null;
+        Input.PurchaseTotalPrice = preserveExistingPurchaseSnapshot
+            ? existingLead?.PurchaseTotalPrice
+            : Input.PurchasePrice.HasValue
+                ? Input.PurchasePrice.Value + (Input.PurchaseTax ?? 0m)
+                : null;
+        Input.PurchaseCategory = preserveExistingPurchaseSnapshot
+            ? existingLead?.PurchaseCategory
+            : selectedItem is null
+                ? null
+                : purchaseType == IndustryItemKinds.CustomSoftware
+                    ? selectedItem.ProductType
+                    : selectedItem.IndustryCategory?.Name;
+        Input.PurchaseProjectType = purchaseType == IndustryItemKinds.CustomSoftware
+            ? preserveExistingPurchaseSnapshot ? existingLead?.PurchaseProjectType : selectedItem?.ProjectType
+            : null;
+        Input.PurchasePlatform = purchaseType == IndustryItemKinds.CustomSoftware
+            ? preserveExistingPurchaseSnapshot ? existingLead?.PurchasePlatform : selectedItem?.Platforms
+            : null;
+        Input.PurchaseTechnologyStack = purchaseType == IndustryItemKinds.CustomSoftware
+            ? preserveExistingPurchaseSnapshot ? existingLead?.PurchaseTechnologyStack : selectedItem?.Technologies
+            : null;
+        Input.PurchaseItemId = selectedItem?.Id;
+        Input.PurchaseQuantity = purchaseType == IndustryItemKinds.Product ? Input.PurchaseQuantity : null;
+        Input.PurchaseDuration = purchaseType == IndustryItemKinds.Service
+            ? string.IsNullOrWhiteSpace(Input.PurchaseDuration) ? null : Input.PurchaseDuration.Trim()
+            : null;
+        Input.PurchaseStartDate = purchaseType == IndustryItemKinds.Service
+            ? NormalizeOptional(Input.PurchaseStartDate)
+            : null;
+        Input.PurchaseEndDate = purchaseType == IndustryItemKinds.Service
+            ? NormalizeOptional(Input.PurchaseEndDate)
+            : null;
+        var preserveProductDetailsFromSharedForm =
+            !Input.ProductPurchaseDetailsIncluded &&
+            existingLead?.PurchaseType == IndustryItemKinds.Product;
+        Input.PurchaseProductDate = purchaseType == IndustryItemKinds.Product
+            ? preserveProductDetailsFromSharedForm
+                ? existingLead?.PurchaseProductDate
+                : NormalizeOptional(Input.PurchaseProductDate)
+            : null;
+        Input.PurchaseProductAdditionalRequirements = purchaseType == IndustryItemKinds.Product
+            ? preserveProductDetailsFromSharedForm
+                ? existingLead?.PurchaseProductAdditionalRequirements
+                : NormalizeOptional(Input.PurchaseProductAdditionalRequirements)
+            : null;
+        Input.PurchaseExpectedDeliveryDate = purchaseType == IndustryItemKinds.CustomSoftware
+            ? NormalizeOptional(Input.PurchaseExpectedDeliveryDate)
+            : null;
+        Input.PurchaseAdditionalRequirements = purchaseType == IndustryItemKinds.Service
+            ? NormalizeOptional(Input.PurchaseAdditionalRequirements)
+            : null;
+        Input.CustomRequirements = purchaseType == IndustryItemKinds.CustomSoftware
+            ? NormalizeOptional(Input.CustomRequirements)
+            : null;
+
         if (string.IsNullOrWhiteSpace(Input.LeadId))
         {
             var effectiveAdminId = currentUser?.GetEffectiveAdminId();
@@ -371,12 +601,6 @@ public class LeadController : Controller
         }
         else
         {
-            var existing = LeadDataScope.GetVisibleLead(_db, User, Input.LeadId);
-            if (existing is null)
-            {
-                TempData["ErrorMessage"] = "Lead not found or access denied.";
-                return RedirectToReturnUrl(returnUrl, "List");
-            }
             LeadStore.UpdateLead(Input.ToLead());
             TempData["SuccessMessage"] = "Lead updated successfully.";
         }
@@ -990,6 +1214,25 @@ public class LeadController : Controller
     }
 
     private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(_db, User);
+
+    private static string? NormalizePurchaseType(string? purchaseType) =>
+        IndustryItemKinds.All.FirstOrDefault(kind =>
+            string.Equals(kind, purchaseType?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static decimal? GetPurchasePrice(IndustryProduct item) =>
+        item.DevelopmentPrice ?? item.HourlyRate ?? item.MonthlyMaintenancePrice;
+
+    private static string? JoinPurchaseFeatures(string? features, string? modules)
+    {
+        var parts = new[] { features, modules }
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value!.Trim());
+        var joined = string.Join(Environment.NewLine, parts);
+        return string.IsNullOrWhiteSpace(joined) ? null : joined;
+    }
 
     private bool CanCreateLead(UserRoleEntry? currentUser) =>
         PermissionChecker.IsAdmin(User, currentUser) ||

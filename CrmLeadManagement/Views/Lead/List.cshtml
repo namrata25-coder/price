@@ -4,11 +4,22 @@
         ?? Array.Empty<CrmLeadManagement.Models.ProductLeadListItem>();
     var serviceLeads = ViewBag.ServiceLeads as IReadOnlyList<CrmLeadManagement.Models.ServiceLeadListItem>
         ?? Array.Empty<CrmLeadManagement.Models.ServiceLeadListItem>();
+    var totalLeadCount = ViewBag.TotalLeadCount is int count
+        ? count
+        : Model.Count + productLeads.Count + serviceLeads.Count;
 }
 
 <div class="breadcrumb-row">
     <a asp-controller="Home" asp-action="Index">Home</a><span class="sep">/</span><span class="current">Lead List</span>
 </div>
+@if (TempData["SuccessMessage"] is string successMessage)
+{
+    <div class="team-alert-banner team-alert-success"><span>@successMessage</span></div>
+}
+@if (TempData["ErrorMessage"] is string errorMessage)
+{
+    <div class="team-alert-banner team-alert-error"><span>@errorMessage</span></div>
+}
 <div class="page-head">
     <div>
         <h1>Lead List</h1>
@@ -20,14 +31,19 @@
     </div>
 </div>
 
+<div role="group" aria-label="Lead counts" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0;">
+    <button type="button" class="btn btn-soft" disabled aria-disabled="true" style="cursor:default;opacity:1;">
+        Total Leads <strong style="margin-left:6px;">@totalLeadCount</strong>
+    </button>
+    <button type="button" class="btn btn-soft" disabled aria-disabled="true" style="cursor:default;opacity:1;">
+        Product Leads <strong style="margin-left:6px;">@productLeads.Count</strong>
+    </button>
+    <button type="button" class="btn btn-soft" disabled aria-disabled="true" style="cursor:default;opacity:1;">
+        Service Leads <strong style="margin-left:6px;">@serviceLeads.Count</strong>
+    </button>
+</div>
+
 <div class="stat-grid">
-    <div class="stat-card">
-        <div class="top">
-            <div class="icon" style="background:var(--brand-100);color:var(--brand-700);"><i class="bi bi-person-lines-fill"></i></div>
-        </div>
-        <div class="val">@Model.Count</div>
-        <div class="lbl">Total Leads</div>
-    </div>
     <div class="stat-card">
         <div class="top">
             <div class="icon" style="background:#eafaf0;color:#127a45;"><i class="bi bi-patch-check"></i></div>
@@ -327,6 +343,9 @@
     </script>
 }
 
+@{
+    ViewData["EnableProductPurchaseDetails"] = true;
+}
 @await Html.PartialAsync("_LeadFormModal")
 
 @functions {
@@ -374,7 +393,30 @@
             $"assignedTo:'{Esc(l.AssignedTo)}'," +
             $"priority:'{Esc(l.Priority)}'," +
             $"followUpDate:'{Esc(l.FollowUpDate)}'," +
-            $"remarks:'{Esc(l.Remarks)}'" +
+            $"remarks:'{Esc(l.Remarks)}'," +
+            $"purchaseType:'{Esc(l.PurchaseType)}'," +
+            $"purchaseItemId:'{l.PurchaseItemId?.ToString() ?? ""}'," +
+            $"purchaseItemName:'{Esc(l.PurchaseItemName)}'," +
+            $"purchaseDescription:'{Esc(l.PurchaseDescription)}'," +
+            $"purchaseFeatures:'{Esc(l.PurchaseFeatures)}'," +
+            $"purchasePrice:'{l.PurchasePrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""}'," +
+            $"purchaseTaxRate:'{l.PurchaseTaxRate?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""}'," +
+            $"purchaseTax:'{l.PurchaseTax?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""}'," +
+            $"purchaseTotalPrice:'{l.PurchaseTotalPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""}'," +
+            $"purchaseTaxName:'{Esc(l.PurchaseTaxName)}'," +
+            $"purchaseCategory:'{Esc(l.PurchaseCategory)}'," +
+            $"purchaseProjectType:'{Esc(l.PurchaseProjectType)}'," +
+            $"purchasePlatform:'{Esc(l.PurchasePlatform)}'," +
+            $"purchaseTechnologyStack:'{Esc(l.PurchaseTechnologyStack)}'," +
+            $"purchaseQuantity:'{l.PurchaseQuantity?.ToString() ?? ""}'," +
+            $"purchaseDuration:'{Esc(l.PurchaseDuration)}'," +
+            $"purchaseStartDate:'{Esc(l.PurchaseStartDate)}'," +
+            $"purchaseEndDate:'{Esc(l.PurchaseEndDate)}'," +
+            $"purchaseProductDate:'{Esc(l.PurchaseProductDate)}'," +
+            $"purchaseExpectedDeliveryDate:'{Esc(l.PurchaseExpectedDeliveryDate)}'," +
+            $"purchaseProductAdditionalRequirements:'{Esc(l.PurchaseProductAdditionalRequirements)}'," +
+            $"purchaseAdditionalRequirements:'{Esc(l.PurchaseAdditionalRequirements)}'," +
+            $"customRequirements:'{Esc(l.CustomRequirements)}'" +
         "}";
     }
 }

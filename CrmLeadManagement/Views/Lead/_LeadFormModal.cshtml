@@ -1,4 +1,7 @@
 <!-- ============ ADD / EDIT LEAD MODAL (shared) ============ -->
+@{
+    var enableProductPurchaseDetails = ViewData["EnableProductPurchaseDetails"] is true;
+}
 <div class="modal-backdrop-custom" id="addLeadModal">
     <div class="modal-box modal-lg">
         <div class="modal-box-head">
@@ -9,9 +12,14 @@
             <button class="modal-close" type="button" onclick="closeModal('addLeadModal')">&times;</button>
         </div>
         <div class="modal-box-body">
-            <form id="leadForm" method="post" asp-controller="Lead" asp-action="Save">
+            <form id="leadForm" class="@(enableProductPurchaseDetails ? "lead-list-form" : "")" method="post" asp-controller="Lead" asp-action="Save"
+                  data-purchase-items-url="@Url.Action("PurchaseItems", "Lead")">
                 <input type="hidden" name="Input.LeadId" value="" />
                 <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
+                @if (enableProductPurchaseDetails)
+                {
+                    <input type="hidden" name="Input.ProductPurchaseDetailsIncluded" value="true" />
+                }
 
                 <div class="section-title">Contact Details</div>
                 <div class="form-grid">
@@ -70,6 +78,106 @@
                     <div class="form-field"><label>Follow-up Date</label><input type="date" name="Input.FollowUpDate" /></div>
                     <div class="form-field"></div>
                     <div class="form-field full"><label>Remarks</label><textarea name="Input.Remarks" placeholder="Any additional context about this lead..."></textarea></div>
+                </div>
+
+                <div class="divider-line"></div>
+                <div class="section-title">Purchase Details <span class="hint">(Optional)</span></div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label>Purchase Type</label>
+                        <select name="Input.PurchaseType" id="leadPurchaseType">
+                            <option value="">Select purchase type</option>
+                            <option value="Product">Product</option>
+                            <option value="Service">Service</option>
+                            <option value="CustomSoftware">Custom Software</option>
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label id="purchaseItemLabel">Product / Service / Software Name</label>
+                        <select name="Input.PurchaseItemId" id="leadPurchaseItem">
+                            <option value="">Select an item</option>
+                        </select>
+                    </div>
+                    <div class="form-field" id="purchaseCategoryField" hidden>
+                        <label id="purchaseCategoryLabel">Category</label>
+                        <input type="text" name="Input.PurchaseCategory" id="leadPurchaseCategory" readonly />
+                    </div>
+                    <div class="form-field full" id="purchaseDetailsFields" hidden>
+                        <label>Description</label>
+                        <textarea name="Input.PurchaseDescription" id="leadPurchaseDescription" readonly></textarea>
+                    </div>
+                    <div class="form-field full" id="purchaseFeaturesField" hidden>
+                        <label>Features</label>
+                        <textarea name="Input.PurchaseFeatures" id="leadPurchaseFeatures" readonly></textarea>
+                    </div>
+                    <div class="form-field" id="purchasePriceField" hidden>
+                        <label>Price</label>
+                        <input type="number" name="Input.PurchasePrice" id="leadPurchasePrice" step="0.01" readonly />
+                    </div>
+                    <div class="form-field" id="purchaseTaxField" hidden>
+                        <label>Tax</label>
+                        <input type="number" name="Input.PurchaseTax" id="leadPurchaseTax" step="0.01" readonly />
+                        <small id="purchaseTaxName" class="hint"></small>
+                        <input type="hidden" name="Input.PurchaseTaxRate" id="leadPurchaseTaxRate" />
+                        <input type="hidden" name="Input.PurchaseTaxName" id="leadPurchaseTaxName" />
+                    </div>
+                    <div class="form-field" id="purchaseTotalPriceField" hidden>
+                        <label>Total Price</label>
+                        <input type="number" name="Input.PurchaseTotalPrice" id="leadPurchaseTotalPrice" step="0.01" readonly />
+                    </div>
+                    <div class="form-field" id="purchaseQuantityField" hidden>
+                        <label>Quantity</label>
+                        <input type="number" name="Input.PurchaseQuantity" id="leadPurchaseQuantity" min="1" step="1" />
+                    </div>
+                    @if (enableProductPurchaseDetails)
+                    {
+                        <input type="hidden" name="Input.PurchaseProductDate" id="leadPurchaseProductDate" />
+                        <div class="form-field full" id="purchaseProductAdditionalRequirementsField" hidden>
+                            <label>Additional Requirements</label>
+                            <textarea name="Input.PurchaseProductAdditionalRequirements" id="leadPurchaseProductAdditionalRequirements"></textarea>
+                        </div>
+                    }
+                    <div class="form-field" id="purchaseDurationField" hidden>
+                        <label>Duration</label>
+                        <select name="Input.PurchaseDuration" id="leadPurchaseDuration">
+                            <option value="">Select duration</option>
+                        </select>
+                    </div>
+                    <div class="form-field" id="purchaseStartDateField" hidden>
+                        <label>Start Date</label>
+                        <input type="date" name="Input.PurchaseStartDate" id="leadPurchaseStartDate" />
+                    </div>
+                    <div class="form-field" id="purchaseEndDateField" hidden>
+                        <label>End Date</label>
+                        <input type="date" name="Input.PurchaseEndDate" id="leadPurchaseEndDate" />
+                    </div>
+                    <div class="form-field full" id="purchaseAdditionalRequirementsField" hidden>
+                        <label>Additional Requirements</label>
+                        <textarea name="Input.PurchaseAdditionalRequirements" id="leadPurchaseAdditionalRequirements"></textarea>
+                    </div>
+                    <div class="form-field" id="purchaseProjectTypeField" hidden>
+                        <label>Project Type</label>
+                        <input type="text" name="Input.PurchaseProjectType" id="leadPurchaseProjectType" readonly />
+                    </div>
+                    <div class="form-field" id="purchasePlatformField" hidden>
+                        <label>Platform</label>
+                        <input type="text" name="Input.PurchasePlatform" id="leadPurchasePlatform" readonly />
+                    </div>
+                    <div class="form-field" id="purchaseTechnologyStackField" hidden>
+                        <label>Technology Stack</label>
+                        <input type="text" name="Input.PurchaseTechnologyStack" id="leadPurchaseTechnologyStack" readonly />
+                    </div>
+                    <div class="form-field" id="purchaseExpectedDeliveryDateField" hidden>
+                        <label>Expected Delivery Date</label>
+                        <input type="date" name="Input.PurchaseExpectedDeliveryDate" id="leadPurchaseExpectedDeliveryDate" />
+                    </div>
+                    <div class="form-field full" id="customRequirementsField" hidden>
+                        <label>Custom Requirements</label>
+                        <textarea name="Input.CustomRequirements" id="leadCustomRequirements"></textarea>
+                    </div>
+                    <div class="form-field full">
+                        <span id="purchaseItemError" role="status" aria-live="polite" style="color:var(--danger-600,#b42318);"></span>
+                    </div>
                 </div>
 
                 <div class="form-actions">

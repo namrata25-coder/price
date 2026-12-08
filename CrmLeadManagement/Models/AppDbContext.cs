@@ -83,6 +83,9 @@ public class AppDbContext : DbContext
         lead.Property(l => l.City).HasMaxLength(200);
         lead.Property(l => l.State).HasMaxLength(200);
         lead.Property(l => l.Country).HasMaxLength(200);
+        lead.Property(l => l.PurchaseTaxRate).HasPrecision(18, 2);
+        lead.Property(l => l.PurchaseTax).HasPrecision(18, 2);
+        lead.Property(l => l.PurchaseTotalPrice).HasPrecision(18, 2);
         lead.HasIndex(l => l.ProductId);
         lead.HasIndex(l => l.ServiceId);
 
@@ -290,6 +293,7 @@ public class AppDbContext : DbContext
             product.Property(p => p.Deliverables).HasMaxLength(4000);
             product.Property(p => p.HourlyRate).HasPrecision(18, 2);
             product.Property(p => p.DeploymentType).HasMaxLength(100);
+            product.Property(p => p.ProjectType).HasMaxLength(100);
             product.Property(p => p.UserLimit).HasMaxLength(100);
             product.Property(p => p.Integrations).HasMaxLength(1000);
             product.Property(p => p.LicenseType).HasMaxLength(50);

@@ -752,7 +752,79 @@ namespace CrmLeadManagement.Migrations
                     b.Property<int?>("ProductId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PurchaseDescription")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseFeatures")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("PurchaseItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PurchaseItemName")
+                        .HasColumnType("text");
+
+                    b.Property<decimal?>("PurchasePrice")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal?>("PurchaseTaxRate")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("PurchaseTax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("PurchaseTotalPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("PurchaseTaxName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseCategory")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseProjectType")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchasePlatform")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseTechnologyStack")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("PurchaseQuantity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PurchaseDuration")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseStartDate")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseEndDate")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseProductDate")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseExpectedDeliveryDate")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseProductAdditionalRequirements")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseAdditionalRequirements")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseType")
+                        .HasColumnType("text");
+
                     b.Property<string>("Remarks")
+                        .HasColumnType("text");
+
+                    b.Property<string>("CustomRequirements")
                         .HasColumnType("text");
 
                     b.Property<string>("ServiceDetailsJson")

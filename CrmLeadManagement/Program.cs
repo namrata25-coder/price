@@ -393,6 +393,29 @@ using (var scope = app.Services.CreateScope())
                 IF COL_LENGTH(N'dbo.Leads', N'ProductDetailsJson') IS NULL ALTER TABLE [dbo].[Leads] ADD [ProductDetailsJson] NVARCHAR(MAX) NULL;
                 IF COL_LENGTH(N'dbo.Leads', N'ServiceId') IS NULL ALTER TABLE [dbo].[Leads] ADD [ServiceId] INT NULL;
                 IF COL_LENGTH(N'dbo.Leads', N'ServiceDetailsJson') IS NULL ALTER TABLE [dbo].[Leads] ADD [ServiceDetailsJson] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseType') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseType] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseItemId') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseItemId] INT NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseItemName') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseItemName] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseDescription') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseDescription] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseFeatures') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseFeatures] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchasePrice') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchasePrice] DECIMAL(18,2) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseTaxRate') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseTaxRate] DECIMAL(18,2) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseTax') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseTax] DECIMAL(18,2) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseTotalPrice') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseTotalPrice] DECIMAL(18,2) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseTaxName') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseTaxName] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseCategory') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseCategory] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseProjectType') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseProjectType] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchasePlatform') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchasePlatform] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseTechnologyStack') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseTechnologyStack] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseQuantity') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseQuantity] INT NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseDuration') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseDuration] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseStartDate') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseStartDate] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseEndDate') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseEndDate] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseProductDate') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseProductDate] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseExpectedDeliveryDate') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseExpectedDeliveryDate] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseProductAdditionalRequirements') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseProductAdditionalRequirements] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'PurchaseAdditionalRequirements') IS NULL ALTER TABLE [dbo].[Leads] ADD [PurchaseAdditionalRequirements] NVARCHAR(MAX) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'CustomRequirements') IS NULL ALTER TABLE [dbo].[Leads] ADD [CustomRequirements] NVARCHAR(MAX) NULL;
                 IF NOT EXISTS (
                     SELECT 1 FROM sys.indexes
                     WHERE name = N'IX_Leads_ProductId' AND object_id = OBJECT_ID(N'dbo.Leads')
@@ -659,11 +682,13 @@ using (var scope = app.Services.CreateScope())
                     ALTER TABLE IndustryProducts ADD Integrations NVARCHAR(1000) NULL;
                 IF COL_LENGTH('IndustryProducts', 'LicenseType') IS NULL
                     ALTER TABLE IndustryProducts ADD LicenseType NVARCHAR(50) NULL;
+                IF COL_LENGTH('IndustryProducts', 'TaxId') IS NULL
+                    ALTER TABLE IndustryProducts ADD TaxId INT NULL;
+                IF COL_LENGTH('IndustryProducts', 'ProjectType') IS NULL
+                    ALTER TABLE IndustryProducts ADD ProjectType NVARCHAR(100) NULL;
                 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_IndustryProducts_Kind' AND object_id = OBJECT_ID(N'IndustryProducts'))
                     CREATE INDEX IX_IndustryProducts_Kind ON IndustryProducts (Kind);
 
-                IF OBJECT_ID(N'IndustryCatalogSeeds', N'U') IS NULL
-                BEGIN 
                 IF OBJECT_ID(N'IndustryCatalogSeeds', N'U') IS NULL
                 BEGIN
                     CREATE TABLE IndustryCatalogSeeds (

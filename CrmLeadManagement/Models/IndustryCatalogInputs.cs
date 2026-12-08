@@ -28,6 +28,7 @@ public class IndustryCategoryInput
 public abstract class IndustryItemInputBase
 {
     public int? IndustryCategoryId { get; set; }
+    public int? TaxId { get; set; }
     public string? Name { get; set; }
     public string? ShortDescription { get; set; }
     public string? FullDescription { get; set; }
@@ -74,6 +75,7 @@ public class IndustryServiceInput : IndustryItemInputBase
 public class IndustryCustomSoftwareInput : IndustryItemInputBase
 {
     public string? SoftwareCategory { get; set; }
+    public string? ProjectType { get; set; }
     public string? Modules { get; set; }
     public string? DeploymentType { get; set; }
     public string? Platforms { get; set; }

@@ -23,6 +23,30 @@ public class LeadInputModel
     public string Priority { get; set; } = "Medium";
     public string FollowUpDate { get; set; } = "";
     public string? Remarks { get; set; }
+    public string? PurchaseType { get; set; }
+    public int? PurchaseItemId { get; set; }
+    public string? PurchaseItemName { get; set; }
+    public string? PurchaseDescription { get; set; }
+    public string? PurchaseFeatures { get; set; }
+    public decimal? PurchasePrice { get; set; }
+    public decimal? PurchaseTaxRate { get; set; }
+    public decimal? PurchaseTax { get; set; }
+    public decimal? PurchaseTotalPrice { get; set; }
+    public string? PurchaseTaxName { get; set; }
+    public string? PurchaseCategory { get; set; }
+    public string? PurchaseProjectType { get; set; }
+    public string? PurchasePlatform { get; set; }
+    public string? PurchaseTechnologyStack { get; set; }
+    public int? PurchaseQuantity { get; set; }
+    public string? PurchaseDuration { get; set; }
+    public string? PurchaseStartDate { get; set; }
+    public string? PurchaseEndDate { get; set; }
+    public string? PurchaseProductDate { get; set; }
+    public string? PurchaseExpectedDeliveryDate { get; set; }
+    public string? PurchaseProductAdditionalRequirements { get; set; }
+    public string? PurchaseAdditionalRequirements { get; set; }
+    public string? CustomRequirements { get; set; }
+    public bool ProductPurchaseDetailsIncluded { get; set; }
 
     public Lead ToLead()
     {
@@ -44,7 +68,30 @@ public class LeadInputModel
             AssignedTo = AssignedTo,
             Priority = Priority,
             FollowUpDate = FollowUpDate,
-            Remarks = Remarks
+            Remarks = Remarks,
+            PurchaseType = PurchaseType,
+            PurchaseItemId = PurchaseItemId,
+            PurchaseItemName = PurchaseItemName,
+            PurchaseDescription = PurchaseDescription,
+            PurchaseFeatures = PurchaseFeatures,
+            PurchasePrice = PurchasePrice,
+            PurchaseTaxRate = PurchaseTaxRate,
+            PurchaseTax = PurchaseTax,
+            PurchaseTotalPrice = PurchaseTotalPrice,
+            PurchaseTaxName = PurchaseTaxName,
+            PurchaseCategory = PurchaseCategory,
+            PurchaseProjectType = PurchaseProjectType,
+            PurchasePlatform = PurchasePlatform,
+            PurchaseTechnologyStack = PurchaseTechnologyStack,
+            PurchaseQuantity = PurchaseQuantity,
+            PurchaseDuration = PurchaseDuration,
+            PurchaseStartDate = PurchaseStartDate,
+            PurchaseEndDate = PurchaseEndDate,
+            PurchaseProductDate = PurchaseProductDate,
+            PurchaseExpectedDeliveryDate = PurchaseExpectedDeliveryDate,
+            PurchaseProductAdditionalRequirements = PurchaseProductAdditionalRequirements,
+            PurchaseAdditionalRequirements = PurchaseAdditionalRequirements,
+            CustomRequirements = CustomRequirements
         };
     }
 }

@@ -185,6 +185,29 @@ public static class LeadStore
         existing.FollowUpDate = updated.FollowUpDate;
         existing.Priority = updated.Priority;
         existing.Remarks = updated.Remarks;
+        existing.PurchaseType = updated.PurchaseType;
+        existing.PurchaseItemId = updated.PurchaseItemId;
+        existing.PurchaseItemName = updated.PurchaseItemName;
+        existing.PurchaseDescription = updated.PurchaseDescription;
+        existing.PurchaseFeatures = updated.PurchaseFeatures;
+        existing.PurchasePrice = updated.PurchasePrice;
+        existing.PurchaseTaxRate = updated.PurchaseTaxRate;
+        existing.PurchaseTax = updated.PurchaseTax;
+        existing.PurchaseTotalPrice = updated.PurchaseTotalPrice;
+        existing.PurchaseTaxName = updated.PurchaseTaxName;
+        existing.PurchaseCategory = updated.PurchaseCategory;
+        existing.PurchaseProjectType = updated.PurchaseProjectType;
+        existing.PurchasePlatform = updated.PurchasePlatform;
+        existing.PurchaseTechnologyStack = updated.PurchaseTechnologyStack;
+        existing.PurchaseQuantity = updated.PurchaseQuantity;
+        existing.PurchaseDuration = updated.PurchaseDuration;
+        existing.PurchaseStartDate = updated.PurchaseStartDate;
+        existing.PurchaseEndDate = updated.PurchaseEndDate;
+        existing.PurchaseProductDate = updated.PurchaseProductDate;
+        existing.PurchaseExpectedDeliveryDate = updated.PurchaseExpectedDeliveryDate;
+        existing.PurchaseProductAdditionalRequirements = updated.PurchaseProductAdditionalRequirements;
+        existing.PurchaseAdditionalRequirements = updated.PurchaseAdditionalRequirements;
+        existing.CustomRequirements = updated.CustomRequirements;
     }
 
     /// <summary>Removes a lead permanently from the database.</summary>

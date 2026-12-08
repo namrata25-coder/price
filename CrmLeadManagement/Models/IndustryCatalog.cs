@@ -30,6 +30,7 @@ public class IndustryProduct
 {
     public int Id { get; set; }
     public int? AdminId { get; set; }
+    public int? TaxId { get; set; }
     public int IndustryCategoryId { get; set; }
     public IndustryCategory? IndustryCategory { get; set; }
 
@@ -63,6 +64,7 @@ public class IndustryProduct
     public string? Deliverables { get; set; }           // Service: scope of work / deliverables, one per line
     public decimal? HourlyRate { get; set; }            // Service
     public string? DeploymentType { get; set; }         // Custom Software: Cloud / On-Premise / Hybrid
+    public string? ProjectType { get; set; }            // Custom Software
     public string? UserLimit { get; set; }              // Custom Software
     public string? Integrations { get; set; }           // Custom Software, comma separated
     public string? LicenseType { get; set; }            // Custom Software

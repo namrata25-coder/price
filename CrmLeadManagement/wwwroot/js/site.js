@@ -144,10 +144,290 @@ function setLeadFormField(fieldName, value) {
   if (el) el.value = value ?? '';
 }
 
+let purchaseItemsRequest = 0;
+
+function setPurchaseVisibility(purchaseType) {
+  const isSelected = Boolean(purchaseType);
+  const fields = {
+    purchaseCategoryField: isSelected,
+    purchaseDetailsFields: isSelected,
+    purchaseFeaturesField: isSelected,
+    purchasePriceField: isSelected,
+    purchaseTaxField: isSelected,
+    purchaseTotalPriceField: isSelected,
+    purchaseQuantityField: purchaseType === 'Product',
+    purchaseProductAdditionalRequirementsField: purchaseType === 'Product',
+    purchaseDurationField: purchaseType === 'Service',
+    purchaseStartDateField: purchaseType === 'Service',
+    purchaseEndDateField: purchaseType === 'Service',
+    purchaseAdditionalRequirementsField: purchaseType === 'Service',
+    purchaseProjectTypeField: purchaseType === 'CustomSoftware',
+    purchasePlatformField: purchaseType === 'CustomSoftware',
+    purchaseTechnologyStackField: purchaseType === 'CustomSoftware',
+    purchaseExpectedDeliveryDateField: purchaseType === 'CustomSoftware',
+    customRequirementsField: purchaseType === 'CustomSoftware'
+  };
+  Object.entries(fields).forEach(([id, visible]) => {
+    const field = document.getElementById(id);
+    if (field) field.hidden = !visible;
+  });
+
+  const itemLabel = document.getElementById('purchaseItemLabel');
+  const categoryLabel = document.getElementById('purchaseCategoryLabel');
+  if (itemLabel) itemLabel.textContent = purchaseType === 'Product'
+    ? 'Product Name'
+    : purchaseType === 'Service' ? 'Service Name' : purchaseType === 'CustomSoftware' ? 'Software Name' : 'Product / Service / Software Name';
+  if (categoryLabel) categoryLabel.textContent = purchaseType === 'Product'
+    ? 'Product Category'
+    : purchaseType === 'Service' ? 'Service Category' : purchaseType === 'CustomSoftware' ? 'Software Category' : 'Category';
+}
+
+function setPurchaseError(message) {
+  const error = document.getElementById('purchaseItemError');
+  if (error) error.textContent = message;
+}
+
+function clearPurchaseValues() {
+  setLeadFormField('Input.PurchaseItemId', '');
+  setLeadFormField('Input.PurchaseCategory', '');
+  setLeadFormField('Input.PurchaseDescription', '');
+  setLeadFormField('Input.PurchaseFeatures', '');
+  setLeadFormField('Input.PurchasePrice', '');
+  setLeadFormField('Input.PurchaseTaxRate', '');
+  setLeadFormField('Input.PurchaseTaxName', '');
+  setLeadFormField('Input.PurchaseTax', '');
+  setLeadFormField('Input.PurchaseTotalPrice', '');
+  setLeadFormField('Input.PurchaseProjectType', '');
+  setLeadFormField('Input.PurchasePlatform', '');
+  setLeadFormField('Input.PurchaseTechnologyStack', '');
+  setLeadFormField('Input.PurchaseQuantity', '');
+  setLeadFormField('Input.PurchaseProductDate', '');
+  setLeadFormField('Input.PurchaseProductAdditionalRequirements', '');
+  setLeadFormField('Input.PurchaseDuration', '');
+  setLeadFormField('Input.PurchaseStartDate', '');
+  setLeadFormField('Input.PurchaseEndDate', '');
+  setLeadFormField('Input.PurchaseExpectedDeliveryDate', '');
+  setLeadFormField('Input.PurchaseAdditionalRequirements', '');
+  setLeadFormField('Input.CustomRequirements', '');
+}
+
+function addPurchaseOption(select, value, label, details = {}) {
+  const option = document.createElement('option');
+  option.value = value ?? '';
+  option.textContent = label ?? '';
+  option.dataset.description = details.description ?? '';
+  option.dataset.features = details.features ?? '';
+  option.dataset.category = details.category ?? '';
+  option.dataset.projectType = details.projectType ?? '';
+  option.dataset.platform = details.platform ?? '';
+  option.dataset.technologyStack = details.technologyStack ?? '';
+  option.dataset.price = details.price ?? '';
+  option.dataset.taxRate = details.taxRate ?? '';
+  option.dataset.taxName = details.taxName ?? '';
+  option.dataset.duration = details.duration ?? '';
+  select.appendChild(option);
+  return option;
+}
+
+function purchaseValue(savedPurchase, key, selectedItem, dataKey) {
+  return savedPurchase && Object.prototype.hasOwnProperty.call(savedPurchase, key)
+    ? savedPurchase[key] ?? ''
+    : selectedItem.dataset[dataKey] ?? '';
+}
+
+function calculatePurchaseTotal() {
+  const price = Number(document.getElementById('leadPurchasePrice')?.value);
+  const rate = Number(document.getElementById('leadPurchaseTaxRate')?.value) || 0;
+  const taxField = document.getElementById('leadPurchaseTax');
+  const totalField = document.getElementById('leadPurchaseTotalPrice');
+  if (!Number.isFinite(price) || !document.getElementById('leadPurchasePrice')?.value) {
+    if (taxField) taxField.value = '';
+    if (totalField) totalField.value = '';
+    return;
+  }
+  const tax = Math.round((price * rate / 100 + Number.EPSILON) * 100) / 100;
+  if (taxField) taxField.value = tax.toFixed(2);
+  if (totalField) totalField.value = (price + tax).toFixed(2);
+}
+
+function restorePurchaseManualFields(savedPurchase) {
+  if (!savedPurchase) return;
+  setLeadFormField('Input.PurchaseQuantity', savedPurchase.purchaseQuantity);
+  setLeadFormField('Input.PurchaseProductDate', savedPurchase.purchaseProductDate);
+  setLeadFormField('Input.PurchaseProductAdditionalRequirements', savedPurchase.purchaseProductAdditionalRequirements);
+  setLeadFormField('Input.PurchaseDuration', savedPurchase.purchaseDuration);
+  setLeadFormField('Input.PurchaseStartDate', savedPurchase.purchaseStartDate);
+  setLeadFormField('Input.PurchaseEndDate', savedPurchase.purchaseEndDate);
+  setLeadFormField('Input.PurchaseExpectedDeliveryDate', savedPurchase.purchaseExpectedDeliveryDate);
+  setLeadFormField('Input.PurchaseAdditionalRequirements', savedPurchase.purchaseAdditionalRequirements);
+  setLeadFormField('Input.CustomRequirements', savedPurchase.customRequirements);
+}
+
+function populatePurchaseDetails(savedPurchase = null) {
+  const form = document.getElementById('leadForm');
+  const itemSelect = form?.querySelector('[name="Input.PurchaseItemId"]');
+  const selectedItem = itemSelect?.selectedOptions[0];
+  if (!selectedItem || !selectedItem.value) return;
+
+  setLeadFormField('Input.PurchaseCategory', purchaseValue(savedPurchase, 'purchaseCategory', selectedItem, 'category'));
+  setLeadFormField('Input.PurchaseDescription', purchaseValue(savedPurchase, 'purchaseDescription', selectedItem, 'description'));
+  setLeadFormField('Input.PurchaseFeatures', purchaseValue(savedPurchase, 'purchaseFeatures', selectedItem, 'features'));
+  setLeadFormField('Input.PurchaseProjectType', purchaseValue(savedPurchase, 'purchaseProjectType', selectedItem, 'projectType'));
+  setLeadFormField('Input.PurchasePlatform', purchaseValue(savedPurchase, 'purchasePlatform', selectedItem, 'platform'));
+  setLeadFormField('Input.PurchaseTechnologyStack', purchaseValue(savedPurchase, 'purchaseTechnologyStack', selectedItem, 'technologyStack'));
+  setLeadFormField('Input.PurchasePrice', purchaseValue(savedPurchase, 'purchasePrice', selectedItem, 'price'));
+  setLeadFormField('Input.PurchaseTaxRate', purchaseValue(savedPurchase, 'purchaseTaxRate', selectedItem, 'taxRate'));
+  setLeadFormField('Input.PurchaseTaxName', purchaseValue(savedPurchase, 'purchaseTaxName', selectedItem, 'taxName'));
+  const taxName = document.getElementById('purchaseTaxName');
+  if (taxName) taxName.textContent = document.getElementById('leadPurchaseTaxName')?.value || '';
+  const purchaseType = form.querySelector('[name="Input.PurchaseType"]')?.value;
+  const durationSelect = form.querySelector('[name="Input.PurchaseDuration"]');
+  if (durationSelect && !savedPurchase && purchaseType === 'Service' && !durationSelect.value && selectedItem.dataset.duration) {
+    if (![...durationSelect.options].some(option => option.value === selectedItem.dataset.duration)) {
+      addPurchaseOption(durationSelect, selectedItem.dataset.duration, selectedItem.dataset.duration);
+    }
+    durationSelect.value = selectedItem.dataset.duration;
+  }
+  if (savedPurchase && Object.prototype.hasOwnProperty.call(savedPurchase, 'purchaseTax')) {
+    setLeadFormField('Input.PurchaseTax', savedPurchase.purchaseTax);
+    setLeadFormField('Input.PurchaseTotalPrice', savedPurchase.purchaseTotalPrice);
+  } else {
+    calculatePurchaseTotal();
+  }
+}
+
+async function loadPurchaseItems(purchaseType, savedPurchase = null) {
+  const form = document.getElementById('leadForm');
+  const itemSelect = form?.querySelector('[name="Input.PurchaseItemId"]');
+  const durationSelect = form?.querySelector('[name="Input.PurchaseDuration"]');
+  if (!form || !itemSelect || !durationSelect) return;
+
+  const requestId = ++purchaseItemsRequest;
+  setPurchaseVisibility(purchaseType);
+  clearPurchaseValues();
+  itemSelect.replaceChildren();
+  addPurchaseOption(itemSelect, '', 'Select an item');
+  durationSelect.replaceChildren();
+  addPurchaseOption(durationSelect, '', 'Select duration');
+  setPurchaseError('');
+
+  if (!purchaseType) return;
+
+  try {
+    const url = new URL(form.dataset.purchaseItemsUrl, window.location.origin);
+    url.searchParams.set('purchaseType', purchaseType);
+    const response = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!response.ok) throw new Error(`Catalog request failed (${response.status}).`);
+
+    const data = await response.json();
+    if (requestId !== purchaseItemsRequest) return;
+
+    const items = Array.isArray(data.items) ? data.items : [];
+    items.forEach(item => addPurchaseOption(itemSelect, item.id, item.name, {
+      description: item.description,
+      features: item.features,
+      category: item.category,
+      projectType: item.projectType,
+      platform: item.platforms,
+      technologyStack: item.technologies,
+      price: item.price,
+      taxRate: item.taxRate,
+      taxName: item.taxName,
+      duration: item.deliveryTime
+    }));
+
+    const durations = Array.isArray(data.durations) ? data.durations : [];
+    durations.forEach(duration => addPurchaseOption(durationSelect, duration, duration));
+
+    if (savedPurchase?.purchaseItemId != null) {
+      const savedId = String(savedPurchase.purchaseItemId);
+      if (![...itemSelect.options].some(option => option.value === savedId)) {
+        addPurchaseOption(itemSelect, savedId, savedPurchase.purchaseItemName || 'Previously selected item', {
+          description: savedPurchase.purchaseDescription,
+          features: savedPurchase.purchaseFeatures,
+          category: savedPurchase.purchaseCategory,
+          projectType: savedPurchase.purchaseProjectType,
+          platform: savedPurchase.purchasePlatform,
+          technologyStack: savedPurchase.purchaseTechnologyStack,
+          price: savedPurchase.purchasePrice,
+          taxRate: savedPurchase.purchaseTaxRate,
+          taxName: savedPurchase.purchaseTaxName
+        });
+      }
+      itemSelect.value = savedId;
+    }
+
+    if (savedPurchase?.purchaseDuration) {
+      const savedDuration = String(savedPurchase.purchaseDuration);
+      if (![...durationSelect.options].some(option => option.value === savedDuration)) {
+        addPurchaseOption(durationSelect, savedDuration, savedDuration);
+      }
+      durationSelect.value = savedDuration;
+    }
+    populatePurchaseDetails(savedPurchase);
+    restorePurchaseManualFields(savedPurchase);
+  } catch (error) {
+    if (requestId !== purchaseItemsRequest) return;
+    console.error('Unable to load purchase catalog items.', error);
+    setPurchaseError('Unable to load catalog items. Please try again.');
+    if (savedPurchase?.purchaseItemId != null) {
+      const savedId = String(savedPurchase.purchaseItemId);
+      addPurchaseOption(itemSelect, savedId, savedPurchase.purchaseItemName || 'Previously selected item', {
+        description: savedPurchase.purchaseDescription,
+        features: savedPurchase.purchaseFeatures,
+        category: savedPurchase.purchaseCategory,
+        projectType: savedPurchase.purchaseProjectType,
+        platform: savedPurchase.purchasePlatform,
+        technologyStack: savedPurchase.purchaseTechnologyStack,
+        price: savedPurchase.purchasePrice,
+        taxRate: savedPurchase.purchaseTaxRate,
+        taxName: savedPurchase.purchaseTaxName
+      });
+      itemSelect.value = savedId;
+      if (savedPurchase.purchaseDuration) {
+        addPurchaseOption(durationSelect, savedPurchase.purchaseDuration, savedPurchase.purchaseDuration);
+        durationSelect.value = savedPurchase.purchaseDuration;
+      }
+      populatePurchaseDetails(savedPurchase);
+      restorePurchaseManualFields(savedPurchase);
+    }
+  }
+}
+
+document.getElementById('leadPurchaseType')?.addEventListener('change', event => {
+  clearPurchaseValues();
+  loadPurchaseItems(event.target.value);
+});
+
+document.getElementById('leadPurchaseItem')?.addEventListener('change', event => {
+  if (!event.target.value) {
+    ['Input.PurchaseCategory', 'Input.PurchaseDescription', 'Input.PurchaseFeatures',
+      'Input.PurchasePrice', 'Input.PurchaseTaxRate', 'Input.PurchaseTaxName',
+      'Input.PurchaseTax', 'Input.PurchaseTotalPrice', 'Input.PurchaseProjectType',
+      'Input.PurchasePlatform', 'Input.PurchaseTechnologyStack'].forEach(field => setLeadFormField(field, ''));
+    const taxName = document.getElementById('purchaseTaxName');
+    if (taxName) taxName.textContent = '';
+    return;
+  }
+  populatePurchaseDetails();
+});
+
 // Opens the modal blank, ready to create a brand-new lead.
 function openAddLeadModal() {
   const form = document.getElementById('leadForm');
   if (form) form.reset();
+  purchaseItemsRequest++;
+  setPurchaseVisibility('');
+  clearPurchaseValues();
+  const taxName = document.getElementById('purchaseTaxName');
+  if (taxName) taxName.textContent = '';
+  document.getElementById('leadPurchaseItem')?.replaceChildren(
+    Object.assign(document.createElement('option'), { value: '', textContent: 'Select an item' })
+  );
+  document.getElementById('leadPurchaseDuration')?.replaceChildren(
+    Object.assign(document.createElement('option'), { value: '', textContent: 'Select duration' })
+  );
+  setPurchaseError('');
   setLeadFormField('Input.LeadId', '');
   document.getElementById('leadModalTitle').innerText = 'Add New Lead';
   document.getElementById('leadModalSubtitle').innerText = 'Capture full lead details to add them to your pipeline';
@@ -174,11 +454,16 @@ function openEditLeadModal(lead) {
   setLeadFormField('Input.Priority', lead.priority);
   setLeadFormField('Input.FollowUpDate', lead.followUpDate);
   setLeadFormField('Input.Remarks', lead.remarks);
+  setLeadFormField('Input.PurchaseType', lead.purchaseType);
+  setLeadFormField('Input.PurchaseQuantity', lead.purchaseQuantity);
+  setLeadFormField('Input.PurchaseDuration', lead.purchaseDuration);
+  setLeadFormField('Input.CustomRequirements', lead.customRequirements);
 
   document.getElementById('leadModalTitle').innerText = 'Edit Lead';
   document.getElementById('leadModalSubtitle').innerText = `Update details for ${lead.leadName} (${lead.leadId})`;
   document.getElementById('leadSaveBtnLabel').innerText = 'Update Lead';
   openModal('addLeadModal');
+  void loadPurchaseItems(lead.purchaseType, lead);
 }
 
 // Confirmation guard for delete forms.

@@ -108,6 +108,51 @@
     </button>
 </div>
 
+@if (!string.IsNullOrWhiteSpace(lead.PurchaseType))
+{
+    <div class="panel" style="margin-bottom:22px;">
+        <div class="panel-header">
+            <div>
+                <h2>Purchase Details</h2>
+                <div class="hint">Lead ID: @lead.LeadId</div>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="info-grid">
+                <div class="info-item"><div class="lbl">PURCHASE TYPE</div><div class="val">@(lead.PurchaseType == IndustryItemKinds.CustomSoftware ? "Custom Software" : lead.PurchaseType)</div></div>
+                <div class="info-item"><div class="lbl">ITEM NAME</div><div class="val">@(string.IsNullOrWhiteSpace(lead.PurchaseItemName) ? "—" : lead.PurchaseItemName)</div></div>
+                <div class="info-item"><div class="lbl">@(lead.PurchaseType == IndustryItemKinds.Product ? "PRODUCT CATEGORY" : lead.PurchaseType == IndustryItemKinds.Service ? "SERVICE CATEGORY" : "SOFTWARE CATEGORY")</div><div class="val">@(string.IsNullOrWhiteSpace(lead.PurchaseCategory) ? "—" : lead.PurchaseCategory)</div></div>
+                <div class="info-item full"><div class="lbl">DESCRIPTION</div><div class="val" style="white-space:pre-wrap;overflow-wrap:anywhere;">@(string.IsNullOrWhiteSpace(lead.PurchaseDescription) ? "—" : lead.PurchaseDescription)</div></div>
+                <div class="info-item full"><div class="lbl">FEATURES</div><div class="val" style="white-space:pre-wrap;overflow-wrap:anywhere;">@(string.IsNullOrWhiteSpace(lead.PurchaseFeatures) ? "—" : lead.PurchaseFeatures)</div></div>
+                <div class="info-item"><div class="lbl">PRICE</div><div class="val">@(lead.PurchasePrice.HasValue ? lead.PurchasePrice.Value.ToString("0.##") : "—")</div></div>
+                <div class="info-item"><div class="lbl">TAX@(string.IsNullOrWhiteSpace(lead.PurchaseTaxName) ? "" : $" ({lead.PurchaseTaxName})")</div><div class="val">@(lead.PurchaseTax.HasValue ? lead.PurchaseTax.Value.ToString("0.##") : "—")@(lead.PurchaseTaxRate.HasValue ? $" ({lead.PurchaseTaxRate.Value:0.##}%)" : "")</div></div>
+                <div class="info-item"><div class="lbl">TOTAL PRICE</div><div class="val">@(lead.PurchaseTotalPrice.HasValue ? lead.PurchaseTotalPrice.Value.ToString("0.##") : "—")</div></div>
+                @if (lead.PurchaseType == IndustryItemKinds.Product)
+                {
+                    <div class="info-item"><div class="lbl">QUANTITY</div><div class="val">@(lead.PurchaseQuantity?.ToString() ?? "—")</div></div>
+                    <div class="info-item"><div class="lbl">DATE</div><div class="val">@(string.IsNullOrWhiteSpace(lead.PurchaseProductDate) ? "—" : lead.PurchaseProductDate)</div></div>
+                    <div class="info-item full"><div class="lbl">ADDITIONAL REQUIREMENTS</div><div class="val" style="white-space:pre-wrap;overflow-wrap:anywhere;">@(string.IsNullOrWhiteSpace(lead.PurchaseProductAdditionalRequirements) ? "—" : lead.PurchaseProductAdditionalRequirements)</div></div>
+                }
+                @if (lead.PurchaseType == IndustryItemKinds.Service)
+                {
+                    <div class="info-item"><div class="lbl">DURATION</div><div class="val">@(string.IsNullOrWhiteSpace(lead.PurchaseDuration) ? "—" : lead.PurchaseDuration)</div></div>
+                    <div class="info-item"><div class="lbl">START DATE</div><div class="val">@(string.IsNullOrWhiteSpace(lead.PurchaseStartDate) ? "—" : lead.PurchaseStartDate)</div></div>
+                    <div class="info-item"><div class="lbl">END DATE</div><div class="val">@(string.IsNullOrWhiteSpace(lead.PurchaseEndDate) ? "—" : lead.PurchaseEndDate)</div></div>
+                    <div class="info-item full"><div class="lbl">ADDITIONAL REQUIREMENTS</div><div class="val" style="white-space:pre-wrap;overflow-wrap:anywhere;">@(string.IsNullOrWhiteSpace(lead.PurchaseAdditionalRequirements) ? "—" : lead.PurchaseAdditionalRequirements)</div></div>
+                }
+                @if (lead.PurchaseType == IndustryItemKinds.CustomSoftware)
+                {
+                    <div class="info-item"><div class="lbl">PROJECT TYPE</div><div class="val">@(string.IsNullOrWhiteSpace(lead.PurchaseProjectType) ? "—" : lead.PurchaseProjectType)</div></div>
+                    <div class="info-item"><div class="lbl">PLATFORM</div><div class="val">@(string.IsNullOrWhiteSpace(lead.PurchasePlatform) ? "—" : lead.PurchasePlatform)</div></div>
+                    <div class="info-item"><div class="lbl">TECHNOLOGY STACK</div><div class="val">@(string.IsNullOrWhiteSpace(lead.PurchaseTechnologyStack) ? "—" : lead.PurchaseTechnologyStack)</div></div>
+                    <div class="info-item"><div class="lbl">EXPECTED DELIVERY DATE</div><div class="val">@(string.IsNullOrWhiteSpace(lead.PurchaseExpectedDeliveryDate) ? "—" : lead.PurchaseExpectedDeliveryDate)</div></div>
+                    <div class="info-item full"><div class="lbl">CUSTOM REQUIREMENTS</div><div class="val" style="white-space:pre-wrap;overflow-wrap:anywhere;">@(string.IsNullOrWhiteSpace(lead.CustomRequirements) ? "—" : lead.CustomRequirements)</div></div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
 @if (lead.ProductId.HasValue)
 {
     <div class="panel" style="margin-bottom:22px;">

@@ -355,6 +355,11 @@
                         <textarea class="ind-input" id="pPricingDetails" name="PricingDetails" rows="2" maxlength="2000" placeholder="e.g. 50% advance, 50% on delivery. Hosting extra."></textarea>
                         <div class="f-err" data-err="PricingDetails"></div>
                     </div>
+                    <div>
+                        <label class="f-label" for="pTax">Tax</label>
+                        <select class="ind-input" id="pTax" name="TaxId"></select>
+                        <div class="f-err" data-err="TaxId"></div>
+                    </div>
                 </div>
 
                 <div class="f-sec">Extra Fields</div>
@@ -473,6 +478,11 @@
                         <input class="ind-input" id="sMonthly" name="MonthlyPrice" type="number" min="0" step="0.01" />
                         <div class="f-err" data-err="MonthlyPrice"></div>
                     </div>
+                    <div>
+                        <label class="f-label" for="sTax">Tax</label>
+                        <select class="ind-input" id="sTax" name="TaxId"></select>
+                        <div class="f-err" data-err="TaxId"></div>
+                    </div>
                     <div class="f-full">
                         <label class="f-label" for="sPricingDetails">Pricing Details</label>
                         <textarea class="ind-input" id="sPricingDetails" name="PricingDetails" rows="2" maxlength="2000" placeholder="e.g. Billed monthly, minimum 3 months."></textarea>
@@ -534,6 +544,11 @@
                         <datalist id="swTypeList"></datalist>
                         <div class="f-hint">Pick one or type a new category.</div>
                         <div class="f-err" data-err="SoftwareCategory"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wProjectType">Project Type</label>
+                        <input class="ind-input" id="wProjectType" name="ProjectType" maxlength="100" />
+                        <div class="f-err" data-err="ProjectType"></div>
                     </div>
                     <div>
                         <label class="f-label" for="wStatus">Status</label>
@@ -627,6 +642,11 @@
                         <input class="ind-input" id="wPricingType" name="PricingType" maxlength="50" list="swPricingList" placeholder="Fixed, Starting From, Custom Quote..." />
                         <datalist id="swPricingList"></datalist>
                         <div class="f-err" data-err="PricingType"></div>
+                    </div>
+                    <div>
+                        <label class="f-label" for="wTax">Tax</label>
+                        <select class="ind-input" id="wTax" name="TaxId"></select>
+                        <div class="f-err" data-err="TaxId"></div>
                     </div>
                     <div class="f-full">
                         <label class="f-label" for="wPricingDetails">Pricing Details</label>
@@ -1097,17 +1117,17 @@
     var FORM_FIELDS = {
         Product: { pCategory: 'IndustryCategoryId', pName: 'Name', pType: 'ProductType', pStatus: 'Status', pShort: 'ShortDescription', pFull: 'FullDescription',
             pFeatures: 'Features', pModules: 'Modules', pTech: 'Technologies', pPlatforms: 'Platforms', pDemo: 'DemoUrl', pLive: 'LiveUrl',
-            pDev: 'DevelopmentPrice', pMonthly: 'MonthlyMaintenancePrice', pYearly: 'YearlyMaintenancePrice', pPricingType: 'PricingType', pPricingDetails: 'PricingDetails' },
+            pDev: 'DevelopmentPrice', pMonthly: 'MonthlyMaintenancePrice', pYearly: 'YearlyMaintenancePrice', pPricingType: 'PricingType', pPricingDetails: 'PricingDetails', pTax: 'TaxId' },
         Service: { sCategory: 'IndustryCategoryId', sName: 'Name', sType: 'ServiceType', sStatus: 'Status', sShort: 'ShortDescription', sFull: 'FullDescription',
             sDeliverables: 'Deliverables', sFeatures: 'Features', sTech: 'Technologies', sDelivery: 'DeliveryTime', sRevisions: 'RevisionsIncluded', sSupport: 'SupportPeriod',
-            sPricingType: 'PricingType', sStarting: 'StartingPrice', sHourly: 'HourlyRate', sMonthly: 'MonthlyPrice', sPricingDetails: 'PricingDetails', sPortfolio: 'PortfolioUrl' },
+            sPricingType: 'PricingType', sStarting: 'StartingPrice', sHourly: 'HourlyRate', sMonthly: 'MonthlyPrice', sPricingDetails: 'PricingDetails', sPortfolio: 'PortfolioUrl', sTax: 'TaxId' },
         CustomSoftware: { wCategory: 'IndustryCategoryId', wName: 'Name', wType: 'SoftwareCategory', wStatus: 'Status', wShort: 'ShortDescription', wFull: 'FullDescription',
-            wModules: 'Modules', wFeatures: 'Features', wTech: 'Technologies', wDeploy: 'DeploymentType', wPlatforms: 'Platforms', wUsers: 'UserLimit',
+            wProjectType: 'ProjectType', wModules: 'Modules', wFeatures: 'Features', wTech: 'Technologies', wDeploy: 'DeploymentType', wPlatforms: 'Platforms', wUsers: 'UserLimit',
             wIntegrations: 'Integrations', wTimeline: 'DevelopmentTimeline', wDev: 'DevelopmentPrice', wMonthly: 'MonthlyMaintenancePrice',
-            wYearly: 'YearlyMaintenancePrice', wLicense: 'LicenseType', wPricingType: 'PricingType', wPricingDetails: 'PricingDetails', wDemo: 'DemoUrl', wLive: 'LiveUrl' }
+            wYearly: 'YearlyMaintenancePrice', wLicense: 'LicenseType', wPricingType: 'PricingType', wPricingDetails: 'PricingDetails', wDemo: 'DemoUrl', wLive: 'LiveUrl', wTax: 'TaxId' }
     };
     var TYPE_FIELD = { Product: 'ProductType', Service: 'ServiceType', CustomSoftware: 'SoftwareCategory' };
-    var NUMBER_FIELDS = ['DevelopmentPrice', 'MonthlyMaintenancePrice', 'YearlyMaintenancePrice', 'StartingPrice', 'HourlyRate', 'MonthlyPrice', 'RevisionsIncluded'];
+    var NUMBER_FIELDS = ['DevelopmentPrice', 'MonthlyMaintenancePrice', 'YearlyMaintenancePrice', 'StartingPrice', 'HourlyRate', 'MonthlyPrice', 'RevisionsIncluded', 'TaxId'];
 
     function fillLists() {
         var meta = state.meta || {};
@@ -1119,6 +1139,10 @@
         document.getElementById('swPricingList').innerHTML = options(meta.SoftwarePricingTypes);
         document.getElementById('swDeployList').innerHTML = options(meta.DeploymentTypes);
         document.getElementById('swLicenseList').innerHTML = options(meta.LicenseTypes);
+        var taxOptions = '<option value="">No Tax</option>' + (meta.Taxes || []).map(function (tax) {
+            return '<option value="' + Number(tax.Id) + '">' + esc(tax.TaxName) + ' (' + esc(tax.TaxRate) + '% ' + esc(tax.TaxType) + ')</option>';
+        }).join('');
+        ['pTax', 'sTax', 'wTax'].forEach(function (id) { document.getElementById(id).innerHTML = taxOptions; });
         ['pCategory', 'sCategory', 'wCategory'].forEach(function (id) { document.getElementById(id).innerHTML = categoryOptions(); });
     }
 

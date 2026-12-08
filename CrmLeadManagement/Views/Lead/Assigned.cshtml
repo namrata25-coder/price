@@ -3,6 +3,14 @@
 <div class="breadcrumb-row">
     <a asp-controller="Home" asp-action="Index">Home</a><span class="sep">/</span><span class="current">Assigned Leads</span>
 </div>
+@if (TempData["SuccessMessage"] is string successMessage)
+{
+    <div class="team-alert-banner team-alert-success"><span>@successMessage</span></div>
+}
+@if (TempData["ErrorMessage"] is string errorMessage)
+{
+    <div class="team-alert-banner team-alert-error"><span>@errorMessage</span></div>
+}
 <div class="page-head">
     <div>
         <h1>Assigned Leads</h1>
@@ -162,7 +170,28 @@
             $"assignedTo:'{Esc(l.AssignedTo)}'," +
             $"priority:'{Esc(l.Priority)}'," +
             $"followUpDate:'{Esc(l.FollowUpDate)}'," +
-            $"remarks:'{Esc(l.Remarks)}'" +
+            $"remarks:'{Esc(l.Remarks)}'," +
+            $"purchaseType:'{Esc(l.PurchaseType)}'," +
+            $"purchaseItemId:'{l.PurchaseItemId?.ToString() ?? ""}'," +
+            $"purchaseItemName:'{Esc(l.PurchaseItemName)}'," +
+            $"purchaseDescription:'{Esc(l.PurchaseDescription)}'," +
+            $"purchaseFeatures:'{Esc(l.PurchaseFeatures)}'," +
+            $"purchasePrice:'{l.PurchasePrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""}'," +
+            $"purchaseTaxRate:'{l.PurchaseTaxRate?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""}'," +
+            $"purchaseTax:'{l.PurchaseTax?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""}'," +
+            $"purchaseTotalPrice:'{l.PurchaseTotalPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""}'," +
+            $"purchaseTaxName:'{Esc(l.PurchaseTaxName)}'," +
+            $"purchaseCategory:'{Esc(l.PurchaseCategory)}'," +
+            $"purchaseProjectType:'{Esc(l.PurchaseProjectType)}'," +
+            $"purchasePlatform:'{Esc(l.PurchasePlatform)}'," +
+            $"purchaseTechnologyStack:'{Esc(l.PurchaseTechnologyStack)}'," +
+            $"purchaseQuantity:'{l.PurchaseQuantity?.ToString() ?? ""}'," +
+            $"purchaseDuration:'{Esc(l.PurchaseDuration)}'," +
+            $"purchaseStartDate:'{Esc(l.PurchaseStartDate)}'," +
+            $"purchaseEndDate:'{Esc(l.PurchaseEndDate)}'," +
+            $"purchaseExpectedDeliveryDate:'{Esc(l.PurchaseExpectedDeliveryDate)}'," +
+            $"purchaseAdditionalRequirements:'{Esc(l.PurchaseAdditionalRequirements)}'," +
+            $"customRequirements:'{Esc(l.CustomRequirements)}'" +
         "}";
     }
 }

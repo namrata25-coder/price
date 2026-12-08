@@ -71,6 +71,29 @@ public static class DatabaseSchemaSync
             ""ProductDetailsJson"" text,
             ""ServiceId"" integer,
             ""ServiceDetailsJson"" text,
+            ""PurchaseType"" text,
+            ""PurchaseItemId"" integer,
+            ""PurchaseItemName"" text,
+            ""PurchaseDescription"" text,
+            ""PurchaseFeatures"" text,
+            ""PurchasePrice"" numeric,
+            ""PurchaseTaxRate"" numeric(18,2),
+            ""PurchaseTax"" numeric(18,2),
+            ""PurchaseTotalPrice"" numeric(18,2),
+            ""PurchaseTaxName"" text,
+            ""PurchaseCategory"" text,
+            ""PurchaseProjectType"" text,
+            ""PurchasePlatform"" text,
+            ""PurchaseTechnologyStack"" text,
+            ""PurchaseQuantity"" integer,
+            ""PurchaseDuration"" text,
+            ""PurchaseStartDate"" text,
+            ""PurchaseEndDate"" text,
+            ""PurchaseProductDate"" text,
+            ""PurchaseExpectedDeliveryDate"" text,
+            ""PurchaseProductAdditionalRequirements"" text,
+            ""PurchaseAdditionalRequirements"" text,
+            ""CustomRequirements"" text,
             CONSTRAINT ""PK_Leads"" PRIMARY KEY (""Id"")
         );
         ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""Address"" character varying(500);
@@ -81,6 +104,29 @@ public static class DatabaseSchemaSync
         ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""ProductDetailsJson"" text;
         ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""ServiceId"" integer;
         ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""ServiceDetailsJson"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseType"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseItemId"" integer;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseItemName"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseDescription"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseFeatures"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchasePrice"" numeric;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseTaxRate"" numeric(18,2);
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseTax"" numeric(18,2);
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseTotalPrice"" numeric(18,2);
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseTaxName"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseCategory"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseProjectType"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchasePlatform"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseTechnologyStack"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseQuantity"" integer;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseDuration"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseStartDate"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseEndDate"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseProductDate"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseExpectedDeliveryDate"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseProductAdditionalRequirements"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""PurchaseAdditionalRequirements"" text;
+        ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""CustomRequirements"" text;
         CREATE INDEX IF NOT EXISTS ""IX_Leads_ProductId"" ON ""Leads"" (""ProductId"");
         CREATE INDEX IF NOT EXISTS ""IX_Leads_ServiceId"" ON ""Leads"" (""ServiceId"");
 
@@ -341,7 +387,9 @@ public static class DatabaseSchemaSync
             ADD COLUMN IF NOT EXISTS ""DeploymentType"" character varying(100),
             ADD COLUMN IF NOT EXISTS ""UserLimit"" character varying(100),
             ADD COLUMN IF NOT EXISTS ""Integrations"" character varying(1000),
-            ADD COLUMN IF NOT EXISTS ""LicenseType"" character varying(50);
+            ADD COLUMN IF NOT EXISTS ""LicenseType"" character varying(50),
+            ADD COLUMN IF NOT EXISTS ""TaxId"" integer,
+            ADD COLUMN IF NOT EXISTS ""ProjectType"" character varying(100);
         CREATE INDEX IF NOT EXISTS ""IX_IndustryProducts_Kind"" ON ""IndustryProducts"" (""Kind"");
 
         CREATE TABLE IF NOT EXISTS ""IndustryCatalogSeeds"" (
