@@ -9,7 +9,7 @@ public class PortfolioServiceInputModel : IValidatableObject
     public string ProjectName { get; set; } = "";
 
     [Required(ErrorMessage = "Select a service type.")]
-    [RegularExpression("^(Web|App)$", ErrorMessage = "Select Web or App.")]
+    [RegularExpression("^(?i)(Web|App|Both)$", ErrorMessage = "Select Web, App, or Both.")]
     public string Type { get; set; } = "";
 
     [Required(ErrorMessage = "Description is required.")]

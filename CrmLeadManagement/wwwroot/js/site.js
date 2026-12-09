@@ -46,14 +46,23 @@ function closeModal(id) {
     el.classList.remove('open');
     el.style.display = 'none';
   }
+  if (id === 'addLeadModal') {
+    stopLiveLocationWatch('leadLocationInput');
+  } else if (id === 'addVisitModal') {
+    stopLiveLocationWatch('addVisitLocation');
+  }
 }
 
 // Close modal when clicking the backdrop itself
 document.addEventListener('click', function (e) {
   if (e.target.classList && e.target.classList.contains('modal-backdrop-custom')) {
-    e.target.classList.remove('show');
-    e.target.classList.remove('open');
-    e.target.style.display = 'none';
+    if (e.target.id) {
+      closeModal(e.target.id);
+    } else {
+      e.target.classList.remove('show');
+      e.target.classList.remove('open');
+      e.target.style.display = 'none';
+    }
   }
 });
 
@@ -61,9 +70,13 @@ document.addEventListener('click', function (e) {
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') {
     document.querySelectorAll('.modal-backdrop-custom').forEach(m => {
-      m.classList.remove('show');
-      m.classList.remove('open');
-      m.style.display = 'none';
+      if (m.id) {
+        closeModal(m.id);
+      } else {
+        m.classList.remove('show');
+        m.classList.remove('open');
+        m.style.display = 'none';
+      }
     });
   }
 });
@@ -142,6 +155,185 @@ function toggleSidebar() {
 function setLeadFormField(fieldName, value) {
   const el = document.querySelector(`#leadForm [name="${fieldName}"]`);
   if (el) el.value = value ?? '';
+}
+
+const activeLocationWatchers = {};
+const lastGeocodedCoords = {};
+
+function setLocationStatus(statusId, text, color) {
+  if (!statusId) return;
+  const el = document.getElementById(statusId);
+  if (!el) return;
+  el.textContent = text;
+  if (color) el.style.color = color;
+}
+
+function stopLiveLocationWatch(inputId) {
+  if (activeLocationWatchers[inputId] !== undefined && navigator.geolocation) {
+    navigator.geolocation.clearWatch(activeLocationWatchers[inputId]);
+    delete activeLocationWatchers[inputId];
+  }
+}
+
+function formatReadableLocation(parts) {
+  const seen = new Set();
+  return parts
+    .map(p => (p || '').trim())
+    .filter(p => {
+      if (!p) return false;
+      const key = p.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .join(', ');
+}
+
+async function reverseGeocodeLocation(lat, lng) {
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&addressdetails=1&zoom=18`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const addr = data.address || {};
+      const street = [addr.house_number, addr.road || addr.pedestrian || addr.footway || addr.street]
+        .filter(Boolean)
+        .join(' ');
+      const area = addr.neighbourhood || addr.suburb || addr.residential || addr.quarter || addr.hamlet;
+      const city = addr.city || addr.town || addr.village || addr.state_district || addr.county;
+      const formatted = formatReadableLocation([
+        addr.amenity || addr.building || addr.shop || addr.office,
+        street,
+        area,
+        city,
+        addr.state,
+        addr.postcode,
+        addr.country
+      ]);
+      if (formatted) return formatted;
+      if (data.display_name) return data.display_name;
+    }
+  } catch { /* fall through to BigDataCloud */ }
+
+  try {
+    const res = await fetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&localityLanguage=en`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const formatted = formatReadableLocation([
+        data.locality || data.city,
+        data.city && data.city !== data.locality ? data.city : '',
+        data.principalSubdivision,
+        data.countryName
+      ]);
+      if (formatted) return formatted;
+    }
+  } catch { /* ignore */ }
+
+  return '';
+}
+
+function detectCurrentLocation(inputId, options) {
+  const opts = options || {};
+  const live = opts.live !== false;
+  const force = Boolean(opts.force);
+  const statusId = opts.statusId || null;
+  const fallbackValue = opts.fallbackValue || '';
+
+  const input = document.getElementById(inputId);
+  if (!input) return;
+
+  if (!input.dataset.locationListenerBound) {
+    input.dataset.locationListenerBound = 'true';
+    input.addEventListener('input', function (e) {
+      if (e.isTrusted) {
+        input.dataset.manualEdit = 'true';
+        stopLiveLocationWatch(inputId);
+        setLocationStatus(statusId, 'Manual location', '#64748b');
+      }
+    });
+  }
+
+  if (force) {
+    input.dataset.manualEdit = '';
+    delete lastGeocodedCoords[inputId];
+  }
+
+  if (!navigator.geolocation) {
+    setLocationStatus(statusId, 'Location unavailable — enter manually', '#b45309');
+    if (!input.value && fallbackValue) input.value = fallbackValue;
+    return;
+  }
+
+  stopLiveLocationWatch(inputId);
+  setLocationStatus(statusId, 'Detecting live location...', '#0284c7');
+  if (!input.value && input.type !== 'hidden') {
+    input.placeholder = 'Detecting live location...';
+  }
+
+  const handlePosition = async (position) => {
+    if (input.dataset.manualEdit === 'true') return;
+    const lat = position.coords.latitude;
+    const lng = position.coords.longitude;
+    const accuracy = typeof position.coords.accuracy === 'number' ? position.coords.accuracy : Infinity;
+    const prev = lastGeocodedCoords[inputId];
+    const moved = !prev || Math.abs(prev.lat - lat) >= 0.00005 || Math.abs(prev.lng - lng) >= 0.00005;
+    const muchMoreAccurate = prev && accuracy < prev.accuracy * 0.7;
+    if (!moved && !muchMoreAccurate) {
+      return;
+    }
+    lastGeocodedCoords[inputId] = { lat, lng, accuracy };
+
+    const address = await reverseGeocodeLocation(lat, lng);
+    if (input.dataset.manualEdit === 'true') return;
+
+    if (address) {
+      input.value = address;
+      const accLabel = Number.isFinite(accuracy) ? ` (±${Math.round(accuracy)}m)` : '';
+      setLocationStatus(statusId, (live ? 'Live Location ON' : 'Current Location ON') + accLabel, '#059669');
+    } else {
+      setLocationStatus(statusId, 'Address lookup failed — enter manually', '#b45309');
+      if (input.type !== 'hidden') {
+        input.placeholder = 'Enter location manually';
+      }
+      if (!input.value && fallbackValue) input.value = fallbackValue;
+    }
+  };
+
+  const handleError = (err) => {
+    if (input.dataset.manualEdit === 'true') return;
+    const denied = err && err.code === 1;
+    setLocationStatus(
+      statusId,
+      denied ? 'Location permission denied — enter manually' : 'Live location unavailable — enter manually',
+      '#b45309'
+    );
+    if (input.type !== 'hidden') {
+      input.placeholder = 'Enter location manually';
+    }
+    if (!input.value && fallbackValue) input.value = fallbackValue;
+  };
+
+  const geoOptions = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 };
+  navigator.geolocation.getCurrentPosition(handlePosition, handleError, geoOptions);
+
+  if (live) {
+    activeLocationWatchers[inputId] = navigator.geolocation.watchPosition(handlePosition, () => {}, geoOptions);
+  }
+}
+
+function setCurrentUserAsAssigned(selectId) {
+  const select = document.getElementById(selectId);
+  if (!select) return;
+  const defaultUser = select.dataset.defaultUser || '';
+  if (defaultUser) {
+    const option = Array.from(select.options).find(item => item.value === defaultUser);
+    if (option) select.value = defaultUser;
+  }
 }
 
 let purchaseItemsRequest = 0;
@@ -412,6 +604,184 @@ document.getElementById('leadPurchaseItem')?.addEventListener('change', event =>
   populatePurchaseDetails();
 });
 
+function getCompanyCategoryMap() {
+  const categorySelect = document.getElementById('leadCompanyCategory');
+  if (!categorySelect || !categorySelect.dataset.subcategories) return {};
+  try {
+    return JSON.parse(categorySelect.dataset.subcategories) || {};
+  } catch {
+    return {};
+  }
+}
+
+async function populateCompanySubCategories(selectedCategory, selectedSubCategory) {
+  const subSelect = document.getElementById('leadCompanySubCategory');
+  const categorySelect = document.getElementById('leadCompanyCategory');
+  const addBtn = document.getElementById('addSubCategoryBtn');
+  if (!subSelect) return;
+
+  const category = (selectedCategory || '').trim();
+  const targetSub = (selectedSubCategory || '').trim();
+  subSelect.replaceChildren();
+  toggleAddSubCategoryBox(false);
+
+  if (!category) {
+    subSelect.appendChild(Object.assign(document.createElement('option'), {
+      value: '',
+      textContent: 'Select company category first'
+    }));
+    subSelect.disabled = true;
+    if (addBtn) addBtn.disabled = true;
+    return;
+  }
+
+  if (addBtn) addBtn.disabled = false;
+
+  let items = [];
+  const map = getCompanyCategoryMap();
+  const matchedKey = Object.keys(map).find(k => k.toLowerCase() === category.toLowerCase());
+  if (matchedKey && Array.isArray(map[matchedKey])) {
+    items = map[matchedKey];
+  } else if (categorySelect && categorySelect.dataset.subcategoriesUrl) {
+    try {
+      const res = await fetch(`${categorySelect.dataset.subcategoriesUrl}?category=${encodeURIComponent(category)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) items = data;
+      }
+    } catch { /* ignore */ }
+  }
+
+  if (items.length === 0 && !targetSub) {
+    subSelect.appendChild(Object.assign(document.createElement('option'), {
+      value: '',
+      textContent: 'No sub-categories yet (click + to add)'
+    }));
+    subSelect.disabled = false;
+    return;
+  }
+
+  subSelect.disabled = false;
+  subSelect.appendChild(Object.assign(document.createElement('option'), {
+    value: '',
+    textContent: 'Select sub-category'
+  }));
+  items.forEach(item => {
+    subSelect.appendChild(Object.assign(document.createElement('option'), {
+      value: item,
+      textContent: item
+    }));
+  });
+
+  if (targetSub) {
+    const exists = Array.from(subSelect.options).some(opt => opt.value === targetSub);
+    if (!exists) {
+      subSelect.appendChild(Object.assign(document.createElement('option'), {
+        value: targetSub,
+        textContent: targetSub
+      }));
+    }
+    subSelect.value = targetSub;
+  }
+}
+
+function toggleAddSubCategoryBox(forceShow) {
+  const box = document.getElementById('addSubCategoryBox');
+  const input = document.getElementById('newSubCategoryInput');
+  const err = document.getElementById('addSubCategoryError');
+  const categorySelect = document.getElementById('leadCompanyCategory');
+  if (!box) return;
+
+  const shouldShow = typeof forceShow === 'boolean'
+    ? forceShow
+    : (box.style.display === 'none' || !box.style.display);
+
+  if (shouldShow && (!categorySelect || !categorySelect.value.trim())) return;
+
+  box.style.display = shouldShow ? 'flex' : 'none';
+  if (err) {
+    err.style.display = 'none';
+    err.textContent = '';
+  }
+  if (shouldShow && input) {
+    input.value = '';
+    input.focus();
+  }
+}
+
+async function saveNewSubCategory() {
+  const categorySelect = document.getElementById('leadCompanyCategory');
+  const subSelect = document.getElementById('leadCompanySubCategory');
+  const input = document.getElementById('newSubCategoryInput');
+  const saveBtn = document.getElementById('saveSubCategoryBtn');
+  const err = document.getElementById('addSubCategoryError');
+  if (!categorySelect || !subSelect || !input) return;
+
+  const categoryName = categorySelect.value.trim();
+  const subCategoryName = input.value.trim();
+  if (!categoryName) {
+    if (err) {
+      err.textContent = 'Select a company category first.';
+      err.style.display = 'block';
+    }
+    return;
+  }
+  if (!subCategoryName) {
+    if (err) {
+      err.textContent = 'Enter a sub-category name.';
+      err.style.display = 'block';
+    }
+    input.focus();
+    return;
+  }
+
+  const addUrl = subSelect.dataset.addUrl || '/Lead/AddCompanySubCategory';
+  if (saveBtn) saveBtn.disabled = true;
+  if (err) {
+    err.style.display = 'none';
+    err.textContent = '';
+  }
+
+  try {
+    const res = await fetch(addUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ categoryName, subCategoryName })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.success) {
+      throw new Error(data?.message || 'Unable to add sub-category.');
+    }
+
+    const map = getCompanyCategoryMap();
+    const matchedKey = Object.keys(map).find(k => k.toLowerCase() === categoryName.toLowerCase()) || categoryName;
+    map[matchedKey] = Array.isArray(data.subCategories) ? data.subCategories : [data.subCategoryName];
+    categorySelect.dataset.subcategories = JSON.stringify(map);
+
+    await populateCompanySubCategories(categoryName, data.subCategoryName);
+    toggleAddSubCategoryBox(false);
+  } catch (error) {
+    if (err) {
+      err.textContent = error.message || 'Unable to add sub-category.';
+      err.style.display = 'block';
+    }
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
+}
+
+document.getElementById('newSubCategoryInput')?.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    saveNewSubCategory();
+  }
+});
+
+document.getElementById('leadCompanyCategory')?.addEventListener('change', event => {
+  populateCompanySubCategories(event.target.value, '');
+});
+
 // Opens the modal blank, ready to create a brand-new lead.
 function openAddLeadModal() {
   const form = document.getElementById('leadForm');
@@ -429,17 +799,41 @@ function openAddLeadModal() {
   );
   setPurchaseError('');
   setLeadFormField('Input.LeadId', '');
+  setLeadFormField('Input.CompanyCategory', '');
+  populateCompanySubCategories('', '');
   document.getElementById('leadModalTitle').innerText = 'Add New Lead';
   document.getElementById('leadModalSubtitle').innerText = 'Capture full lead details to add them to your pipeline';
   document.getElementById('leadSaveBtnLabel').innerText = 'Save Lead';
+  setCurrentUserAsAssigned('leadAssignedTo');
+  const leadLocInput = document.getElementById('leadLocationInput');
+  if (leadLocInput) {
+    leadLocInput.value = '';
+    leadLocInput.dataset.manualEdit = '';
+  }
+  detectCurrentLocation('leadLocationInput', { live: true, force: true, statusId: 'leadLocationStatus' });
   openModal('addLeadModal');
 }
 
 // Opens the modal pre-filled with an existing lead's data for editing.
 function openEditLeadModal(lead) {
+  stopLiveLocationWatch('leadLocationInput');
+  const leadLocInput = document.getElementById('leadLocationInput');
+  if (leadLocInput) {
+    leadLocInput.dataset.manualEdit = 'true';
+  }
+  setLocationStatus('leadLocationStatus', 'Saved location', '#64748b');
   setLeadFormField('Input.LeadId', lead.leadId);
   setLeadFormField('Input.LeadName', lead.leadName);
   setLeadFormField('Input.CompanyName', lead.companyName);
+  const categorySelect = document.getElementById('leadCompanyCategory');
+  if (categorySelect && lead.companyCategory) {
+    const hasOption = Array.from(categorySelect.options).some(opt => opt.value === lead.companyCategory);
+    if (!hasOption) {
+      categorySelect.add(new Option(lead.companyCategory, lead.companyCategory));
+    }
+  }
+  setLeadFormField('Input.CompanyCategory', lead.companyCategory || '');
+  populateCompanySubCategories(lead.companyCategory || '', lead.companySubCategory || '');
   setLeadFormField('Input.MobileNumber', lead.mobileNumber);
   setLeadFormField('Input.Email', lead.email);
   setLeadFormField('Input.Designation', lead.designation);
@@ -612,27 +1006,11 @@ function addRequirementItem() {
     </td>
     <td style="text-align:center;vertical-align:middle;">
       <div class="req-img-actions-wrap">
-        <!-- 1. Existing Camera Button (Kept unchanged in look) -->
-        <button type="button" class="req-file-label req-cam-btn" title="Capture photo with Camera" onclick="openRequirementCamera(this)">
-          <i class="bi bi-camera-fill"></i> <span class="req-file-text">+</span>
-        </button>
-
-        <!-- 2. Separate Upload Photo Option -->
-        <label class="req-file-label req-upload-btn" title="Upload Photo (JPG, JPEG, PNG, WEBP)">
-          <i class="bi bi-cloud-arrow-up-fill"></i> <span class="req-file-text">Upload</span>
-          <input type="file" class="req-file-input" accept=".jpg,.jpeg,.png,.webp,.gif" onchange="handleReqImageSelect(this)" style="display:none;" />
+        <label class="req-file-label req-upload-btn" title="Upload PDF">
+          <i class="bi bi-file-earmark-pdf-fill"></i> <span class="req-file-text">PDF Upload</span>
+          <input type="file" class="req-file-input" accept="application/pdf,.pdf" onchange="handleReqPdfSelect(this)" style="display:none;" />
         </label>
-
-        <!-- Hidden input for base64 / captured camera image -->
-        <input type="hidden" name="requirementImageData" class="req-image-data" value="" />
-
-        <!-- 3. Small Image Preview Thumbnail & Remove/Change controls -->
-        <div class="req-img-preview-box" style="display:none;">
-          <img src="" alt="Preview" class="req-thumb-img" onclick="previewRequirementFullImg(this.src)" title="Click to view full preview" />
-          <button type="button" class="req-img-remove-btn" title="Remove selected image" onclick="removeRequirementImage(this)">
-            <i class="bi bi-x"></i>
-          </button>
-        </div>
+        <span class="req-pdf-name" style="display:none;margin-left:6px;"></span>
       </div>
     </td>
     <td style="text-align:center;vertical-align:middle;">
@@ -672,48 +1050,41 @@ function renumberRequirementItems() {
     }
     const fileInput = row.querySelector('.req-file-input');
     if (fileInput) {
-      fileInput.name = `requirementImage_${index}`;
-    }
-    const dataInput = row.querySelector('.req-image-data');
-    if (dataInput) {
-      dataInput.name = `requirementImageData_${index}`;
+      fileInput.name = `requirementPdf_${index}`;
     }
   });
 }
 
-function handleReqImageSelect(input) {
+function handleReqPdfSelect(input) {
   const row = input.closest('.req-item-row');
   if (!row) return;
 
   const uploadLabel = input.closest('.req-upload-btn');
-  const previewBox = row.querySelector('.req-img-preview-box');
-  const thumbImg = row.querySelector('.req-thumb-img');
-  const dataInput = row.querySelector('.req-image-data');
+  const pdfName = row.querySelector('.req-pdf-name');
 
   if (input.files && input.files.length > 0) {
     const file = input.files[0];
     const fileName = file.name;
     const ext = fileName.split('.').pop().toLowerCase();
-    const validExts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
-
-    if (!validExts.includes(ext) && !file.type.startsWith('image/')) {
-      alert('Please select a valid image format (JPG, JPEG, PNG, or WEBP).');
+    if (ext !== 'pdf' || (file.type && file.type !== 'application/pdf')) {
+      alert('Please select a valid PDF file.');
       input.value = '';
       return;
     }
-
-    const reader = new FileReader();
-    reader.onload = function (e) {
-      const dataUrl = e.target.result;
-      if (thumbImg) thumbImg.src = dataUrl;
-      if (dataInput) dataInput.value = dataUrl;
-      if (previewBox) previewBox.style.display = 'inline-flex';
-      if (uploadLabel) {
-        uploadLabel.classList.add('has-file');
-        uploadLabel.title = fileName;
-      }
-    };
-    reader.readAsDataURL(file);
+    if (file.size > 10 * 1024 * 1024) {
+      alert('PDF size must be 10 MB or less.');
+      input.value = '';
+      return;
+    }
+    if (uploadLabel) {
+      uploadLabel.classList.add('has-file');
+      uploadLabel.title = fileName;
+    }
+    if (pdfName) {
+      pdfName.textContent = fileName;
+      pdfName.style.display = 'inline';
+      pdfName.title = fileName;
+    }
   }
 }
 
@@ -932,15 +1303,7 @@ window.toggleRequirementForm = toggleRequirementForm;
 window.addRequirementItem = addRequirementItem;
 window.removeRequirementItem = removeRequirementItem;
 window.renumberRequirementItems = renumberRequirementItems;
-window.handleReqImageSelect = handleReqImageSelect;
-window.removeRequirementImage = removeRequirementImage;
-window.openRequirementCamera = openRequirementCamera;
-window.closeReqCameraModal = closeReqCameraModal;
-window.captureReqPhoto = captureReqPhoto;
-window.retakeReqPhoto = retakeReqPhoto;
-window.useCapturedReqPhoto = useCapturedReqPhoto;
-window.previewRequirementFullImg = previewRequirementFullImg;
-window.closeReqZoomModal = closeReqZoomModal;
+window.handleReqPdfSelect = handleReqPdfSelect;
 
 // ===== Finance tab: Estimation / Quotation / Proposal sub-tabs =====
 

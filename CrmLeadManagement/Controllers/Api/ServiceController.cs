@@ -188,8 +188,11 @@ public class ServicesApiController : ControllerBase
             if (model == null || string.IsNullOrWhiteSpace(model.ProjectName))
                 return BadRequest(new { success = false, message = "Project Name is required." });
 
-            if (string.IsNullOrWhiteSpace(model.Type) || (!string.Equals(model.Type, "Web", StringComparison.OrdinalIgnoreCase) && !string.Equals(model.Type, "App", StringComparison.OrdinalIgnoreCase)))
-                return BadRequest(new { success = false, message = "Type must be either 'Web' or 'App'." });
+            if (string.IsNullOrWhiteSpace(model.Type) ||
+                (!string.Equals(model.Type.Trim(), "Web", StringComparison.OrdinalIgnoreCase) &&
+                 !string.Equals(model.Type.Trim(), "App", StringComparison.OrdinalIgnoreCase) &&
+                 !string.Equals(model.Type.Trim(), "Both", StringComparison.OrdinalIgnoreCase)))
+                return BadRequest(new { success = false, message = "Type must be 'Web', 'App', or 'Both'." });
 
             var file = PortfolioImageHelper.PickFile(model.Image, model.File, Request);
             var imageError = PortfolioImageHelper.ValidateImage(file);

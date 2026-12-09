@@ -1,4 +1,4 @@
-﻿using CrmLeadManagement.Models;
+using CrmLeadManagement.Models;
 using CrmLeadManagement.Models.Dtos;
 using CrmLeadManagement.Filters;
 using CrmLeadManagement.Security;
@@ -385,6 +385,22 @@ using (var scope = app.Services.CreateScope())
             startupLogger.LogInformation("Using Microsoft SQL Server. Ensuring database and tables exist in 'pricingdb'...");
             db.Database.EnsureCreated();
             db.Database.ExecuteSqlRaw(@"
+                IF OBJECT_ID(N'dbo.FollowUpEntry', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.FollowUpEntry', N'NextFollowUpDate') IS NULL
+                        ALTER TABLE [dbo].[FollowUpEntry] ADD [NextFollowUpDate] NVARCHAR(MAX) NULL;
+                END
+                IF OBJECT_ID(N'dbo.RequirementEntry', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.RequirementEntry', N'AttachmentPath') IS NULL
+                        ALTER TABLE [dbo].[RequirementEntry] ADD [AttachmentPath] NVARCHAR(MAX) NULL;
+                    IF COL_LENGTH(N'dbo.RequirementEntry', N'AttachmentFileName') IS NULL
+                        ALTER TABLE [dbo].[RequirementEntry] ADD [AttachmentFileName] NVARCHAR(MAX) NULL;
+                END
+            ");
+            db.Database.ExecuteSqlRaw(@"
+                IF COL_LENGTH(N'dbo.Leads', N'CompanyCategory') IS NULL ALTER TABLE [dbo].[Leads] ADD [CompanyCategory] NVARCHAR(200) NULL;
+                IF COL_LENGTH(N'dbo.Leads', N'CompanySubCategory') IS NULL ALTER TABLE [dbo].[Leads] ADD [CompanySubCategory] NVARCHAR(200) NULL;
                 IF COL_LENGTH(N'dbo.Leads', N'Address') IS NULL ALTER TABLE [dbo].[Leads] ADD [Address] NVARCHAR(500) NULL;
                 IF COL_LENGTH(N'dbo.Leads', N'City') IS NULL ALTER TABLE [dbo].[Leads] ADD [City] NVARCHAR(200) NULL;
                 IF COL_LENGTH(N'dbo.Leads', N'State') IS NULL ALTER TABLE [dbo].[Leads] ADD [State] NVARCHAR(200) NULL;
@@ -497,6 +513,20 @@ using (var scope = app.Services.CreateScope())
                         CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE()
                     );
                     CREATE INDEX IX_ProductCategoryOptions_AdminId ON ProductCategoryOptions (AdminId);
+                END
+
+                IF OBJECT_ID(N'CompanySubCategoryOptions', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE CompanySubCategoryOptions (
+                        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        AdminId INT NULL,
+                        CategoryName NVARCHAR(200) NOT NULL,
+                        Name NVARCHAR(200) NOT NULL,
+                        SortOrder INT NOT NULL DEFAULT 0,
+                        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE()
+                    );
+                    CREATE INDEX IX_CompanySubCategoryOptions_AdminId_CategoryName
+                        ON CompanySubCategoryOptions (AdminId, CategoryName);
                 END
 
                 IF OBJECT_ID(N'ProductPlanOptions', N'U') IS NULL

@@ -1,6 +1,9 @@
 <!-- ============ ADD / EDIT LEAD MODAL (shared) ============ -->
 @{
     var enableProductPurchaseDetails = ViewData["EnableProductPurchaseDetails"] is true;
+    var companyCategoryMap = ViewBag.CompanyCategoryMap as Dictionary<string, List<string>> ?? new Dictionary<string, List<string>>();
+    var companyCategories = (ViewBag.CompanyCategories as IEnumerable<string>) ?? companyCategoryMap.Keys;
+    var companyCategoryMapJson = System.Text.Json.JsonSerializer.Serialize(companyCategoryMap);
 }
 <div class="modal-backdrop-custom" id="addLeadModal">
     <div class="modal-box modal-lg">
@@ -23,12 +26,50 @@
 
                 <div class="section-title">Contact Details</div>
                 <div class="form-grid">
-                    <div class="form-field"><label>Lead Name <span class="req">*</span></label><input type="text" name="Input.LeadName" required placeholder="Full name" /></div>
+                    <div class="form-field"><label>Customer Name <span class="req">*</span></label><input type="text" name="Input.LeadName" required placeholder="Customer full name" /></div>
                     <div class="form-field"><label>Company Name <span class="req">*</span></label><input type="text" name="Input.CompanyName" required placeholder="Company name" /></div>
+                    <div class="form-field">
+                        <label>Company Category</label>
+                        <select name="Input.CompanyCategory" id="leadCompanyCategory"
+                                data-subcategories="@companyCategoryMapJson"
+                                data-subcategories-url="@Url.Action("CompanySubCategories", "Lead")">
+                            <option value="">Select company category</option>
+                            @foreach (var category in companyCategories)
+                            {
+                                <option value="@category">@category</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label>Sub-Category</label>
+                        <div style="display:flex;gap:6px;align-items:center;">
+                            <select name="Input.CompanySubCategory" id="leadCompanySubCategory" disabled style="flex:1;"
+                                    data-add-url="@Url.Action("AddCompanySubCategory", "Lead")">
+                                <option value="">Select company category first</option>
+                            </select>
+                            <button type="button" id="addSubCategoryBtn" class="btn btn-outline btn-xs" onclick="toggleAddSubCategoryBox()" title="Add new sub-category" disabled style="white-space:nowrap;">
+                                <i class="bi bi-plus-lg"></i>
+                            </button>
+                        </div>
+                        <div id="addSubCategoryBox" style="display:none;margin-top:6px;gap:6px;align-items:center;">
+                            <input type="text" id="newSubCategoryInput" placeholder="Enter new sub-category..." style="flex:1;" />
+                            <button type="button" id="saveSubCategoryBtn" class="btn btn-primary btn-xs" onclick="saveNewSubCategory()">Add</button>
+                            <button type="button" class="btn btn-outline btn-xs" onclick="toggleAddSubCategoryBox(false)">Cancel</button>
+                        </div>
+                        <div id="addSubCategoryError" style="display:none;margin-top:4px;font-size:12px;color:#c81e1e;"></div>
+                    </div>
                     <div class="form-field"><label>Mobile Number <span class="req">*</span></label><input type="tel" name="Input.MobileNumber" required placeholder="+91 98765 43210" /></div>
                     <div class="form-field"><label>Email <span class="req">*</span></label><input type="email" name="Input.Email" required placeholder="name@company.com" /></div>
                     <div class="form-field"><label>Designation</label><input type="text" name="Input.Designation" placeholder="e.g., Procurement Manager" /></div>
-                    <div class="form-field"><label>Location</label><input type="text" name="Input.Location" placeholder="City, State" /></div>
+                    <div class="form-field">
+                        <label>Location <span id="leadLocationStatus" style="color:#059669;font-size:11px;">Live Location ON</span></label>
+                        <div style="display:flex;gap:6px;align-items:center;">
+                            <input type="text" id="leadLocationInput" name="Input.Location" placeholder="Detecting live location..." style="flex:1;" />
+                            <button type="button" class="btn btn-outline btn-xs" onclick="detectCurrentLocation('leadLocationInput', { live: true, force: true, statusId: 'leadLocationStatus' })" title="Use current live location" style="white-space:nowrap;">
+                                <i class="bi bi-crosshair"></i> Live
+                            </button>
+                        </div>
+                    </div>
                     <div class="form-field"><label>Address</label><input type="text" name="Input.Address" placeholder="Street address" /></div>
                     <div class="form-field"><label>City</label><input type="text" name="Input.City" /></div>
                     <div class="form-field"><label>State</label><input type="text" name="Input.State" /></div>
@@ -59,7 +100,7 @@
                     </div>
                     <div class="form-field">
                         <label>Assigned To <span class="req">*</span></label>
-                        <select name="Input.AssignedTo">
+                        <select id="leadAssignedTo" name="Input.AssignedTo" data-default-user="@User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value">
                             @foreach (var e in LookupData.Employees)
                             {
                                 <option value="@e">@e</option>
@@ -113,13 +154,6 @@
                     <div class="form-field" id="purchasePriceField" hidden>
                         <label>Price</label>
                         <input type="number" name="Input.PurchasePrice" id="leadPurchasePrice" step="0.01" readonly />
-                    </div>
-                    <div class="form-field" id="purchaseTaxField" hidden>
-                        <label>Tax</label>
-                        <input type="number" name="Input.PurchaseTax" id="leadPurchaseTax" step="0.01" readonly />
-                        <small id="purchaseTaxName" class="hint"></small>
-                        <input type="hidden" name="Input.PurchaseTaxRate" id="leadPurchaseTaxRate" />
-                        <input type="hidden" name="Input.PurchaseTaxName" id="leadPurchaseTaxName" />
                     </div>
                     <div class="form-field" id="purchaseTotalPriceField" hidden>
                         <label>Total Price</label>

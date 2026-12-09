@@ -42,6 +42,7 @@
         <form asp-controller="Lead" asp-action="ServiceCreate" method="post">
             @Html.AntiForgeryToken()
             <input asp-for="Input.ServiceId" type="hidden" />
+            <input asp-for="Input.Location" type="hidden" id="serviceLeadLocationInput" />
             <div asp-validation-summary="All" class="text-danger" style="margin-bottom:16px;"></div>
 
             <div class="section-title">Normal Lead Details</div>
@@ -99,10 +100,10 @@
                 </div>
                 <div class="form-field">
                     <label asp-for="Input.AssignedTo">Assigned To <span class="req">*</span></label>
-                    <select asp-for="Input.AssignedTo" required>
+                    <select asp-for="Input.AssignedTo" id="serviceLeadAssignedTo" required>
                         @foreach (var employee in employees)
                         {
-                            <option value="@employee">@employee</option>
+                            <option value="@employee" selected="@(employee == (User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? ""))">@employee</option>
                         }
                     </select>
                 </div>
@@ -184,35 +185,11 @@
             </div>
 
             <div class="divider-line"></div>
-            <div class="section-title">Tax and Total Price</div>
+            <div class="section-title">Total Price</div>
             <div class="service-lead-fields">
                 <div class="form-field">
                     <label>Service Price</label>
                     <div class="service-lead-value" id="serviceLeadBasePrice">@Model.Service.Price.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</div>
-                </div>
-                <div class="form-field">
-                    <label asp-for="Input.TaxId">Tax</label>
-                    @if (Model.Taxes.Count > 0)
-                    {
-                        <select name="Input.TaxId" id="serviceLeadTaxSelect">
-                            <option value="" selected="@(Model.Input.TaxId is null)">No Tax (0%)</option>
-                            @foreach (var tax in Model.Taxes)
-                            {
-                                <option value="@tax.Id" selected="@(tax.Id == Model.Input.TaxId)">
-                                    @tax.TaxName (@tax.TaxType - @tax.TaxRate.ToString("0.##")%)
-                                </option>
-                            }
-                        </select>
-                    }
-                    else
-                    {
-                        <div class="service-lead-value">No active taxes available</div>
-                    }
-                    <span asp-validation-for="Input.TaxId" class="text-danger"></span>
-                </div>
-                <div class="form-field">
-                    <label>Tax Amount</label>
-                    <div class="service-lead-value" id="serviceLeadTaxAmount">—</div>
                 </div>
                 <div class="form-field">
                     <label>Total Price (Including Tax)</label>
@@ -248,21 +225,12 @@
         });
 
         var price = Number(@Html.Raw(JsonSerializer.Serialize(Model.Service.Price)));
-        var taxes = @Html.Raw(taxesJson);
-        var taxSelect = document.getElementById('serviceLeadTaxSelect');
-        var taxAmount = document.getElementById('serviceLeadTaxAmount');
         var totalPrice = document.getElementById('serviceLeadTotalPrice');
         var currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 });
-        function updateTotal() {
-            var selected = taxSelect && taxSelect.value
-                ? taxes.find(function (tax) { return String(tax.Id) === taxSelect.value; })
-                : null;
-            var rate = selected ? Number(selected.TaxRate) : 0;
-            var amount = Math.round((price * rate / 100 + Number.EPSILON) * 100) / 100;
-            taxAmount.textContent = currency.format(amount);
-            totalPrice.textContent = currency.format(price + amount);
+        if (totalPrice) totalPrice.textContent = currency.format(price);
+
+        if (typeof detectCurrentLocation === 'function') {
+            detectCurrentLocation('serviceLeadLocationInput', { live: false });
         }
-        if (taxSelect) taxSelect.addEventListener('change', updateTotal);
-        updateTotal();
     })();
 </script>

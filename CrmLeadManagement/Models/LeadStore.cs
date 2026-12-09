@@ -171,6 +171,8 @@ public static class LeadStore
     {
         existing.LeadName = updated.LeadName;
         existing.CompanyName = updated.CompanyName;
+        existing.CompanyCategory = updated.CompanyCategory;
+        existing.CompanySubCategory = updated.CompanySubCategory;
         existing.MobileNumber = updated.MobileNumber;
         existing.Email = updated.Email;
         existing.Designation = updated.Designation;

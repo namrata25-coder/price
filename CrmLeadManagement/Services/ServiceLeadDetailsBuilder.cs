@@ -8,7 +8,7 @@ namespace CrmLeadManagement.Services;
 
 public static partial class ServiceLeadDetailsBuilder
 {
-    private static readonly string[] ServiceTypes = { "Web", "App" };
+    private static readonly string[] ServiceTypes = { "Web", "App", "Both" };
 
     public static IReadOnlyList<ServiceLeadDetailField> BuildFormFields(
         PortfolioService service,

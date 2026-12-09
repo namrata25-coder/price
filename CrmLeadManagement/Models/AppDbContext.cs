@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace CrmLeadManagement.Models;
@@ -30,6 +30,7 @@ public class AppDbContext : DbContext
     public DbSet<ProductPlan> ProductPlans => Set<ProductPlan>();
     public DbSet<ProductPlanPricing> ProductPlanPricings => Set<ProductPlanPricing>();
     public DbSet<ProductCategoryOption> ProductCategoryOptions => Set<ProductCategoryOption>();
+    public DbSet<CompanySubCategoryOption> CompanySubCategoryOptions => Set<CompanySubCategoryOption>();
     public DbSet<ProductPlanOption> ProductPlanOptions => Set<ProductPlanOption>();
     public DbSet<ProductLicenseValidityOption> ProductLicenseValidityOptions => Set<ProductLicenseValidityOption>();
     public DbSet<ProductServiceTypeOption> ProductServiceTypeOptions => Set<ProductServiceTypeOption>();
@@ -205,6 +206,15 @@ public class AppDbContext : DbContext
             cat.HasKey(c => c.Id);
             cat.Property(c => c.Name).IsRequired().HasMaxLength(200);
             cat.HasIndex(c => c.AdminId);
+        });
+
+        modelBuilder.Entity<CompanySubCategoryOption>(sub =>
+        {
+            sub.ToTable("CompanySubCategoryOptions");
+            sub.HasKey(s => s.Id);
+            sub.Property(s => s.CategoryName).IsRequired().HasMaxLength(200);
+            sub.Property(s => s.Name).IsRequired().HasMaxLength(200);
+            sub.HasIndex(s => new { s.AdminId, s.CategoryName });
         });
 
         modelBuilder.Entity<ProductPlanOption>(plan =>

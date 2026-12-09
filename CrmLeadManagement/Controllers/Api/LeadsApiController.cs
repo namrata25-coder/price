@@ -336,6 +336,8 @@ public class LeadsApiController : ControllerBase
         }
 
         input.LeadId = "";
+        if (string.IsNullOrWhiteSpace(input.AssignedTo))
+            input.AssignedTo = currentUser?.Name ?? User.Identity?.Name ?? "";
         var lead = input.ToLead();
         lead.Location = string.Join(", ", new[] { input.Address, input.City, input.State, input.Country }
             .Where(value => !string.IsNullOrWhiteSpace(value)));
@@ -548,10 +550,13 @@ public class LeadsApiController : ControllerBase
     [HttpPut("{id}")]
     public ActionResult<Lead> Update(string id, [FromBody] LeadInputModel input)
     {
-        if (GetVisibleLead(id) is null)
+        var existing = GetVisibleLead(id);
+        if (existing is null)
             return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
 
         input.LeadId = id;
+        if (string.IsNullOrWhiteSpace(input.AssignedTo))
+            input.AssignedTo = existing.AssignedTo;
         LeadStore.UpdateLead(input.ToLead());
         return Ok(GetVisibleLead(id));
     }
@@ -625,6 +630,7 @@ public class LeadsApiController : ControllerBase
         var newFollowUp = new FollowUpEntry
         {
             FollowUpDate = request.FollowUpDate,
+            NextFollowUpDate = request.NextFollowUpDate ?? "",
             FollowUpTime = request.FollowUpTime,
             FollowUpType = string.IsNullOrWhiteSpace(request.FollowUpType) ? "Call" : request.FollowUpType,
             AssignedEmployee = lead.AssignedTo,
@@ -635,7 +641,7 @@ public class LeadsApiController : ControllerBase
         lead.FollowUps.Add(newFollowUp);
 
         // Keep the lead's "next follow-up" quick-glance field in sync with the latest entry.
-        lead.FollowUpDate = request.FollowUpDate;
+        lead.FollowUpDate = request.NextFollowUpDate ?? request.FollowUpDate;
 
         if (!await TrySaveAsync($"add follow-up for lead '{id}'"))
         {
@@ -713,12 +719,12 @@ public class LeadsApiController : ControllerBase
         return Ok(lead);
     }
 
-    // POST /api/leads/{id}/requirements/upload   (multipart/form-data, with an optional image file)
+    // POST /api/leads/{id}/requirements/upload   (multipart/form-data, with an optional PDF or image)
     [HttpPost("{id}/requirements/upload")]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<Lead>> AddRequirementWithImage(string id, [FromForm] string title, [FromForm] string? description,
         [FromForm] string priority, [FromForm] string? expectedDate, [FromForm] string? budget, [FromForm] string status,
-        IFormFile? image)
+        IFormFile? pdf, IFormFile? attachment, IFormFile? image)
     {
         var lead = GetVisibleLead(id);
         if (lead is null) return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
@@ -727,7 +733,29 @@ public class LeadsApiController : ControllerBase
             return BadRequest(new ApiError { Message = "Title, Priority and Status are required." });
 
         string imagePath = "";
-        if (image is not null && image.Length > 0)
+        string attachmentPath = "";
+        string attachmentFileName = "";
+
+        var pdfFile = pdf ?? attachment;
+        if (pdfFile is not null && pdfFile.Length > 0)
+        {
+            if (pdfFile.Length > 10 * 1024 * 1024)
+                return BadRequest(new ApiError { Message = "PDF size must be 10 MB or less." });
+
+            var ext = Path.GetExtension(pdfFile.FileName).ToLowerInvariant();
+            if (ext != ".pdf")
+                return BadRequest(new ApiError { Message = "Only PDF attachments are supported." });
+
+            var uploadsFolder = Path.Combine(FinanceAttachmentService.UploadsPath, "requirements", "pdfs");
+            Directory.CreateDirectory(uploadsFolder);
+            var fileName = $"{Guid.NewGuid()}{ext}";
+            var filePath = Path.Combine(uploadsFolder, fileName);
+            await using (var stream = new FileStream(filePath, FileMode.Create))
+                await pdfFile.CopyToAsync(stream);
+            attachmentPath = $"/uploads/requirements/pdfs/{fileName}";
+            attachmentFileName = pdfFile.FileName;
+        }
+        else if (image is not null && image.Length > 0)
         {
             if (image.Length > 5 * 1024 * 1024)
                 return BadRequest(new ApiError { Message = "Image size must be 5 MB or less." });
@@ -739,17 +767,14 @@ public class LeadsApiController : ControllerBase
 
             var uploadsFolder = Path.Combine(FinanceAttachmentService.UploadsPath, "requirements");
             Directory.CreateDirectory(uploadsFolder);
-
             var fileName = $"{Guid.NewGuid()}{ext}";
             var filePath = Path.Combine(uploadsFolder, fileName);
-
             await using var stream = new FileStream(filePath, FileMode.Create);
             await image.CopyToAsync(stream);
-
             imagePath = $"/uploads/requirements/{fileName}";
         }
 
-        lead.Requirements.Add(new RequirementEntry
+        var requirement = new RequirementEntry
         {
             Title = title,
             Description = description ?? "",
@@ -757,10 +782,28 @@ public class LeadsApiController : ControllerBase
             ExpectedDate = expectedDate ?? "",
             Budget = budget ?? "",
             Status = status,
-            ImagePath = imagePath
-        });
+            ImagePath = imagePath,
+            AttachmentPath = attachmentPath,
+            AttachmentFileName = attachmentFileName
+        };
+        lead.Requirements.Add(requirement);
+        await DbAccessor.Db.SaveChangesAsync();
 
-        return Ok(lead);
+        var attachmentUrl = string.IsNullOrWhiteSpace(attachmentPath)
+            ? null
+            : $"{Request.Scheme}://{Request.Host}{attachmentPath}";
+
+        return Ok(new
+        {
+            success = true,
+            message = "Requirement added successfully",
+            leadId = lead.LeadId,
+            requirement,
+            attachmentPath,
+            attachmentFileName,
+            attachmentUrl,
+            lead
+        });
     }
 
     // POST /api/leads/{id}/assign

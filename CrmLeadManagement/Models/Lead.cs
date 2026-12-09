@@ -8,6 +8,8 @@ public class Lead
     public string LeadId { get; set; } = "";
     public string LeadName { get; set; } = "";
     public string? CompanyName { get; set; } = "";
+    public string? CompanyCategory { get; set; } = "";
+    public string? CompanySubCategory { get; set; } = "";
     public string? MobileNumber { get; set; } = "";
     public string? Email { get; set; } = "";
     public string? Designation { get; set; } = "";
@@ -111,6 +113,7 @@ public class FollowUpEntry
 {
     public int Id { get; set; }
     public string? FollowUpDate { get; set; } = "";
+    public string? NextFollowUpDate { get; set; } = "";
     public string? FollowUpTime { get; set; } = "";
     public string? FollowUpType { get; set; } = ""; // Call / Email / Visit / Meeting
     public string? AssignedEmployee { get; set; } = "";
@@ -128,6 +131,8 @@ public class RequirementEntry
     public string? Budget { get; set; } = "";
     public string? Status { get; set; } = "New";
     public string? ImagePath { get; set; } = ""; // relative path under wwwroot, e.g. /uploads/requirements/xyz.jpg
+    public string? AttachmentPath { get; set; } = ""; // relative path under wwwroot, e.g. /uploads/requirements/pdfs/xyz.pdf
+    public string? AttachmentFileName { get; set; } = "";
 
     // Kept for backward compatibility with older seeded data / existing screens.
     public string? RequirementType { get; set; } = "";

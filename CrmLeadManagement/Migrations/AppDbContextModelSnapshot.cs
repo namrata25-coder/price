@@ -649,6 +649,79 @@ namespace CrmLeadManagement.Migrations
                     b.ToTable("HRShiftRosterEntries", (string)null);
                 });
 
+            modelBuilder.Entity("CrmLeadManagement.Models.IndustryCatalogSeed", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("OwnerKey")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("SeededAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerKey")
+                        .IsUnique();
+
+                    b.ToTable("IndustryCatalogSeeds", (string)null);
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.IndustryCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AdminId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FullDescription")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("Icon")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("ImagePath")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ShortDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminId");
+
+                    b.ToTable("IndustryCategories", (string)null);
+                });
+
             modelBuilder.Entity("CrmLeadManagement.Models.IndustryDemoLink", b =>
                 {
                     b.Property<int>("Id")
@@ -670,6 +743,9 @@ namespace CrmLeadManagement.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
 
+                    b.Property<string>("ImagePath")
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AdminId");
@@ -679,6 +755,160 @@ namespace CrmLeadManagement.Migrations
                     b.ToTable("IndustryDemoLinks", (string)null);
                 });
 
+            modelBuilder.Entity("CrmLeadManagement.Models.IndustryProduct", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AdminId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomFieldsJson")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
+                    b.Property<string>("Deliverables")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("DeliveryTime")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("DemoUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<string>("DeploymentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal?>("DevelopmentPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Features")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("FullDescription")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
+                    b.Property<decimal?>("HourlyRate")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("ImagePath")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("IndustryCategoryId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Integrations")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("LicenseType")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("LiveUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<string>("Modules")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<decimal?>("MonthlyMaintenancePrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Platforms")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("PricingDetails")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("PricingType")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("ProductType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("ProjectType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("RevisionsIncluded")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ShortDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("SupportPeriod")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("TaxId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Technologies")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserLimit")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal?>("YearlyMaintenancePrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminId");
+
+                    b.HasIndex("IndustryCategoryId");
+
+                    b.ToTable("IndustryProducts", (string)null);
+                });
+
             modelBuilder.Entity("CrmLeadManagement.Models.Lead", b =>
                 {
                     b.Property<int>("Id")
@@ -686,6 +916,10 @@ namespace CrmLeadManagement.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("AdminCode")
                         .HasColumnType("text");
@@ -699,22 +933,21 @@ namespace CrmLeadManagement.Migrations
                     b.Property<string>("AssignedTo")
                         .HasColumnType("text");
 
-                    b.Property<string>("Address")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<string>("CompanyName")
-                        .HasColumnType("text");
-
                     b.Property<string>("City")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("CompanyName")
+                        .HasColumnType("text");
 
                     b.Property<string>("Country")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
                     b.Property<string>("CreatedDate")
+                        .HasColumnType("text");
+
+                    b.Property<string>("CustomRequirements")
                         .HasColumnType("text");
 
                     b.Property<string>("Designation")
@@ -752,7 +985,22 @@ namespace CrmLeadManagement.Migrations
                     b.Property<int?>("ProductId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PurchaseAdditionalRequirements")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseCategory")
+                        .HasColumnType("text");
+
                     b.Property<string>("PurchaseDescription")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseDuration")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseEndDate")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseExpectedDeliveryDate")
                         .HasColumnType("text");
 
                     b.Property<string>("PurchaseFeatures")
@@ -764,67 +1012,49 @@ namespace CrmLeadManagement.Migrations
                     b.Property<string>("PurchaseItemName")
                         .HasColumnType("text");
 
+                    b.Property<string>("PurchasePlatform")
+                        .HasColumnType("text");
+
                     b.Property<decimal?>("PurchasePrice")
                         .HasColumnType("numeric");
 
-                    b.Property<decimal?>("PurchaseTaxRate")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
+                    b.Property<string>("PurchaseProductAdditionalRequirements")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseProductDate")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PurchaseProjectType")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("PurchaseQuantity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PurchaseStartDate")
+                        .HasColumnType("text");
 
                     b.Property<decimal?>("PurchaseTax")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
-
-                    b.Property<decimal?>("PurchaseTotalPrice")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
                     b.Property<string>("PurchaseTaxName")
                         .HasColumnType("text");
 
-                    b.Property<string>("PurchaseCategory")
-                        .HasColumnType("text");
-
-                    b.Property<string>("PurchaseProjectType")
-                        .HasColumnType("text");
-
-                    b.Property<string>("PurchasePlatform")
-                        .HasColumnType("text");
+                    b.Property<decimal?>("PurchaseTaxRate")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<string>("PurchaseTechnologyStack")
                         .HasColumnType("text");
 
-                    b.Property<int?>("PurchaseQuantity")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("PurchaseDuration")
-                        .HasColumnType("text");
-
-                    b.Property<string>("PurchaseStartDate")
-                        .HasColumnType("text");
-
-                    b.Property<string>("PurchaseEndDate")
-                        .HasColumnType("text");
-
-                    b.Property<string>("PurchaseProductDate")
-                        .HasColumnType("text");
-
-                    b.Property<string>("PurchaseExpectedDeliveryDate")
-                        .HasColumnType("text");
-
-                    b.Property<string>("PurchaseProductAdditionalRequirements")
-                        .HasColumnType("text");
-
-                    b.Property<string>("PurchaseAdditionalRequirements")
-                        .HasColumnType("text");
+                    b.Property<decimal?>("PurchaseTotalPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<string>("PurchaseType")
                         .HasColumnType("text");
 
                     b.Property<string>("Remarks")
-                        .HasColumnType("text");
-
-                    b.Property<string>("CustomRequirements")
                         .HasColumnType("text");
 
                     b.Property<string>("ServiceDetailsJson")
@@ -1109,6 +1339,10 @@ namespace CrmLeadManagement.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("DeliveryTime")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("DemoLink")
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
@@ -1123,14 +1357,29 @@ namespace CrmLeadManagement.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<string>("ImagePath")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Platforms")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<decimal>("Price")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("PricingRange")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("ProjectName")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("TechStack")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -1155,6 +1404,13 @@ namespace CrmLeadManagement.Migrations
                     b.Property<int?>("AdminId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Category")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("Date")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(4000)
@@ -1168,14 +1424,57 @@ namespace CrmLeadManagement.Migrations
                     b.Property<string>("ImagePath")
                         .HasColumnType("text");
 
+                    b.Property<string>("LicenseValidity")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("PdfPath")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("PlanDetailsJson")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("PlanType")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<decimal>("Price")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("ProductCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ServiceType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ShareToken")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int?>("TaxId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TaxName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("TaxType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Url")
                         .HasMaxLength(2048)
@@ -1185,7 +1484,174 @@ namespace CrmLeadManagement.Migrations
 
                     b.HasIndex("AdminId");
 
+                    b.HasIndex("ProductCode");
+
                     b.ToTable("Products", (string)null);
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.ProductCategoryOption", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AdminId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminId");
+
+                    b.ToTable("ProductCategoryOptions", (string)null);
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.ProductLicenseValidityOption", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AdminId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminId");
+
+                    b.ToTable("ProductLicenseValidityOptions", (string)null);
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.ProductPlan", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("PlanName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("ProductPlans", (string)null);
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.ProductPlanOption", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AdminId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminId");
+
+                    b.ToTable("ProductPlanOptions", (string)null);
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.ProductPlanPricing", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Duration")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("ProductPlanId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductPlanId");
+
+                    b.ToTable("ProductPlanPricings", (string)null);
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.ProductServiceTypeOption", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AdminId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminId");
+
+                    b.ToTable("ProductServiceTypeOptions", (string)null);
                 });
 
             modelBuilder.Entity("CrmLeadManagement.Models.ProposalEntry", b =>
@@ -1574,6 +2040,37 @@ namespace CrmLeadManagement.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("SubscriptionPlans");
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.ServiceOption", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AdminId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminId", "Category");
+
+                    b.ToTable("ServiceOptions", (string)null);
                 });
 
             modelBuilder.Entity("CrmLeadManagement.Models.SubscriptionPaymentRecord", b =>
@@ -2429,6 +2926,17 @@ namespace CrmLeadManagement.Migrations
                     b.Navigation("Quotation");
                 });
 
+            modelBuilder.Entity("CrmLeadManagement.Models.IndustryProduct", b =>
+                {
+                    b.HasOne("CrmLeadManagement.Models.IndustryCategory", "IndustryCategory")
+                        .WithMany("Products")
+                        .HasForeignKey("IndustryCategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("IndustryCategory");
+                });
+
             modelBuilder.Entity("CrmLeadManagement.Models.Lead", b =>
                 {
                     b.OwnsMany("CrmLeadManagement.Models.AssignmentEntry", "AssignmentHistory", b1 =>
@@ -2525,6 +3033,9 @@ namespace CrmLeadManagement.Migrations
                             b1.Property<string>("FollowUpType")
                                 .HasColumnType("text");
 
+                            b1.Property<string>("NextFollowUpDate")
+                                .HasColumnType("text");
+
                             b1.Property<string>("Remarks")
                                 .HasColumnType("text");
 
@@ -2549,6 +3060,12 @@ namespace CrmLeadManagement.Migrations
                                 .HasColumnType("integer");
 
                             NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b1.Property<int>("Id"));
+
+                            b1.Property<string>("AttachmentFileName")
+                                .HasColumnType("text");
+
+                            b1.Property<string>("AttachmentPath")
+                                .HasColumnType("text");
 
                             b1.Property<string>("Budget")
                                 .HasColumnType("text");
@@ -2653,6 +3170,28 @@ namespace CrmLeadManagement.Migrations
                         .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("PayrollRecord");
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.ProductPlan", b =>
+                {
+                    b.HasOne("CrmLeadManagement.Models.Product", "Product")
+                        .WithMany("Plans")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.ProductPlanPricing", b =>
+                {
+                    b.HasOne("CrmLeadManagement.Models.ProductPlan", "ProductPlan")
+                        .WithMany("Pricings")
+                        .HasForeignKey("ProductPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ProductPlan");
                 });
 
             modelBuilder.Entity("CrmLeadManagement.Models.ProposalEntry", b =>
@@ -2803,6 +3342,11 @@ namespace CrmLeadManagement.Migrations
                     b.Navigation("Items");
                 });
 
+            modelBuilder.Entity("CrmLeadManagement.Models.IndustryCategory", b =>
+                {
+                    b.Navigation("Products");
+                });
+
             modelBuilder.Entity("CrmLeadManagement.Models.Lead", b =>
                 {
                     b.Navigation("Estimations");
@@ -2810,6 +3354,16 @@ namespace CrmLeadManagement.Migrations
                     b.Navigation("Proposals");
 
                     b.Navigation("Quotations");
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.Product", b =>
+                {
+                    b.Navigation("Plans");
+                });
+
+            modelBuilder.Entity("CrmLeadManagement.Models.ProductPlan", b =>
+                {
+                    b.Navigation("Pricings");
                 });
 
             modelBuilder.Entity("CrmLeadManagement.Models.QuotationEntry", b =>

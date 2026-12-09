@@ -245,9 +245,10 @@ public class AppServiceController : ControllerBase
         if (!string.IsNullOrWhiteSpace(input.Type))
         {
             if (!string.Equals(input.Type.Trim(), "Web", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(input.Type.Trim(), "App", StringComparison.OrdinalIgnoreCase))
+                !string.Equals(input.Type.Trim(), "App", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(input.Type.Trim(), "Both", StringComparison.OrdinalIgnoreCase))
             {
-                return BadRequest(AppApiErrorResponse.Fail("Type must be Web or App."));
+                return BadRequest(AppApiErrorResponse.Fail("Type must be Web, App, or Both."));
             }
             service.Type = input.Type.Trim();
         }
@@ -412,7 +413,7 @@ public class AppServiceController : ControllerBase
         public string ProjectName { get; init; } = "";
 
         [Required(ErrorMessage = "Select a service type.")]
-        [RegularExpression("^(Web|App)$", ErrorMessage = "Select Web or App.")]
+        [RegularExpression("^(?i)(Web|App|Both)$", ErrorMessage = "Select Web, App, or Both.")]
         public string Type { get; init; } = "";
 
         [Required(ErrorMessage = "Description is required.")]

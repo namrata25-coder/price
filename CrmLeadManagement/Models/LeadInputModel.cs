@@ -9,6 +9,8 @@ public class LeadInputModel
     public string LeadId { get; set; } = "";
     public string LeadName { get; set; } = "";
     public string CompanyName { get; set; } = "";
+    public string CompanyCategory { get; set; } = "";
+    public string CompanySubCategory { get; set; } = "";
     public string MobileNumber { get; set; } = "";
     public string Email { get; set; } = "";
     public string Designation { get; set; } = "";
@@ -55,6 +57,8 @@ public class LeadInputModel
             LeadId = LeadId,
             LeadName = LeadName,
             CompanyName = CompanyName,
+            CompanyCategory = CompanyCategory,
+            CompanySubCategory = CompanySubCategory,
             MobileNumber = MobileNumber,
             Email = Email,
             Designation = Designation,

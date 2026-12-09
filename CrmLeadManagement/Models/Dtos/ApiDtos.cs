@@ -26,6 +26,7 @@ public class AddCallRequest
 public class AddFollowUpRequest
 {
     public string FollowUpDate { get; set; } = "";
+    public string? NextFollowUpDate { get; set; }
     public string FollowUpTime { get; set; } = "";
     public string FollowUpType { get; set; } = "Call";
     public string Status { get; set; } = "";

@@ -357,6 +357,7 @@ else if (lead.ServiceId.HasValue)
             <div id="followUpLatestSummaryBox" style="@(latestFollowUp is null ? "display:none;" : "")">
                 <div class="info-grid">
                     <div class="info-item"><div class="lbl">FOLLOW-UP DATE</div><div class="val" id="latestFollowUpDate">@(latestFollowUp?.FollowUpDate ?? "—")</div></div>
+                    <div class="info-item"><div class="lbl">NEXT FOLLOW-UP DATE</div><div class="val" id="latestNextFollowUpDate">@(latestFollowUp?.NextFollowUpDate ?? "—")</div></div>
                     <div class="info-item"><div class="lbl">FOLLOW-UP TIME</div><div class="val" id="latestFollowUpTime">@(latestFollowUp?.FollowUpTime ?? "—")</div></div>
                     <div class="info-item"><div class="lbl">FOLLOW-UP TYPE</div><div class="val" id="latestFollowUpType">@(string.IsNullOrWhiteSpace(latestFollowUp?.FollowUpType) ? "Call" : latestFollowUp.FollowUpType)</div></div>
                     <div class="info-item"><div class="lbl">STATUS</div><div class="val" id="latestFollowUpStatus">@Html.Raw(FollowUpStatusBadge(latestFollowUp?.Status))</div></div>
@@ -373,6 +374,7 @@ else if (lead.ServiceId.HasValue)
                         <thead>
                             <tr>
                                 <th>Follow-up Date</th>
+                                <th>Next Follow-up Date</th>
                                 <th>Follow-up Time</th>
                                 <th>Type</th>
                                 <th>Status</th>
@@ -386,6 +388,7 @@ else if (lead.ServiceId.HasValue)
                                 {
                                     <tr>
                                         <td>@f.FollowUpDate</td>
+                                        <td>@(string.IsNullOrWhiteSpace(f.NextFollowUpDate) ? "—" : f.NextFollowUpDate)</td>
                                         <td>@f.FollowUpTime</td>
                                         <td>@(string.IsNullOrWhiteSpace(f.FollowUpType) ? "Call" : f.FollowUpType)</td>
                                         <td>@Html.Raw(FollowUpStatusBadge(f.Status))</td>
@@ -507,22 +510,14 @@ else if (lead.ServiceId.HasValue)
                             <textarea name="description" rows="2" placeholder="General requirement overview or notes..."></textarea>
                         </div>
                         <div class="form-field full">
-                            <label>Requirement Image</label>
+                            <label for="requirementPdf">Attach PDF File</label>
                             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                                <button type="button" class="btn btn-outline" onclick="openRequirementImagePicker('camera')">
-                                    <i class="bi bi-camera-fill"></i> Camera
-                                </button>
-                                <button type="button" class="btn btn-outline" onclick="openRequirementImagePicker('upload')">
-                                    <i class="bi bi-cloud-arrow-up-fill"></i> Upload
-                                </button>
-                                <input type="file" id="requirementImage" name="image" accept="image/*,.jpg,.jpeg,.png,.gif,.webp" hidden onchange="previewRequirementImage(this)" />
-                                <button type="button" id="removeRequirementImage" class="btn btn-ghost btn-sm" style="display:none;" onclick="clearRequirementImage()">
-                                    Remove image
+                                <input type="file" id="requirementPdf" name="pdf" accept=".pdf,application/pdf" onchange="validateRequirementPdf(this)" />
+                                <button type="button" id="removeRequirementPdf" class="btn btn-ghost btn-sm" style="display:none;" onclick="clearRequirementPdf()">
+                                    Remove PDF
                                 </button>
                             </div>
-                            <div id="requirementImagePreview" style="display:none;margin-top:10px;">
-                                <img id="requirementImagePreviewImg" src="" alt="Requirement image preview" style="max-width:220px;max-height:160px;border-radius:10px;border:1px solid var(--line);object-fit:cover;" />
-                            </div>
+                            <div id="requirementPdfSelected" style="display:none;margin-top:6px;font-size:12px;color:var(--ink-600);"></div>
                         </div>
                     </div>
 
@@ -559,6 +554,14 @@ else if (lead.ServiceId.HasValue)
                             @if (!string.IsNullOrWhiteSpace(r.ExpectedDate)) { <span>Expected by @r.ExpectedDate</span> }
                             @if (!string.IsNullOrWhiteSpace(r.Budget)) { <span>&nbsp;•&nbsp;Budget: @r.Budget</span> }
                         </div>
+                        @if (!string.IsNullOrWhiteSpace(r.AttachmentPath))
+                        {
+                            <div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;">
+                                <i class="bi bi-file-earmark-pdf-fill" style="color:#dc2626;"></i>
+                                <a href="@r.AttachmentPath" target="_blank" rel="noopener">@(string.IsNullOrWhiteSpace(r.AttachmentFileName) ? "Attachment.pdf" : r.AttachmentFileName)</a>
+                                <a href="@r.AttachmentPath" download class="btn btn-soft btn-sm"><i class="bi bi-download"></i> Download</a>
+                            </div>
+                        }
                         @if (!string.IsNullOrWhiteSpace(r.ImagePath))
                         {
                             <div style="margin-top:10px;">
@@ -573,7 +576,9 @@ else if (lead.ServiceId.HasValue)
                                     data-status="@r.Status"
                                     data-expected-date="@r.ExpectedDate"
                                     data-budget="@r.Budget"
-                                    data-image="@r.ImagePath">
+                                    data-image="@r.ImagePath"
+                                    data-attachment="@r.AttachmentPath"
+                                    data-attachment-name="@r.AttachmentFileName">
                                 <i class="bi bi-eye"></i> View
                             </button>
                         </div>
@@ -1248,6 +1253,10 @@ else if (lead.ServiceId.HasValue)
                         <label for="addFollowUpTime">Follow-up Time <span class="req">*</span></label>
                         <input type="text" id="addFollowUpTime" name="followUpTime" placeholder="e.g. 10:30 AM" required />
                     </div>
+                    <div class="form-field full">
+                        <label for="addNextFollowUpDate">Next Follow-up Date</label>
+                        <input type="date" id="addNextFollowUpDate" name="nextFollowUpDate" />
+                    </div>
                     <div class="form-field">
                         <label for="addFollowUpType">Follow-up Type</label>
                         <select id="addFollowUpType" name="followUpType">
@@ -1323,8 +1332,13 @@ else if (lead.ServiceId.HasValue)
                         <input type="text" id="addVisitTime" name="visitTime" placeholder="e.g. 11:30 AM" required />
                     </div>
                     <div class="form-field full">
-                        <label for="addVisitLocation">Visit Location <span class="req">*</span></label>
-                        <input type="text" id="addVisitLocation" name="visitLocation" placeholder="e.g. Client Office, MIDC Bhosari, Pune" required />
+                        <label for="addVisitLocation">Visit Location <span class="req">*</span> <span id="addVisitLocationStatus" style="color:#059669;font-size:11px;">Live Location ON</span></label>
+                        <div style="display:flex;gap:6px;align-items:center;">
+                            <input type="text" id="addVisitLocation" name="visitLocation" placeholder="Detecting live location..." required style="flex:1;" />
+                            <button type="button" class="btn btn-outline btn-xs" onclick="detectCurrentLocation('addVisitLocation', { live: true, force: true, statusId: 'addVisitLocationStatus' })" title="Use current live location" style="white-space:nowrap;">
+                                <i class="bi bi-crosshair"></i> Live
+                            </button>
+                        </div>
                     </div>
                     <div class="form-field">
                         <label for="addVisitEmployee">Salesperson / Employee</label>
@@ -1462,6 +1476,11 @@ else if (lead.ServiceId.HasValue)
                 <span id="savedRequirementViewExpectedDate"></span>
                 <span id="savedRequirementViewBudget"></span>
             </div>
+            <div id="savedRequirementViewPdfContainer" style="display:none;margin-top:14px;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;">
+                <i class="bi bi-file-earmark-pdf-fill" style="color:#dc2626;"></i>
+                <a id="savedRequirementViewPdfLink" href="#" target="_blank" rel="noopener">Attachment.pdf</a>
+                <a id="savedRequirementViewPdfDownload" href="#" download class="btn btn-soft btn-sm"><i class="bi bi-download"></i> Download</a>
+            </div>
             <div id="savedRequirementViewImageContainer" style="display:none;margin-top:14px;">
                 <img id="savedRequirementViewImage" src="" alt="Requirement attachment" style="max-width:100%;max-height:60vh;border-radius:10px;border:1px solid var(--line);object-fit:contain;" />
             </div>
@@ -1507,6 +1526,20 @@ else if (lead.ServiceId.HasValue)
             document.getElementById('savedRequirementViewExpectedDate').textContent = expectedDate ? 'Expected by ' + expectedDate : '';
             document.getElementById('savedRequirementViewBudget').textContent = budget ? (expectedDate ? ' · ' : '') + 'Budget: ' + budget : '';
 
+            var pdfContainer = document.getElementById('savedRequirementViewPdfContainer');
+            var pdfLink = document.getElementById('savedRequirementViewPdfLink');
+            var pdfDownload = document.getElementById('savedRequirementViewPdfDownload');
+            if (button.dataset.attachment) {
+                pdfLink.href = button.dataset.attachment;
+                pdfLink.textContent = button.dataset.attachmentName || 'Attachment.pdf';
+                pdfDownload.href = button.dataset.attachment;
+                pdfContainer.style.display = 'flex';
+            } else {
+                pdfLink.removeAttribute('href');
+                pdfDownload.removeAttribute('href');
+                pdfContainer.style.display = 'none';
+            }
+
             var imageContainer = document.getElementById('savedRequirementViewImageContainer');
             var image = document.getElementById('savedRequirementViewImage');
             if (button.dataset.image) {
@@ -1522,54 +1555,42 @@ else if (lead.ServiceId.HasValue)
 
         (function () {
             const form = document.getElementById('requirementImageForm');
-            const imageInput = document.getElementById('requirementImage');
-            const preview = document.getElementById('requirementImagePreview');
-            const previewImage = document.getElementById('requirementImagePreviewImg');
-            const removeButton = document.getElementById('removeRequirementImage');
+            const pdfInput = document.getElementById('requirementPdf');
+            const pdfSelected = document.getElementById('requirementPdfSelected');
+            const removePdfButton = document.getElementById('removeRequirementPdf');
             const errorBanner = document.getElementById('requirementApiError');
-            let previewUrl = null;
 
-            window.openRequirementImagePicker = function (source) {
-                if (!imageInput) return;
-                if (source === 'camera') {
-                    imageInput.setAttribute('capture', 'environment');
-                } else {
-                    imageInput.removeAttribute('capture');
-                }
-                imageInput.click();
-            };
-
-            window.previewRequirementImage = function (input) {
+            window.validateRequirementPdf = function (input) {
                 const file = input.files && input.files[0];
-                if (!file) return;
+                if (!file) {
+                    clearRequirementPdf();
+                    return;
+                }
 
                 const extension = file.name.split('.').pop().toLowerCase();
-                if (!['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(extension) || file.size > 5 * 1024 * 1024) {
-                    errorBanner.textContent = file.size > 5 * 1024 * 1024
-                        ? 'Image size must be 5 MB or less.'
-                        : 'Choose a JPG, JPEG, PNG, GIF or WEBP image.';
+                if (extension !== 'pdf' || file.size > 10 * 1024 * 1024) {
+                    errorBanner.textContent = file.size > 10 * 1024 * 1024
+                        ? 'PDF size must be 10 MB or less.'
+                        : 'Choose a valid PDF file (.pdf).';
                     errorBanner.style.display = 'flex';
                     input.value = '';
+                    clearRequirementPdf();
                     return;
                 }
 
                 errorBanner.style.display = 'none';
-                if (previewUrl) URL.revokeObjectURL(previewUrl);
-                previewUrl = URL.createObjectURL(file);
-                previewImage.src = previewUrl;
-                preview.style.display = 'block';
-                removeButton.style.display = 'inline-flex';
+                pdfSelected.textContent = `Selected PDF: ${file.name}`;
+                pdfSelected.style.display = 'block';
+                removePdfButton.style.display = 'inline-flex';
             };
 
-            window.clearRequirementImage = function () {
-                imageInput.value = '';
-                previewImage.removeAttribute('src');
-                preview.style.display = 'none';
-                removeButton.style.display = 'none';
-                if (previewUrl) {
-                    URL.revokeObjectURL(previewUrl);
-                    previewUrl = null;
+            window.clearRequirementPdf = function () {
+                if (pdfInput) pdfInput.value = '';
+                if (pdfSelected) {
+                    pdfSelected.textContent = '';
+                    pdfSelected.style.display = 'none';
                 }
+                if (removePdfButton) removePdfButton.style.display = 'none';
             };
 
             if (form) {
@@ -1830,6 +1851,7 @@ else if (lead.ServiceId.HasValue)
 
             var leadId = document.getElementById('addFollowUpLeadId').value;
             var followUpDate = document.getElementById('addFollowUpDate').value.trim();
+            var nextFollowUpDate = document.getElementById('addNextFollowUpDate').value.trim();
             var followUpTime = document.getElementById('addFollowUpTime').value.trim();
             var followUpType = document.getElementById('addFollowUpType').value;
             var status = document.getElementById('addFollowUpStatus').value;
@@ -1851,6 +1873,7 @@ else if (lead.ServiceId.HasValue)
 
             var payload = {
                 FollowUpDate: followUpDate,
+                NextFollowUpDate: nextFollowUpDate,
                 FollowUpTime: followUpTime,
                 FollowUpType: followUpType || 'Call',
                 Status: status,
@@ -1889,12 +1912,14 @@ else if (lead.ServiceId.HasValue)
 
                 // Update latest summary box
                 var latestDateEl = document.getElementById('latestFollowUpDate');
+                var latestNextDateEl = document.getElementById('latestNextFollowUpDate');
                 var latestTimeEl = document.getElementById('latestFollowUpTime');
                 var latestTypeEl = document.getElementById('latestFollowUpType');
                 var latestStatusEl = document.getElementById('latestFollowUpStatus');
                 var latestRemarksEl = document.getElementById('latestFollowUpRemarks');
 
                 if (latestDateEl) latestDateEl.textContent = followUpDate;
+                if (latestNextDateEl) latestNextDateEl.textContent = nextFollowUpDate || '—';
                 if (latestTimeEl) latestTimeEl.textContent = followUpTime;
                 if (latestTypeEl) latestTypeEl.textContent = followUpType || 'Call';
                 if (latestStatusEl) latestStatusEl.innerHTML = badgeHtml;
@@ -1916,6 +1941,7 @@ else if (lead.ServiceId.HasValue)
                     var tr = document.createElement('tr');
                     tr.innerHTML =
                         '<td>' + escapeHtml(followUpDate) + '</td>' +
+                        '<td>' + escapeHtml(nextFollowUpDate || '—') + '</td>' +
                         '<td>' + escapeHtml(followUpTime) + '</td>' +
                         '<td>' + escapeHtml(followUpType || 'Call') + '</td>' +
                         '<td>' + badgeHtml + '</td>' +
@@ -1960,8 +1986,20 @@ else if (lead.ServiceId.HasValue)
 
             var defaultLoc = document.getElementById('addVisitDefaultLoc');
             var locInput = document.getElementById('addVisitLocation');
-            if (locInput && defaultLoc) {
-                locInput.value = defaultLoc.value || '';
+            var fallbackLoc = defaultLoc ? (defaultLoc.value || '') : '';
+            if (locInput) {
+                locInput.value = '';
+                locInput.dataset.manualEdit = '';
+            }
+            if (typeof detectCurrentLocation === 'function') {
+                detectCurrentLocation('addVisitLocation', {
+                    live: true,
+                    force: true,
+                    statusId: 'addVisitLocationStatus',
+                    fallbackValue: fallbackLoc
+                });
+            } else if (locInput && fallbackLoc) {
+                locInput.value = fallbackLoc;
             }
 
             var outcomeSelect = document.getElementById('addVisitOutcome');

@@ -51,6 +51,9 @@ public class LeadController : Controller
         ViewData["Title"] = "Lead List";
         ViewData["ActivePage"] = "LeadList";
         ViewBag.SelectedAdminId = effectiveAdminFilter;
+        var categoryMap = GetCompanyCategoryMap(currentUser);
+        ViewBag.CompanyCategoryMap = categoryMap;
+        ViewBag.CompanyCategories = categoryMap.Keys.ToList();
 
         var leads = LeadDataScope.VisibleLeads(_db, User, effectiveAdminFilter).ToList();
         ViewBag.TotalLeadCount = leads.Count;
@@ -95,11 +98,167 @@ public class LeadController : Controller
 
         ViewData["Title"] = "Assigned Leads";
         ViewData["ActivePage"] = "AssignedList";
+        var categoryMap = GetCompanyCategoryMap(currentUser);
+        ViewBag.CompanyCategoryMap = categoryMap;
+        ViewBag.CompanyCategories = categoryMap.Keys.ToList();
 
         var scoped = LeadDataScope.VisibleLeads(_db, User)
             .Where(l => !string.IsNullOrWhiteSpace(l.AssignedTo))
             .ToList();
         return View(scoped);
+    }
+
+    private Dictionary<string, List<string>> GetCompanyCategoryMap(UserRoleEntry? currentUser)
+    {
+        var map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+        var dbCategories = IndustryCatalogService.Categories(_db, currentUser)
+            .Where(c => c.IsActive && !string.IsNullOrWhiteSpace(c.Name))
+            .OrderBy(c => c.SortOrder)
+            .ThenBy(c => c.Name)
+            .Select(c => c.Name.Trim())
+            .Distinct()
+            .ToList();
+
+        var categoryNames = dbCategories.Count > 0
+            ? dbCategories
+            : IndustryCatalogDefaults.Samples.Select(s => s.Name).ToList();
+
+        foreach (var catName in categoryNames)
+        {
+            if (!map.ContainsKey(catName))
+                map[catName] = new List<string>();
+        }
+
+        int? effectiveAdminId = PermissionChecker.IsSuperAdmin(User, currentUser)
+            ? null
+            : currentUser?.GetEffectiveAdminId();
+
+        var scopedSubQuery = effectiveAdminId.HasValue
+            ? _db.CompanySubCategoryOptions.Where(s => s.AdminId == effectiveAdminId.Value)
+            : _db.CompanySubCategoryOptions.Where(s => s.AdminId == null);
+
+        if (!scopedSubQuery.Any())
+        {
+            var now = DateTime.UtcNow;
+            foreach (var kv in CompanySubCategoryDefaults.ByCategory)
+            {
+                int order = 1;
+                foreach (var subName in kv.Value)
+                {
+                    _db.CompanySubCategoryOptions.Add(new CompanySubCategoryOption
+                    {
+                        AdminId = effectiveAdminId,
+                        CategoryName = kv.Key,
+                        Name = subName,
+                        SortOrder = order++,
+                        CreatedAt = now
+                    });
+                }
+            }
+            _db.SaveChanges();
+        }
+
+        var dbSubs = scopedSubQuery
+            .OrderBy(s => s.SortOrder)
+            .ThenBy(s => s.Name)
+            .ToList();
+
+        foreach (var sub in dbSubs)
+        {
+            var cat = (sub.CategoryName ?? "").Trim();
+            var name = (sub.Name ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(cat) || string.IsNullOrWhiteSpace(name))
+                continue;
+
+            if (!map.TryGetValue(cat, out var list))
+            {
+                list = new List<string>();
+                map[cat] = list;
+            }
+            if (!list.Contains(name, StringComparer.OrdinalIgnoreCase))
+                list.Add(name);
+        }
+
+        return map;
+    }
+
+    [HttpGet]
+    public IActionResult CompanySubCategories(string? category)
+    {
+        var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
+        var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
+        var map = GetCompanyCategoryMap(currentUser);
+
+        if (string.IsNullOrWhiteSpace(category))
+            return Json(Array.Empty<string>());
+
+        return Json(map.TryGetValue(category.Trim(), out var subs) ? subs : new List<string>());
+    }
+
+    public record AddCompanySubCategoryRequest(string? CategoryName, string? SubCategoryName);
+
+    [HttpPost]
+    public async Task<IActionResult> AddCompanySubCategory([FromBody] AddCompanySubCategoryRequest request)
+    {
+        var categoryName = (request?.CategoryName ?? "").Trim();
+        var subCategoryName = (request?.SubCategoryName ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(categoryName) || string.IsNullOrWhiteSpace(subCategoryName))
+            return BadRequest(new { success = false, message = "Company category and sub-category name are required." });
+
+        if (subCategoryName.Length > 200)
+            return BadRequest(new { success = false, message = "Sub-category name must be 200 characters or less." });
+
+        var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
+        var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
+        int? effectiveAdminId = PermissionChecker.IsSuperAdmin(User, currentUser)
+            ? null
+            : currentUser?.GetEffectiveAdminId();
+
+        // Ensure defaults are seeded first so adding a custom one doesn't suppress defaults
+        _ = GetCompanyCategoryMap(currentUser);
+
+        var scopedSubQuery = effectiveAdminId.HasValue
+            ? _db.CompanySubCategoryOptions.Where(s => s.AdminId == effectiveAdminId.Value)
+            : _db.CompanySubCategoryOptions.Where(s => s.AdminId == null);
+
+        var existing = scopedSubQuery
+            .AsEnumerable()
+            .FirstOrDefault(s =>
+                string.Equals(s.CategoryName?.Trim(), categoryName, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(s.Name?.Trim(), subCategoryName, StringComparison.OrdinalIgnoreCase));
+
+        if (existing is null)
+        {
+            var nextSort = scopedSubQuery
+                .AsEnumerable()
+                .Where(s => string.Equals(s.CategoryName?.Trim(), categoryName, StringComparison.OrdinalIgnoreCase))
+                .Select(s => s.SortOrder)
+                .DefaultIfEmpty(0)
+                .Max() + 1;
+
+            _db.CompanySubCategoryOptions.Add(new CompanySubCategoryOption
+            {
+                AdminId = effectiveAdminId,
+                CategoryName = categoryName,
+                Name = subCategoryName,
+                SortOrder = nextSort,
+                CreatedAt = DateTime.UtcNow
+            });
+            await _db.SaveChangesAsync();
+        }
+
+        var updatedMap = GetCompanyCategoryMap(currentUser);
+        var subs = updatedMap.TryGetValue(categoryName, out var list) ? list : new List<string> { subCategoryName };
+        var matchedSub = subs.FirstOrDefault(s => string.Equals(s, subCategoryName, StringComparison.OrdinalIgnoreCase)) ?? subCategoryName;
+
+        return Json(new
+        {
+            success = true,
+            categoryName,
+            subCategoryName = matchedSub,
+            subCategories = subs
+        });
     }
 
     // GET /Lead/Details?id=LD-1001&tab=call
@@ -592,6 +751,8 @@ public class LeadController : Controller
 
         if (string.IsNullOrWhiteSpace(Input.LeadId))
         {
+            if (string.IsNullOrWhiteSpace(Input.AssignedTo))
+                Input.AssignedTo = currentUser?.Name ?? User.Identity?.Name ?? "";
             var effectiveAdminId = currentUser?.GetEffectiveAdminId();
             var lead = Input.ToLead();
             lead.AdminId = effectiveAdminId;
@@ -601,6 +762,8 @@ public class LeadController : Controller
         }
         else
         {
+            if (string.IsNullOrWhiteSpace(Input.AssignedTo))
+                Input.AssignedTo = existingLead?.AssignedTo;
             LeadStore.UpdateLead(Input.ToLead());
             TempData["SuccessMessage"] = "Lead updated successfully.";
         }
@@ -701,7 +864,7 @@ public class LeadController : Controller
 
     /// <summary>Logs a new follow-up against the lead and returns to the Follow-up tab.</summary>
     [HttpPost]
-    public IActionResult AddFollowUp(string leadId, string followUpDate, string followUpTime, string status, string? remarks, string? followUpType = "Call")
+    public IActionResult AddFollowUp(string leadId, string followUpDate, string? nextFollowUpDate, string followUpTime, string status, string? remarks, string? followUpType = "Call")
     {
         var lead = LeadDataScope.GetVisibleLead(_db, User, leadId);
         if (lead is null) return RedirectToAction("List");
@@ -711,6 +874,7 @@ public class LeadController : Controller
             lead.FollowUps.Add(new FollowUpEntry
             {
                 FollowUpDate = followUpDate,
+                NextFollowUpDate = nextFollowUpDate ?? "",
                 FollowUpTime = followUpTime,
                 FollowUpType = string.IsNullOrWhiteSpace(followUpType) ? "Call" : followUpType,
                 AssignedEmployee = lead.AssignedTo,
@@ -719,7 +883,7 @@ public class LeadController : Controller
             });
 
             // Keep the lead's "next follow-up" quick-glance field in sync with the latest entry.
-            lead.FollowUpDate = followUpDate;
+            lead.FollowUpDate = nextFollowUpDate ?? followUpDate;
             DbAccessor.Db.SaveChanges();
         }
 
@@ -755,7 +919,7 @@ public class LeadController : Controller
     [HttpPost]
     public async Task<IActionResult> AddRequirement(
         string leadId,
-        string? title, string? description, string? priority, string? expectedDate, string? budget, string? status, IFormFile? image,
+        string? title, string? description, string? priority, string? expectedDate, string? budget, string? status, IFormFile? pdf, IFormFile? image,
         List<string>? category, List<string>? items, List<string>? location,
         List<string>? h1, List<string>? h2, List<string>? h3,
         List<string>? w1, List<string>? w2, List<string>? w3,
@@ -782,8 +946,7 @@ public class LeadController : Controller
 
         if (count > 0)
         {
-            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
-            var uploadsFolder = Path.Combine(FinanceAttachmentService.UploadsPath, "requirements");
+            var uploadsFolder = Path.Combine(FinanceAttachmentService.UploadsPath, "requirements", "pdfs");
 
             for (int i = 0; i < count; i++)
             {
@@ -811,59 +974,23 @@ public class LeadController : Controller
                     continue;
                 }
 
-                string imagePath = "";
-                var file = Request.Form.Files.GetFile($"requirementImage_{i}") 
-                           ?? Request.Form.Files.GetFile($"requirementImage[{i}]") 
-                           ?? Request.Form.Files.ElementAtOrDefault(i);
-                var base64Data = Request.Form[$"requirementImageData_{i}"].FirstOrDefault() 
-                                 ?? Request.Form[$"requirementImageData[{i}]"].FirstOrDefault() 
-                                 ?? (Request.Form["requirementImageData"].Count > i ? Request.Form["requirementImageData"][i] : null);
+                string attachmentPath = "";
+                string attachmentFileName = "";
+                var file = Request.Form.Files.GetFile($"requirementPdf_{i}")
+                           ?? Request.Form.Files.GetFile($"requirementPdf[{i}]");
 
                 if (file is not null && file.Length > 0)
                 {
                     var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-                    if (allowedExtensions.Contains(ext))
+                    if (ext == ".pdf" && file.Length <= 10 * 1024 * 1024)
                     {
                         Directory.CreateDirectory(uploadsFolder);
                         var fileName = $"{Guid.NewGuid()}{ext}";
                         var filePath = Path.Combine(uploadsFolder, fileName);
-                        using (var stream = new FileStream(filePath, FileMode.Create))
-                        {
+                        await using (var stream = new FileStream(filePath, FileMode.Create))
                             await file.CopyToAsync(stream);
-                        }
-                        imagePath = $"/uploads/requirements/{fileName}";
-                    }
-                }
-                else if (!string.IsNullOrWhiteSpace(base64Data))
-                {
-                    try
-                    {
-                        var rawData = base64Data;
-                        string ext = ".jpg";
-                        if (rawData.Contains(","))
-                        {
-                            var parts = rawData.Split(new[] { ',' }, 2);
-                            var header = parts[0];
-                            rawData = parts[1];
-                            if (header.Contains("image/png")) ext = ".png";
-                            else if (header.Contains("image/webp")) ext = ".webp";
-                            else if (header.Contains("image/gif")) ext = ".gif";
-                            else ext = ".jpg";
-                        }
-
-                        var bytes = Convert.FromBase64String(rawData);
-                        if (bytes.Length > 0)
-                        {
-                            Directory.CreateDirectory(uploadsFolder);
-                            var fileName = $"{Guid.NewGuid()}{ext}";
-                            var filePath = Path.Combine(uploadsFolder, fileName);
-                            await System.IO.File.WriteAllBytesAsync(filePath, bytes);
-                            imagePath = $"/uploads/requirements/{fileName}";
-                        }
-                    }
-                    catch
-                    {
-                        // Ignore corrupt base64 string and continue gracefully
+                        attachmentPath = $"/uploads/requirements/pdfs/{fileName}";
+                        attachmentFileName = file.FileName;
                     }
                 }
 
@@ -906,7 +1033,8 @@ public class LeadController : Controller
                     ExpectedDate = expectedDate ?? "",
                     Budget = budget ?? "",
                     Status = status ?? "New",
-                    ImagePath = imagePath,
+                    AttachmentPath = attachmentPath,
+                    AttachmentFileName = attachmentFileName,
                     ItemName = itm,
                     RequirementType = cat
                 });
@@ -918,6 +1046,24 @@ public class LeadController : Controller
         // Backward compatibility for legacy single-form posts
         if (!string.IsNullOrWhiteSpace(title))
         {
+            string attachmentPath = "";
+            string attachmentFileName = "";
+            if (pdf is not null && pdf.Length > 0)
+            {
+                var ext = Path.GetExtension(pdf.FileName).ToLowerInvariant();
+                if (ext == ".pdf" && pdf.Length <= 10 * 1024 * 1024)
+                {
+                    var uploadsFolder = Path.Combine(FinanceAttachmentService.UploadsPath, "requirements", "pdfs");
+                    Directory.CreateDirectory(uploadsFolder);
+                    var fileName = $"{Guid.NewGuid()}{ext}";
+                    var filePath = Path.Combine(uploadsFolder, fileName);
+                    await using (var stream = new FileStream(filePath, FileMode.Create))
+                        await pdf.CopyToAsync(stream);
+                    attachmentPath = $"/uploads/requirements/pdfs/{fileName}";
+                    attachmentFileName = pdf.FileName;
+                }
+            }
+
             string imagePath = "";
             if (image is not null && image.Length > 0)
             {
@@ -945,7 +1091,9 @@ public class LeadController : Controller
                 ExpectedDate = expectedDate ?? "",
                 Budget = budget ?? "",
                 Status = status ?? "New",
-                ImagePath = imagePath
+                ImagePath = imagePath,
+                AttachmentPath = attachmentPath,
+                AttachmentFileName = attachmentFileName
             });
         }
 
