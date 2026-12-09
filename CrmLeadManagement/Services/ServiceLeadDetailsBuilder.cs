@@ -35,8 +35,7 @@ public static partial class ServiceLeadDetailsBuilder
 
             var value = serviceProperty.GetValue(service);
             var rawValue = FormatValue(value);
-            var isMultiSelect = inputProperty.Name is nameof(PortfolioServiceInputModel.TechStack)
-                or nameof(PortfolioServiceInputModel.Platforms);
+            var isMultiSelect = false;
             var (category, availableOptions) = GetOptions(inputProperty.Name, options);
             var optionValues = availableOptions.ToList();
 
@@ -44,10 +43,6 @@ public static partial class ServiceLeadDetailsBuilder
             {
                 nameof(PortfolioServiceInputModel.Type) =>
                     SingleValue(input.ServiceType, service.Type),
-                nameof(PortfolioServiceInputModel.TechStack) =>
-                    input.TechStack is { Count: > 0 } ? input.TechStack : ServiceOptionCategories.Split(service.TechStack),
-                nameof(PortfolioServiceInputModel.Platforms) =>
-                    input.Platforms is { Count: > 0 } ? input.Platforms : ServiceOptionCategories.Split(service.Platforms),
                 nameof(PortfolioServiceInputModel.PricingRange) =>
                     SingleValue(input.PricingRange, service.PricingRange),
                 nameof(PortfolioServiceInputModel.DeliveryTime) =>
@@ -133,8 +128,6 @@ public static partial class ServiceLeadDetailsBuilder
             .ToDictionary(property => property.Name, property => property.GetValue(service));
 
         snapshot[nameof(PortfolioService.Type)] = input.ServiceType?.Trim();
-        snapshot[nameof(PortfolioService.TechStack)] = string.Join(", ", input.TechStack ?? new List<string>());
-        snapshot[nameof(PortfolioService.Platforms)] = string.Join(", ", input.Platforms ?? new List<string>());
         snapshot[nameof(PortfolioService.PricingRange)] = input.PricingRange?.Trim();
         snapshot[nameof(PortfolioService.DeliveryTime)] = input.DeliveryTime?.Trim();
 
@@ -184,12 +177,7 @@ public static partial class ServiceLeadDetailsBuilder
     {
         var errors = new List<(string Field, string Message)>();
         if (!IsAllowed(input.ServiceType, ServiceTypes, service.Type))
-            errors.Add((nameof(input.ServiceType), "Select a valid service type."));
-
-        ValidateMultiple(input.TechStack ?? new List<string>(), ServiceOptionCategories.TechStack, service.TechStack, options, nameof(input.TechStack), errors);
-        ValidateMultiple(input.Platforms ?? new List<string>(), ServiceOptionCategories.Platform, service.Platforms, options, nameof(input.Platforms), errors);
-        if (input.Platforms is null || input.Platforms.Count == 0)
-            errors.Add((nameof(input.Platforms), "Select at least one platform."));
+            errors.Add((nameof(input.ServiceType), "Select a valid service type (Web, App, or Both)."));
 
         ValidateSingle(input.PricingRange, ServiceOptionCategories.PricingRange, service.PricingRange, options, nameof(input.PricingRange), errors);
         ValidateSingle(input.DeliveryTime, ServiceOptionCategories.DeliveryTime, service.DeliveryTime, options, nameof(input.DeliveryTime), errors);
@@ -252,8 +240,6 @@ public static partial class ServiceLeadDetailsBuilder
         var category = propertyName switch
         {
             nameof(PortfolioServiceInputModel.Type) => null,
-            nameof(PortfolioServiceInputModel.TechStack) => ServiceOptionCategories.TechStack,
-            nameof(PortfolioServiceInputModel.Platforms) => ServiceOptionCategories.Platform,
             nameof(PortfolioServiceInputModel.PricingRange) => ServiceOptionCategories.PricingRange,
             nameof(PortfolioServiceInputModel.DeliveryTime) => ServiceOptionCategories.DeliveryTime,
             _ => null

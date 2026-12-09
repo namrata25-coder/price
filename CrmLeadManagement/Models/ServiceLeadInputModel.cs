@@ -5,8 +5,6 @@ public sealed class ServiceLeadInputModel : LeadInputModel
     public int ServiceId { get; set; }
     public int? TaxId { get; set; }
     public string? ServiceType { get; set; }
-    public List<string> TechStack { get; set; } = new();
-    public List<string> Platforms { get; set; } = new();
     public string? PricingRange { get; set; }
     public string? DeliveryTime { get; set; }
 }

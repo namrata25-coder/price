@@ -70,8 +70,6 @@ public class ServiceController : Controller
         {
             ServiceId = service.Id,
             ServiceType = service.Type,
-            TechStack = ServiceOptionCategories.Split(service.TechStack),
-            Platforms = ServiceOptionCategories.Split(service.Platforms),
             PricingRange = service.PricingRange,
             DeliveryTime = service.DeliveryTime
         };
