@@ -329,11 +329,37 @@ function detectCurrentLocation(inputId, options) {
 function setCurrentUserAsAssigned(selectId) {
   const select = document.getElementById(selectId);
   if (!select) return;
-  const defaultUser = select.dataset.defaultUser || '';
-  if (defaultUser) {
-    const option = Array.from(select.options).find(item => item.value === defaultUser);
-    if (option) select.value = defaultUser;
+  const defaultUser = (select.dataset.defaultUser || '').trim();
+  if (!defaultUser) return;
+
+  let option = Array.from(select.options).find(
+    item => item.value.toLowerCase() === defaultUser.toLowerCase()
+  );
+  if (!option) {
+    option = new Option(`${defaultUser} (Self)`, defaultUser);
+    select.add(option, 0);
   }
+  select.value = option.value;
+}
+
+// Non-admin roles: when adding a lead, "Assigned To" is locked to the current user.
+// In edit mode the lock is lifted so existing assignments still display/work as before.
+function setLeadAssignedToSelfLock(locked) {
+  const select = document.getElementById('leadAssignedTo');
+  if (!select) return;
+  const canLock = select.dataset.lockSelf === 'true';
+  const shouldLock = canLock && locked;
+  if (shouldLock) setCurrentUserAsAssigned('leadAssignedTo');
+  const selfValue = (select.dataset.defaultUser || '').trim().toLowerCase();
+  Array.from(select.options).forEach(opt => {
+    const isSelf = opt.value.toLowerCase() === selfValue;
+    opt.disabled = shouldLock && !isSelf;
+    opt.hidden = shouldLock && !isSelf;
+  });
+  select.classList.toggle('is-locked', shouldLock);
+  select.title = shouldLock ? 'Leads you add are always assigned to you' : '';
+  const selfBtn = document.getElementById('leadAssignSelfBtn');
+  if (selfBtn) selfBtn.style.display = shouldLock ? 'none' : '';
 }
 
 let purchaseItemsRequest = 0;
@@ -805,6 +831,7 @@ function openAddLeadModal() {
   document.getElementById('leadModalSubtitle').innerText = 'Capture full lead details to add them to your pipeline';
   document.getElementById('leadSaveBtnLabel').innerText = 'Save Lead';
   setCurrentUserAsAssigned('leadAssignedTo');
+  setLeadAssignedToSelfLock(true);
   const leadLocInput = document.getElementById('leadLocationInput');
   if (leadLocInput) {
     leadLocInput.value = '';
@@ -844,7 +871,21 @@ function openEditLeadModal(lead) {
   setLeadFormField('Input.Country', lead.country);
   setLeadFormField('Input.Source', lead.source);
   setLeadFormField('Input.LeadStatus', lead.leadStatus);
-  setLeadFormField('Input.AssignedTo', lead.assignedTo);
+  setLeadAssignedToSelfLock(false);
+  const assignedSelect = document.getElementById('leadAssignedTo');
+  const assignedValue = (lead.assignedTo || '').trim();
+  if (assignedSelect && assignedValue) {
+    let opt = Array.from(assignedSelect.options).find(
+      o => o.value.toLowerCase() === assignedValue.toLowerCase()
+    );
+    if (!opt) {
+      opt = new Option(assignedValue, assignedValue);
+      assignedSelect.add(opt);
+    }
+    assignedSelect.value = opt.value;
+  } else {
+    setCurrentUserAsAssigned('leadAssignedTo');
+  }
   setLeadFormField('Input.Priority', lead.priority);
   setLeadFormField('Input.FollowUpDate', lead.followUpDate);
   setLeadFormField('Input.Remarks', lead.remarks);

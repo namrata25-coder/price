@@ -4,6 +4,17 @@
     var companyCategoryMap = ViewBag.CompanyCategoryMap as Dictionary<string, List<string>> ?? new Dictionary<string, List<string>>();
     var companyCategories = (ViewBag.CompanyCategories as IEnumerable<string>) ?? companyCategoryMap.Keys;
     var companyCategoryMapJson = System.Text.Json.JsonSerializer.Serialize(companyCategoryMap);
+    var currentUserName = (ViewBag.CurrentUserName as string)
+        ?? User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
+        ?? User.Identity?.Name
+        ?? "";
+    var isLeadAdmin = ViewBag.IsLeadAdmin is bool leadAdminFlag ? leadAdminFlag : (User.IsInRole("Admin") || User.IsInRole("Super Admin"));
+    var employeeList = ((ViewBag.CompanyEmployees as IEnumerable<string>) ?? LookupData.Employees).ToList();
+    if (!string.IsNullOrWhiteSpace(currentUserName) &&
+        !employeeList.Contains(currentUserName, StringComparer.OrdinalIgnoreCase))
+    {
+        employeeList.Insert(0, currentUserName);
+    }
 }
 <div class="modal-backdrop-custom" id="addLeadModal">
     <div class="modal-box modal-lg">
@@ -100,12 +111,18 @@
                     </div>
                     <div class="form-field">
                         <label>Assigned To <span class="req">*</span></label>
-                        <select id="leadAssignedTo" name="Input.AssignedTo" data-default-user="@User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value">
-                            @foreach (var e in LookupData.Employees)
-                            {
-                                <option value="@e">@e</option>
-                            }
-                        </select>
+                        <div style="display:flex;gap:6px;align-items:center;">
+                            <select id="leadAssignedTo" name="Input.AssignedTo" data-default-user="@currentUserName" data-lock-self="@(isLeadAdmin ? "false" : "true")" style="flex:1;">
+                                @foreach (var e in employeeList)
+                                {
+                                    var isSelf = !string.IsNullOrWhiteSpace(currentUserName) && string.Equals(e, currentUserName, StringComparison.OrdinalIgnoreCase);
+                                    <option value="@e">@(isSelf ? $"{e} (Self)" : e)</option>
+                                }
+                            </select>
+                            <button type="button" id="leadAssignSelfBtn" class="btn btn-outline btn-xs" onclick="setCurrentUserAsAssigned('leadAssignedTo')" title="Assign to me (Self)" style="white-space:nowrap;">
+                                <i class="bi bi-person-check"></i> Self
+                            </button>
+                        </div>
                     </div>
                     <div class="form-field">
                         <label>Priority <span class="req">*</span></label>

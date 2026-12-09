@@ -1,0 +1,67 @@
+@baseUrl = http://localhost:5000
+@token = replace-with-access-token
+@leadId = LD-1001
+
+### Upload an Estimation PDF
+POST {{baseUrl}}/api/leads/{{leadId}}/estimations/upload
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=FormBoundary
+
+--FormBoundary
+Content-Disposition: form-data; name="notes"
+
+Initial estimate for website project
+--FormBoundary
+Content-Disposition: form-data; name="status"
+
+Draft
+--FormBoundary
+Content-Disposition: form-data; name="pdf"; filename="estimation.pdf"
+Content-Type: application/pdf
+
+< ./sample.pdf
+--FormBoundary--
+
+### Upload a Quotation PDF
+POST {{baseUrl}}/api/leads/{{leadId}}/quotations/upload
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=FormBoundary
+
+--FormBoundary
+Content-Disposition: form-data; name="notes"
+
+Final quotation
+--FormBoundary
+Content-Disposition: form-data; name="status"
+
+Sent
+--FormBoundary
+Content-Disposition: form-data; name="pdf"; filename="quotation.pdf"
+Content-Type: application/pdf
+
+< ./sample.pdf
+--FormBoundary--
+
+### Upload a Proposal PDF (title is required)
+POST {{baseUrl}}/api/leads/{{leadId}}/proposals/upload
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=FormBoundary
+
+--FormBoundary
+Content-Disposition: form-data; name="title"
+
+CRM Implementation Proposal
+--FormBoundary
+Content-Disposition: form-data; name="notes"
+
+Includes 3-month support
+--FormBoundary
+Content-Disposition: form-data; name="status"
+
+Draft
+--FormBoundary
+Content-Disposition: form-data; name="pdf"; filename="proposal.pdf"
+Content-Type: application/pdf
+
+< ./sample.pdf
+--FormBoundary--

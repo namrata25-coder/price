@@ -539,6 +539,11 @@ public class LeadsApiController : ControllerBase
 
         // Ignore any client-supplied LeadId on create; the store always assigns the next id.
         input.LeadId = "";
+        // Non-admin roles can only create leads assigned to themselves.
+        if (!PermissionChecker.IsAdmin(User, currentUser))
+            input.AssignedTo = currentUser?.Name ?? User.Identity?.Name ?? "";
+        else if (string.IsNullOrWhiteSpace(input.AssignedTo))
+            input.AssignedTo = currentUser?.Name ?? User.Identity?.Name ?? "";
         var lead = input.ToLead();
         lead.AdminId = effectiveAdminId;
         lead.AdminCode = currentUser?.AdminCode;
@@ -1039,6 +1044,162 @@ public class LeadsApiController : ControllerBase
 
         return NoContent();
     }
+
+    // ===================== FINANCE: PDF UPLOADS (multipart/form-data) =====================
+
+    // POST /api/leads/{id}/estimations/upload   multipart: notes, status, pdf
+    [HttpPost("{id}/estimations/upload")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(FinanceAttachmentService.MaxFileSizeBytes + 1024 * 1024)]
+    public async Task<IActionResult> UploadEstimation(string id, [FromForm] string? notes, [FromForm] string? status, IFormFile? pdf)
+    {
+        var lead = GetVisibleLead(id);
+        if (lead is null) return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
+
+        var (path, fileName, error) = await SaveFinancePdfAsync(pdf, "estimations");
+        if (error is not null) return BadRequest(new ApiError { Message = error });
+
+        var entry = new EstimationEntry
+        {
+            AdminId = lead.AdminId,
+            Number = LeadStore.NextEstimationNumber(),
+            Date = DateTime.Today.ToString("yyyy-MM-dd"),
+            LeadCustomer = $"{lead.LeadName} ({lead.CompanyName})",
+            Notes = notes?.Trim() ?? "",
+            Status = string.IsNullOrWhiteSpace(status) ? "Draft" : status.Trim(),
+            AttachmentPath = path,
+            AttachmentFileName = fileName
+        };
+        lead.Estimations.Add(entry);
+
+        if (!await TrySaveAsync($"upload estimation for lead '{id}'"))
+        {
+            FinanceAttachmentService.Delete(path);
+            return StatusCode(500, new ApiError { Message = "Failed to upload estimation." });
+        }
+
+        return Ok(new
+        {
+            success = true,
+            message = "Estimation uploaded successfully",
+            id = entry.Id,
+            number = entry.Number,
+            attachmentPath = path,
+            attachmentFileName = fileName,
+            attachmentUrl = ToAbsoluteUrl(path),
+            estimation = entry
+        });
+    }
+
+    // POST /api/leads/{id}/quotations/upload   multipart: notes, status, pdf
+    [HttpPost("{id}/quotations/upload")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(FinanceAttachmentService.MaxFileSizeBytes + 1024 * 1024)]
+    public async Task<IActionResult> UploadQuotation(string id, [FromForm] string? notes, [FromForm] string? status, IFormFile? pdf)
+    {
+        var lead = GetVisibleLead(id);
+        if (lead is null) return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
+
+        var (path, fileName, error) = await SaveFinancePdfAsync(pdf, "quotations");
+        if (error is not null) return BadRequest(new ApiError { Message = error });
+
+        var entry = new QuotationEntry
+        {
+            AdminId = lead.AdminId,
+            Number = LeadStore.NextQuotationNumber(),
+            Date = DateTime.Today.ToString("yyyy-MM-dd"),
+            LeadCustomer = $"{lead.LeadName} ({lead.CompanyName})",
+            Notes = notes?.Trim() ?? "",
+            Status = string.IsNullOrWhiteSpace(status) ? "Draft" : status.Trim(),
+            AttachmentPath = path,
+            AttachmentFileName = fileName
+        };
+        lead.Quotations.Add(entry);
+
+        if (!await TrySaveAsync($"upload quotation for lead '{id}'"))
+        {
+            FinanceAttachmentService.Delete(path);
+            return StatusCode(500, new ApiError { Message = "Failed to upload quotation." });
+        }
+
+        return Ok(new
+        {
+            success = true,
+            message = "Quotation uploaded successfully",
+            id = entry.Id,
+            number = entry.Number,
+            attachmentPath = path,
+            attachmentFileName = fileName,
+            attachmentUrl = ToAbsoluteUrl(path),
+            quotation = entry
+        });
+    }
+
+    // POST /api/leads/{id}/proposals/upload   multipart: title, notes, status, pdf
+    [HttpPost("{id}/proposals/upload")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(FinanceAttachmentService.MaxFileSizeBytes + 1024 * 1024)]
+    public async Task<IActionResult> UploadProposal(string id, [FromForm] string? title, [FromForm] string? notes, [FromForm] string? status, IFormFile? pdf)
+    {
+        var lead = GetVisibleLead(id);
+        if (lead is null) return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
+
+        if (string.IsNullOrWhiteSpace(title))
+            return BadRequest(new ApiError { Message = "Title is required." });
+
+        var (path, fileName, error) = await SaveFinancePdfAsync(pdf, "proposals");
+        if (error is not null) return BadRequest(new ApiError { Message = error });
+
+        var entry = new ProposalEntry
+        {
+            AdminId = lead.AdminId,
+            Number = LeadStore.NextProposalNumber(),
+            Date = DateTime.Today.ToString("yyyy-MM-dd"),
+            LeadCustomer = $"{lead.LeadName} ({lead.CompanyName})",
+            Title = title.Trim(),
+            Notes = notes?.Trim() ?? "",
+            Status = string.IsNullOrWhiteSpace(status) ? "Draft" : status.Trim(),
+            AttachmentPath = path,
+            AttachmentFileName = fileName
+        };
+        lead.Proposals.Add(entry);
+
+        if (!await TrySaveAsync($"upload proposal for lead '{id}'"))
+        {
+            FinanceAttachmentService.Delete(path);
+            return StatusCode(500, new ApiError { Message = "Failed to upload proposal." });
+        }
+
+        return Ok(new
+        {
+            success = true,
+            message = "Proposal uploaded successfully",
+            id = entry.Id,
+            number = entry.Number,
+            attachmentPath = path,
+            attachmentFileName = fileName,
+            attachmentUrl = ToAbsoluteUrl(path),
+            proposal = entry
+        });
+    }
+
+    /// <summary>Validates that a PDF was sent (required, .pdf only, max 10 MB) and stores it under uploads/finance/{kind}/.</summary>
+    private static async Task<(string Path, string FileName, string? Error)> SaveFinancePdfAsync(IFormFile? pdf, string kind)
+    {
+        if (pdf is null || pdf.Length == 0)
+            return ("", "", "PDF file is required (form field 'pdf').");
+
+        if (!string.Equals(Path.GetExtension(pdf.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
+            return ("", "", "Only PDF files are supported.");
+
+        if (pdf.Length > FinanceAttachmentService.MaxFileSizeBytes)
+            return ("", "", "PDF size must be 10 MB or less.");
+
+        return await FinanceAttachmentService.SaveAsync(pdf, kind);
+    }
+
+    private string? ToAbsoluteUrl(string? relativePath) =>
+        string.IsNullOrWhiteSpace(relativePath) ? null : $"{Request.Scheme}://{Request.Host}{relativePath}";
 
     private static decimal ParseDec(string? s) => decimal.TryParse(s, out var v) ? v : 0;
 

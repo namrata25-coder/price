@@ -54,6 +54,9 @@ public class LeadController : Controller
         var categoryMap = GetCompanyCategoryMap(currentUser);
         ViewBag.CompanyCategoryMap = categoryMap;
         ViewBag.CompanyCategories = categoryMap.Keys.ToList();
+        ViewBag.CompanyEmployees = GetCompanyEmployees(currentUser);
+        ViewBag.CurrentUserName = currentUser?.Name ?? User.FindFirst(ClaimTypes.Name)?.Value ?? User.Identity?.Name ?? "";
+        ViewBag.IsLeadAdmin = PermissionChecker.IsAdmin(User, currentUser);
 
         var leads = LeadDataScope.VisibleLeads(_db, User, effectiveAdminFilter).ToList();
         ViewBag.TotalLeadCount = leads.Count;
@@ -101,11 +104,44 @@ public class LeadController : Controller
         var categoryMap = GetCompanyCategoryMap(currentUser);
         ViewBag.CompanyCategoryMap = categoryMap;
         ViewBag.CompanyCategories = categoryMap.Keys.ToList();
+        ViewBag.CompanyEmployees = GetCompanyEmployees(currentUser);
+        ViewBag.CurrentUserName = currentUser?.Name ?? User.FindFirst(ClaimTypes.Name)?.Value ?? User.Identity?.Name ?? "";
+        ViewBag.IsLeadAdmin = PermissionChecker.IsAdmin(User, currentUser);
 
         var scoped = LeadDataScope.VisibleLeads(_db, User)
             .Where(l => !string.IsNullOrWhiteSpace(l.AssignedTo))
             .ToList();
         return View(scoped);
+    }
+
+    private List<string> GetCompanyEmployees(UserRoleEntry? currentUser)
+    {
+        var effectiveAdminId = currentUser?.GetEffectiveAdminId();
+        var usersQuery = _db.Users.AsNoTracking()
+            .Where(u => !string.IsNullOrWhiteSpace(u.Name) && u.Status == "Active");
+
+        if (effectiveAdminId.HasValue)
+        {
+            usersQuery = usersQuery.Where(u => u.Id == effectiveAdminId.Value || u.AdminId == effectiveAdminId.Value);
+        }
+
+        var names = usersQuery
+            .OrderBy(u => u.Name)
+            .Select(u => u.Name.Trim())
+            .Distinct()
+            .ToList();
+
+        if (names.Count == 0)
+            names = LookupData.Employees.ToList();
+
+        var currentName = (currentUser?.Name ?? User.FindFirst(ClaimTypes.Name)?.Value ?? User.Identity?.Name ?? "").Trim();
+        if (!string.IsNullOrWhiteSpace(currentName) &&
+            !names.Contains(currentName, StringComparer.OrdinalIgnoreCase))
+        {
+            names.Insert(0, currentName);
+        }
+
+        return names;
     }
 
     private Dictionary<string, List<string>> GetCompanyCategoryMap(UserRoleEntry? currentUser)
@@ -749,7 +785,10 @@ public class LeadController : Controller
 
         if (string.IsNullOrWhiteSpace(Input.LeadId))
         {
-            if (string.IsNullOrWhiteSpace(Input.AssignedTo))
+            // Non-admin roles can only create leads assigned to themselves.
+            if (!PermissionChecker.IsAdmin(User, currentUser))
+                Input.AssignedTo = currentUser?.Name ?? User.Identity?.Name ?? "";
+            else if (string.IsNullOrWhiteSpace(Input.AssignedTo))
                 Input.AssignedTo = currentUser?.Name ?? User.Identity?.Name ?? "";
             var effectiveAdminId = currentUser?.GetEffectiveAdminId();
             var lead = Input.ToLead();
