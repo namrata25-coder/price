@@ -381,6 +381,14 @@ using (var scope = app.Services.CreateScope())
             startupLogger.LogInformation("SQL Server 'pricingdb' tables verified.");
 
             db.Database.ExecuteSqlRaw(@"
+                IF OBJECT_ID(N'dbo.FollowUpEntry', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.FollowUpEntry', N'NextFollowUpDate') IS NULL
+                        ALTER TABLE [dbo].[FollowUpEntry] ADD [NextFollowUpDate] NVARCHAR(MAX) NULL;
+                END
+            ");
+
+            db.Database.ExecuteSqlRaw(@"
                 IF OBJECT_ID(N'Products', N'U') IS NULL
                 BEGIN
                     CREATE TABLE Products (
@@ -522,6 +530,8 @@ using (var scope = app.Services.CreateScope())
                         Description NVARCHAR(4000) NOT NULL,
                         Features NVARCHAR(4000) NOT NULL,
                         Price DECIMAL(18,2) NOT NULL,
+                        PricingRange NVARCHAR(100) NULL,
+                        DeliveryTime NVARCHAR(100) NULL,
                         DemoLink NVARCHAR(2048) NULL,
                         ImagePath NVARCHAR(500) NULL
                     );
@@ -533,6 +543,10 @@ using (var scope = app.Services.CreateScope())
                         CONSTRAINT DF_PortfolioServices_Category DEFAULT N'';
                 IF COL_LENGTH('PortfolioServices', 'ImagePath') IS NULL
                     ALTER TABLE PortfolioServices ADD ImagePath NVARCHAR(500) NULL;
+                IF COL_LENGTH('PortfolioServices', 'PricingRange') IS NULL
+                    ALTER TABLE PortfolioServices ADD PricingRange NVARCHAR(100) NULL;
+                IF COL_LENGTH('PortfolioServices', 'DeliveryTime') IS NULL
+                    ALTER TABLE PortfolioServices ADD DeliveryTime NVARCHAR(100) NULL;
             ");
 
             db.Database.ExecuteSqlRaw(@"
@@ -657,6 +671,33 @@ using (var scope = app.Services.CreateScope())
                     ALTER TABLE Users ADD BelowTargetCommissionPercent DECIMAL(5,2) NULL;
                 IF COL_LENGTH('Users', 'AtOrAboveTargetCommissionPercent') IS NULL
                     ALTER TABLE Users ADD AtOrAboveTargetCommissionPercent DECIMAL(5,2) NULL;
+                IF OBJECT_ID(N'Leads', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH('Leads', 'Address') IS NULL
+                        ALTER TABLE Leads ADD Address NVARCHAR(500) NULL;
+                    IF COL_LENGTH('Leads', 'City') IS NULL
+                        ALTER TABLE Leads ADD City NVARCHAR(200) NULL;
+                    IF COL_LENGTH('Leads', 'State') IS NULL
+                        ALTER TABLE Leads ADD State NVARCHAR(200) NULL;
+                    IF COL_LENGTH('Leads', 'Country') IS NULL
+                        ALTER TABLE Leads ADD Country NVARCHAR(200) NULL;
+                    IF COL_LENGTH('Leads', 'ProductId') IS NULL
+                        ALTER TABLE Leads ADD ProductId INT NULL;
+                    IF COL_LENGTH('Leads', 'ProductDetailsJson') IS NULL
+                        ALTER TABLE Leads ADD ProductDetailsJson NVARCHAR(MAX) NULL;
+                    IF COL_LENGTH('Leads', 'ServiceId') IS NULL
+                        ALTER TABLE Leads ADD ServiceId INT NULL;
+                    IF COL_LENGTH('Leads', 'ServiceDetailsJson') IS NULL
+                        ALTER TABLE Leads ADD ServiceDetailsJson NVARCHAR(MAX) NULL;
+                    IF NOT EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE object_id = OBJECT_ID(N'Leads') AND name = N'IX_Leads_ProductId')
+                        CREATE INDEX IX_Leads_ProductId ON Leads (ProductId);
+                    IF NOT EXISTS (
+                        SELECT 1 FROM sys.indexes
+                        WHERE object_id = OBJECT_ID(N'Leads') AND name = N'IX_Leads_ServiceId')
+                        CREATE INDEX IX_Leads_ServiceId ON Leads (ServiceId);
+                END
             ");
 
             try

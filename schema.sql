@@ -36,6 +36,8 @@ BEGIN
             "CreatedDate" text,
             "Remarks" text,
             "Designation" text,
+            "ServiceId" integer,
+            "ServiceDetailsJson" text,
             CONSTRAINT "PK_Leads" PRIMARY KEY ("Id")
         );
 
@@ -501,6 +503,8 @@ ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "Phone" text;
 
 ALTER TABLE "Leads" ADD COLUMN IF NOT EXISTS "AdminId" integer;
 ALTER TABLE "Leads" ADD COLUMN IF NOT EXISTS "AdminCode" text;
+ALTER TABLE "Leads" ADD COLUMN IF NOT EXISTS "ServiceId" integer;
+ALTER TABLE "Leads" ADD COLUMN IF NOT EXISTS "ServiceDetailsJson" text;
 
 ALTER TABLE "WorkProjects" ADD COLUMN IF NOT EXISTS "AdminId" integer;
 ALTER TABLE "WorkProjects" ADD COLUMN IF NOT EXISTS "AdminCode" text;
@@ -526,6 +530,7 @@ ALTER TABLE "AuditLogs" ADD COLUMN IF NOT EXISTS "AdminId" integer;
 
 CREATE INDEX IF NOT EXISTS "IX_Users_AdminId" ON "Users" ("AdminId");
 CREATE INDEX IF NOT EXISTS "IX_Leads_AdminId" ON "Leads" ("AdminId");
+CREATE INDEX IF NOT EXISTS "IX_Leads_ServiceId" ON "Leads" ("ServiceId");
 CREATE INDEX IF NOT EXISTS "IX_WorkProjects_AdminId" ON "WorkProjects" ("AdminId");
 
 DO $$

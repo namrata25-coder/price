@@ -144,92 +144,15 @@ public class LeadController : Controller
         return names;
     }
 
-    private Dictionary<string, List<string>> GetCompanyCategoryMap(UserRoleEntry? currentUser)
-    {
-        var map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-
-        var dbCategories = IndustryCatalogService.Categories(_db, currentUser)
-            .Where(c => c.IsActive && !string.IsNullOrWhiteSpace(c.Name))
-            .OrderBy(c => c.SortOrder)
-            .ThenBy(c => c.Name)
-            .Select(c => c.Name.Trim())
-            .Distinct()
-            .ToList();
-
-        var categoryNames = dbCategories.Count > 0
-            ? dbCategories
-            : IndustryCatalogDefaults.Samples.Select(s => s.Name).ToList();
-
-        foreach (var catName in categoryNames)
-        {
-            if (!map.ContainsKey(catName))
-                map[catName] = new List<string>();
-        }
-
-        int? effectiveAdminId = PermissionChecker.IsSuperAdmin(User, currentUser)
-            ? null
-            : currentUser?.GetEffectiveAdminId();
-
-        var scopedSubQuery = effectiveAdminId.HasValue
-            ? _db.CompanySubCategoryOptions.Where(s => s.AdminId == effectiveAdminId.Value)
-            : _db.CompanySubCategoryOptions.Where(s => s.AdminId == null);
-
-        if (!scopedSubQuery.Any())
-        {
-            var now = DateTime.UtcNow;
-            foreach (var kv in CompanySubCategoryDefaults.ByCategory)
-            {
-                int order = 1;
-                foreach (var subName in kv.Value)
-                {
-                    _db.CompanySubCategoryOptions.Add(new CompanySubCategoryOption
-                    {
-                        AdminId = effectiveAdminId,
-                        CategoryName = kv.Key,
-                        Name = subName,
-                        SortOrder = order++,
-                        CreatedAt = now
-                    });
-                }
-            }
-            _db.SaveChanges();
-        }
-
-        var dbSubs = scopedSubQuery
-            .OrderBy(s => s.SortOrder)
-            .ThenBy(s => s.Name)
-            .ToList();
-
-        foreach (var sub in dbSubs)
-        {
-            var cat = (sub.CategoryName ?? "").Trim();
-            var name = (sub.Name ?? "").Trim();
-            if (string.IsNullOrWhiteSpace(cat) || string.IsNullOrWhiteSpace(name))
-                continue;
-
-            if (!map.TryGetValue(cat, out var list))
-            {
-                list = new List<string>();
-                map[cat] = list;
-            }
-            if (!list.Contains(name, StringComparer.OrdinalIgnoreCase))
-                list.Add(name);
-        }
-
-        return map;
-    }
+    private Dictionary<string, List<string>> GetCompanyCategoryMap(UserRoleEntry? currentUser) =>
+        CompanyCategoryService.GetMap(_db, User, currentUser);
 
     [HttpGet]
     public IActionResult CompanySubCategories(string? category)
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        var map = GetCompanyCategoryMap(currentUser);
-
-        if (string.IsNullOrWhiteSpace(category))
-            return Json(Array.Empty<string>());
-
-        return Json(map.TryGetValue(category.Trim(), out var subs) ? subs : new List<string>());
+        return Json(CompanyCategoryService.GetSubCategories(_db, User, currentUser, category));
     }
 
     public record AddCompanySubCategoryRequest(string? CategoryName, string? SubCategoryName);
@@ -237,62 +160,18 @@ public class LeadController : Controller
     [HttpPost]
     public async Task<IActionResult> AddCompanySubCategory([FromBody] AddCompanySubCategoryRequest request)
     {
-        var categoryName = (request?.CategoryName ?? "").Trim();
-        var subCategoryName = (request?.SubCategoryName ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(categoryName) || string.IsNullOrWhiteSpace(subCategoryName))
-            return BadRequest(new { success = false, message = "Company category and sub-category name are required." });
-
-        if (subCategoryName.Length > 200)
-            return BadRequest(new { success = false, message = "Sub-category name must be 200 characters or less." });
-
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
-        int? effectiveAdminId = PermissionChecker.IsSuperAdmin(User, currentUser)
-            ? null
-            : currentUser?.GetEffectiveAdminId();
-
-        // Ensure defaults are seeded first so adding a custom one doesn't suppress defaults
-        _ = GetCompanyCategoryMap(currentUser);
-
-        var scopedSubQuery = effectiveAdminId.HasValue
-            ? _db.CompanySubCategoryOptions.Where(s => s.AdminId == effectiveAdminId.Value)
-            : _db.CompanySubCategoryOptions.Where(s => s.AdminId == null);
-
-        var existing = scopedSubQuery
-            .AsEnumerable()
-            .FirstOrDefault(s =>
-                string.Equals(s.CategoryName?.Trim(), categoryName, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(s.Name?.Trim(), subCategoryName, StringComparison.OrdinalIgnoreCase));
-
-        if (existing is null)
-        {
-            var nextSort = scopedSubQuery
-                .AsEnumerable()
-                .Where(s => string.Equals(s.CategoryName?.Trim(), categoryName, StringComparison.OrdinalIgnoreCase))
-                .Select(s => s.SortOrder)
-                .DefaultIfEmpty(0)
-                .Max() + 1;
-
-            _db.CompanySubCategoryOptions.Add(new CompanySubCategoryOption
-            {
-                AdminId = effectiveAdminId,
-                CategoryName = categoryName,
-                Name = subCategoryName,
-                SortOrder = nextSort,
-                CreatedAt = DateTime.UtcNow
-            });
-            await _db.SaveChangesAsync();
-        }
-
-        var updatedMap = GetCompanyCategoryMap(currentUser);
-        var subs = updatedMap.TryGetValue(categoryName, out var list) ? list : new List<string> { subCategoryName };
-        var matchedSub = subs.FirstOrDefault(s => string.Equals(s, subCategoryName, StringComparison.OrdinalIgnoreCase)) ?? subCategoryName;
+        var (error, subName, subs) = await CompanyCategoryService.AddSubCategoryAsync(
+            _db, User, currentUser, request?.CategoryName, request?.SubCategoryName);
+        if (error is not null)
+            return BadRequest(new { success = false, message = error });
 
         return Json(new
         {
             success = true,
-            categoryName,
-            subCategoryName = matchedSub,
+            categoryName = (request?.CategoryName ?? "").Trim(),
+            subCategoryName = subName,
             subCategories = subs
         });
     }

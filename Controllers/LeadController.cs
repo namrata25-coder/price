@@ -143,6 +143,55 @@ public class LeadController : Controller
         return View(lead);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> ProductCreate(int productId, CancellationToken cancellationToken)
+    {
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        if (!CanCreateLead(currentUser))
+        {
+            TempData["ErrorMessage"] = "Access Denied: You do not have permission to create leads.";
+            return RedirectToAction(nameof(List));
+        }
+
+        var product = await ProductDataScope.Products(_db, currentUser)
+            .AsNoTracking()
+            .Include(item => item.Plans)
+            .ThenInclude(plan => plan.Pricings)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(item => item.Id == productId, cancellationToken);
+        if (product is null)
+        {
+            TempData["ErrorMessage"] = "Product not found or you do not have access to it.";
+            return RedirectToAction("Index", "Product");
+        }
+
+        var input = new ProductLeadInputModel
+        {
+            ProductId = product.Id,
+            Source = LookupData.Sources.FirstOrDefault() ?? "",
+            LeadStatus = LookupData.Statuses.FirstOrDefault() ?? "",
+            AssignedTo = LookupData.Employees.FirstOrDefault() ?? ""
+        };
+        var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(_db, currentUser);
+        var serviceTypes = await ProductLookupHelper.GetDynamicServiceTypesAsync(_db, currentUser);
+        var taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser);
+
+        ViewData["Title"] = "Add Product Lead";
+        ViewData["ActivePage"] = "LeadList";
+        return View(new ProductLeadFormViewModel
+        {
+            Input = input,
+            Product = product,
+            ProductFields = ProductLeadDetailsBuilder.BuildFormFields(product, categories, serviceTypes, taxes)
+        });
+    }
+
+    private bool CanCreateLead(UserRoleEntry? currentUser) =>
+        PermissionChecker.IsAdmin(User, currentUser) ||
+        PermissionChecker.IsSuperAdmin(User, currentUser) ||
+        PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "Create") ||
+        PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Create");
+
     /// <summary>
     /// Handles both Add (empty LeadId) and Edit/Reassign (existing LeadId) from the
     /// shared lead modal. Shared by both the Lead List and Assigned List pages, which
@@ -165,6 +214,8 @@ public class LeadController : Controller
 
         if (string.IsNullOrWhiteSpace(Input.LeadId))
         {
+            if (string.IsNullOrWhiteSpace(Input.AssignedTo))
+                Input.AssignedTo = currentUser?.Name ?? User.Identity?.Name ?? "";
             var effectiveAdminId = currentUser?.GetEffectiveAdminId();
             if (effectiveAdminId.HasValue && effectiveAdminId.Value > 0)
             {
@@ -190,6 +241,8 @@ public class LeadController : Controller
                 TempData["ErrorMessage"] = "Lead not found or access denied.";
                 return RedirectToReturnUrl(returnUrl, "List");
             }
+            if (string.IsNullOrWhiteSpace(Input.AssignedTo))
+                Input.AssignedTo = existing.AssignedTo;
             LeadStore.UpdateLead(Input.ToLead());
             TempData["SuccessMessage"] = "Lead updated successfully.";
         }
@@ -290,7 +343,7 @@ public class LeadController : Controller
 
     /// <summary>Logs a new follow-up against the lead and returns to the Follow-up tab.</summary>
     [HttpPost]
-    public IActionResult AddFollowUp(string leadId, string followUpDate, string followUpTime, string status, string? remarks, string? followUpType = "Call")
+    public IActionResult AddFollowUp(string leadId, string followUpDate, string? nextFollowUpDate, string followUpTime, string status, string? remarks, string? followUpType = "Call")
     {
         var lead = LeadDataScope.GetVisibleLead(_db, User, leadId);
         if (lead is null) return RedirectToAction("List");
@@ -300,6 +353,7 @@ public class LeadController : Controller
             lead.FollowUps.Add(new FollowUpEntry
             {
                 FollowUpDate = followUpDate,
+                NextFollowUpDate = nextFollowUpDate ?? "",
                 FollowUpTime = followUpTime,
                 FollowUpType = string.IsNullOrWhiteSpace(followUpType) ? "Call" : followUpType,
                 AssignedEmployee = lead.AssignedTo,
@@ -308,7 +362,7 @@ public class LeadController : Controller
             });
 
             // Keep the lead's "next follow-up" quick-glance field in sync with the latest entry.
-            lead.FollowUpDate = followUpDate;
+            lead.FollowUpDate = nextFollowUpDate ?? followUpDate;
             DbAccessor.Db.SaveChanges();
         }
 
@@ -371,8 +425,7 @@ public class LeadController : Controller
 
         if (count > 0)
         {
-            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
-            var uploadsFolder = Path.Combine(FinanceAttachmentService.UploadsPath, "requirements");
+            var uploadsFolder = Path.Combine(FinanceAttachmentService.UploadsPath, "requirements", "pdfs");
 
             for (int i = 0; i < count; i++)
             {
@@ -400,59 +453,23 @@ public class LeadController : Controller
                     continue;
                 }
 
-                string imagePath = "";
-                var file = Request.Form.Files.GetFile($"requirementImage_{i}") 
-                           ?? Request.Form.Files.GetFile($"requirementImage[{i}]") 
-                           ?? Request.Form.Files.ElementAtOrDefault(i);
-                var base64Data = Request.Form[$"requirementImageData_{i}"].FirstOrDefault() 
-                                 ?? Request.Form[$"requirementImageData[{i}]"].FirstOrDefault() 
-                                 ?? (Request.Form["requirementImageData"].Count > i ? Request.Form["requirementImageData"][i] : null);
+                string attachmentPath = "";
+                string attachmentFileName = "";
+                var file = Request.Form.Files.GetFile($"requirementPdf_{i}")
+                           ?? Request.Form.Files.GetFile($"requirementPdf[{i}]");
 
                 if (file is not null && file.Length > 0)
                 {
                     var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-                    if (allowedExtensions.Contains(ext))
+                    if (ext == ".pdf" && file.Length <= 10 * 1024 * 1024)
                     {
                         Directory.CreateDirectory(uploadsFolder);
                         var fileName = $"{Guid.NewGuid()}{ext}";
                         var filePath = Path.Combine(uploadsFolder, fileName);
-                        using (var stream = new FileStream(filePath, FileMode.Create))
-                        {
+                        await using (var stream = new FileStream(filePath, FileMode.Create))
                             await file.CopyToAsync(stream);
-                        }
-                        imagePath = $"/uploads/requirements/{fileName}";
-                    }
-                }
-                else if (!string.IsNullOrWhiteSpace(base64Data))
-                {
-                    try
-                    {
-                        var rawData = base64Data;
-                        string ext = ".jpg";
-                        if (rawData.Contains(","))
-                        {
-                            var parts = rawData.Split(new[] { ',' }, 2);
-                            var header = parts[0];
-                            rawData = parts[1];
-                            if (header.Contains("image/png")) ext = ".png";
-                            else if (header.Contains("image/webp")) ext = ".webp";
-                            else if (header.Contains("image/gif")) ext = ".gif";
-                            else ext = ".jpg";
-                        }
-
-                        var bytes = Convert.FromBase64String(rawData);
-                        if (bytes.Length > 0)
-                        {
-                            Directory.CreateDirectory(uploadsFolder);
-                            var fileName = $"{Guid.NewGuid()}{ext}";
-                            var filePath = Path.Combine(uploadsFolder, fileName);
-                            await System.IO.File.WriteAllBytesAsync(filePath, bytes);
-                            imagePath = $"/uploads/requirements/{fileName}";
-                        }
-                    }
-                    catch
-                    {
-                        // Ignore corrupt base64 string and continue gracefully
+                        attachmentPath = $"/uploads/requirements/pdfs/{fileName}";
+                        attachmentFileName = file.FileName;
                     }
                 }
 
@@ -495,7 +512,8 @@ public class LeadController : Controller
                     ExpectedDate = expectedDate ?? "",
                     Budget = budget ?? "",
                     Status = status ?? "New",
-                    ImagePath = imagePath,
+                    AttachmentPath = attachmentPath,
+                    AttachmentFileName = attachmentFileName,
                     ItemName = itm,
                     RequirementType = cat
                 });

@@ -40,6 +40,12 @@ public class LeadsApiController : ControllerBase
     /// </summary>
     private Lead? GetVisibleLead(string id) => LeadDataScope.GetVisibleLead(_db, User, id);
 
+    private bool CanCreateLead(UserRoleEntry? currentUser) =>
+        PermissionChecker.IsAdmin(User, currentUser) ||
+        PermissionChecker.IsSuperAdmin(User, currentUser) ||
+        PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "Create") ||
+        PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Create");
+
     private IEnumerable<Lead> VisibleLeads() => LeadDataScope.VisibleLeads(_db, User);
 
     private async Task<bool> TrySaveAsync(string action)
@@ -159,6 +165,90 @@ public class LeadsApiController : ControllerBase
         return Ok(lead);
     }
 
+    /// <summary>Creates a tenant-scoped lead and snapshots the selected product from the database.</summary>
+    [HttpPost("product")]
+    [ProducesResponseType(typeof(ProductLeadCreateResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<ProductLeadCreateResponse>> CreateProductLead(
+        [FromBody] CreateProductLeadRequest input,
+        [FromServices] ISubscriptionLimitService limitService,
+        CancellationToken cancellationToken)
+    {
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        if (!CanCreateLead(currentUser))
+            return Forbid();
+
+        var product = await ProductDataScope.Products(_db, currentUser)
+            .AsNoTracking()
+            .Include(item => item.Plans)
+            .ThenInclude(plan => plan.Pricings)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(item => item.Id == input.ProductId, cancellationToken);
+        if (product is null)
+            return NotFound(new ApiError { Message = $"Product '{input.ProductId}' not found." });
+
+        var tenantId = currentUser?.GetEffectiveAdminId();
+        if (tenantId is > 0)
+        {
+            var (allowed, reason, current, maximum) = await limitService.CanAddLeadAsync(tenantId.Value);
+            if (!allowed)
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = reason, current, max = maximum });
+        }
+
+        var productDetailsJson = ProductLeadDetailsBuilder.CreateSnapshot(product);
+        var lead = new Lead
+        {
+            LeadId = "",
+            LeadName = input.LeadName.Trim(),
+            CompanyName = input.CompanyName?.Trim(),
+            MobileNumber = input.MobileNumber?.Trim(),
+            Email = input.Email?.Trim(),
+            Designation = input.Designation?.Trim(),
+            Address = input.Address?.Trim(),
+            City = input.City?.Trim(),
+            State = input.State?.Trim(),
+            Country = input.Country?.Trim(),
+            Location = !string.IsNullOrWhiteSpace(input.Location)
+                ? input.Location.Trim()
+                : string.Join(", ", new[] { input.Address, input.City, input.State, input.Country }
+                    .Where(value => !string.IsNullOrWhiteSpace(value))),
+            Source = input.Source?.Trim(),
+            LeadStatus = input.LeadStatus?.Trim(),
+            AssignedTo = string.IsNullOrWhiteSpace(input.AssignedTo)
+                ? (currentUser?.Name ?? User.Identity?.Name ?? "")
+                : input.AssignedTo.Trim(),
+            Remarks = input.Remarks?.Trim(),
+            ProductId = product.Id,
+            ProductDetailsJson = productDetailsJson,
+            AdminId = tenantId,
+            AdminCode = currentUser?.AdminCode
+        };
+
+        lead = LeadStore.AddLead(lead);
+        var response = new ProductLeadCreateResponse(
+            lead.LeadId,
+            lead.LeadName,
+            lead.CompanyName,
+            lead.Designation,
+            lead.MobileNumber,
+            lead.Email,
+            lead.Address,
+            lead.City,
+            lead.State,
+            lead.Country,
+            lead.Source,
+            lead.LeadStatus,
+            lead.AssignedTo,
+            lead.Remarks,
+            product.Id,
+            productDetailsJson,
+            lead.AdminId);
+
+        return CreatedAtAction(nameof(GetById), new { id = lead.LeadId }, response);
+    }
+
     // POST /api/leads
     [HttpPost]
     public async Task<ActionResult<Lead>> Create([FromBody] LeadInputModel input, [FromServices] CrmLeadManagement.Services.ISubscriptionLimitService limitService)
@@ -168,6 +258,9 @@ public class LeadsApiController : ControllerBase
 
         var authEmail = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
+        if (!CanCreateLead(currentUser))
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError { Message = "You do not have permission to create leads." });
+
         var effectiveAdminId = currentUser?.GetEffectiveAdminId();
 
         if (effectiveAdminId.HasValue && effectiveAdminId.Value > 0)
@@ -181,6 +274,8 @@ public class LeadsApiController : ControllerBase
 
         // Ignore any client-supplied LeadId on create; the store always assigns the next id.
         input.LeadId = "";
+        if (string.IsNullOrWhiteSpace(input.AssignedTo))
+            input.AssignedTo = currentUser?.Name ?? User.Identity?.Name ?? "";
         var lead = input.ToLead();
         lead.AdminId = effectiveAdminId;
         lead.AdminCode = currentUser?.AdminCode;
@@ -192,10 +287,13 @@ public class LeadsApiController : ControllerBase
     [HttpPut("{id}")]
     public ActionResult<Lead> Update(string id, [FromBody] LeadInputModel input)
     {
-        if (GetVisibleLead(id) is null)
+        var existing = GetVisibleLead(id);
+        if (existing is null)
             return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
 
         input.LeadId = id;
+        if (string.IsNullOrWhiteSpace(input.AssignedTo))
+            input.AssignedTo = existing.AssignedTo;
         LeadStore.UpdateLead(input.ToLead());
         return Ok(GetVisibleLead(id));
     }
@@ -269,6 +367,7 @@ public class LeadsApiController : ControllerBase
         var newFollowUp = new FollowUpEntry
         {
             FollowUpDate = request.FollowUpDate,
+            NextFollowUpDate = request.NextFollowUpDate ?? "",
             FollowUpTime = request.FollowUpTime,
             FollowUpType = string.IsNullOrWhiteSpace(request.FollowUpType) ? "Call" : request.FollowUpType,
             AssignedEmployee = lead.AssignedTo,
@@ -279,7 +378,7 @@ public class LeadsApiController : ControllerBase
         lead.FollowUps.Add(newFollowUp);
 
         // Keep the lead's "next follow-up" quick-glance field in sync with the latest entry.
-        lead.FollowUpDate = request.FollowUpDate;
+        lead.FollowUpDate = request.NextFollowUpDate ?? request.FollowUpDate;
 
         if (!await TrySaveAsync($"add follow-up for lead '{id}'"))
         {
@@ -357,12 +456,12 @@ public class LeadsApiController : ControllerBase
         return Ok(lead);
     }
 
-    // POST /api/leads/{id}/requirements/upload   (multipart/form-data, with an optional image file)
+    // POST /api/leads/{id}/requirements/upload   (multipart/form-data, with an optional PDF or image)
     [HttpPost("{id}/requirements/upload")]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<Lead>> AddRequirementWithImage(string id, [FromForm] string title, [FromForm] string? description,
         [FromForm] string priority, [FromForm] string? expectedDate, [FromForm] string? budget, [FromForm] string status,
-        IFormFile? image)
+        IFormFile? pdf, IFormFile? attachment, IFormFile? image)
     {
         var lead = GetVisibleLead(id);
         if (lead is null) return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
@@ -371,14 +470,20 @@ public class LeadsApiController : ControllerBase
             return BadRequest(new ApiError { Message = "Title, Priority and Status are required." });
 
         string imagePath = "";
-        if (image is not null && image.Length > 0)
-        {
-            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
-            var ext = Path.GetExtension(image.FileName).ToLowerInvariant();
-            if (!allowedExtensions.Contains(ext))
-                return BadRequest(new ApiError { Message = "Unsupported image type." });
+        string attachmentPath = "";
+        string attachmentFileName = "";
 
-            var uploadsFolder = Path.Combine(FinanceAttachmentService.UploadsPath, "requirements");
+        var pdfFile = pdf ?? attachment;
+        if (pdfFile is not null && pdfFile.Length > 0)
+        {
+            if (pdfFile.Length > 10 * 1024 * 1024)
+                return BadRequest(new ApiError { Message = "PDF size must be 10 MB or less." });
+
+            var ext = Path.GetExtension(pdfFile.FileName).ToLowerInvariant();
+            if (ext != ".pdf")
+                return BadRequest(new ApiError { Message = "Only PDF attachments are supported." });
+
+            var uploadsFolder = Path.Combine(FinanceAttachmentService.UploadsPath, "requirements", "pdfs");
             Directory.CreateDirectory(uploadsFolder);
 
             var fileName = $"{Guid.NewGuid()}{ext}";
@@ -386,13 +491,32 @@ public class LeadsApiController : ControllerBase
 
             using (var stream = new FileStream(filePath, FileMode.Create))
             {
-                await image.CopyToAsync(stream);
+                await pdfFile.CopyToAsync(stream);
             }
 
+            attachmentPath = $"/uploads/requirements/pdfs/{fileName}";
+            attachmentFileName = pdfFile.FileName;
+        }
+        else if (image is not null && image.Length > 0)
+        {
+            if (image.Length > 5 * 1024 * 1024)
+                return BadRequest(new ApiError { Message = "Image size must be 5 MB or less." });
+
+            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
+            var ext = Path.GetExtension(image.FileName).ToLowerInvariant();
+            if (!allowedExtensions.Contains(ext))
+                return BadRequest(new ApiError { Message = "Unsupported image type." });
+
+            var uploadsFolder = Path.Combine(FinanceAttachmentService.UploadsPath, "requirements");
+            Directory.CreateDirectory(uploadsFolder);
+            var fileName = $"{Guid.NewGuid()}{ext}";
+            var filePath = Path.Combine(uploadsFolder, fileName);
+            using (var stream = new FileStream(filePath, FileMode.Create))
+                await image.CopyToAsync(stream);
             imagePath = $"/uploads/requirements/{fileName}";
         }
 
-        lead.Requirements.Add(new RequirementEntry
+        var requirement = new RequirementEntry
         {
             Title = title,
             Description = description ?? "",
@@ -400,10 +524,30 @@ public class LeadsApiController : ControllerBase
             ExpectedDate = expectedDate ?? "",
             Budget = budget ?? "",
             Status = status,
-            ImagePath = imagePath
-        });
+            ImagePath = imagePath,
+            AttachmentPath = attachmentPath,
+            AttachmentFileName = attachmentFileName
+        };
+        lead.Requirements.Add(requirement);
 
-        return Ok(lead);
+        if (!await TrySaveAsync($"add requirement with attachment to lead '{id}'"))
+            return StatusCode(500, new ApiError { Message = "Failed to save requirement." });
+
+        var attachmentUrl = string.IsNullOrWhiteSpace(attachmentPath)
+            ? null
+            : $"{Request.Scheme}://{Request.Host}{attachmentPath}";
+
+        return Ok(new
+        {
+            success = true,
+            message = "Requirement added successfully",
+            leadId = lead.LeadId,
+            requirement,
+            attachmentPath,
+            attachmentFileName,
+            attachmentUrl,
+            lead
+        });
     }
 
     // POST /api/leads/{id}/assign

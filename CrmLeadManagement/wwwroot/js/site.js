@@ -761,7 +761,14 @@ async function saveNewSubCategory() {
     return;
   }
 
-  const addUrl = subSelect.dataset.addUrl || '/Lead/AddCompanySubCategory';
+  const addUrl = subSelect.dataset.addUrl;
+  if (!addUrl) {
+    if (err) {
+      err.textContent = 'Sub-category add URL is not configured.';
+      err.style.display = 'block';
+    }
+    return;
+  }
   if (saveBtn) saveBtn.disabled = true;
   if (err) {
     err.style.display = 'none';

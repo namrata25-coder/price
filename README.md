@@ -117,7 +117,7 @@ versa). CORS is enabled for all origins in `Program.cs` so any frontend
 | POST | `/api/leads/{id}/calls` | Log a call (`AddCallRequest`) |
 | POST | `/api/leads/{id}/followups` | Log a follow-up (`AddFollowUpRequest`) |
 | POST | `/api/leads/{id}/requirements` | Add a requirement, JSON only, no image (`AddRequirementRequest`) |
-| POST | `/api/leads/{id}/requirements/upload` | Add a requirement with an optional image (`multipart/form-data`) |
+| POST | `/api/leads/{id}/requirements/upload` | Add a requirement with an optional PDF or image (`multipart/form-data`; PDF field names: `pdf` or `attachment`) |
 | POST | `/api/leads/{id}/assign` | Assign / re-assign the lead (`AssignLeadRequest`) |
 
 Example — create a lead (requires Bearer token or session cookie; unauthenticated requests return 401 Unauthorized):

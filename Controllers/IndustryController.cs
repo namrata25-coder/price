@@ -1,5 +1,6 @@
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Security;
+using CrmLeadManagement.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -23,7 +24,8 @@ public class IndustryController : Controller
     {
         if (!HasPermission("View")) return AccessDenied();
 
-        var selectedCategory = ResolveCategory(category);
+        var categories = await GetIndustryCategoriesAsync();
+        var selectedCategory = ResolveCategory(category, categories);
         if (!string.IsNullOrWhiteSpace(category) && selectedCategory == null)
             return BadRequest();
 
@@ -31,7 +33,7 @@ public class IndustryController : Controller
         return View(await BuildPageModelAsync(new IndustryDemoInputModel
         {
             Category = selectedCategory ?? ""
-        }, selectedCategory));
+        }, selectedCategory, categories));
     }
 
     [HttpPost]
@@ -40,17 +42,22 @@ public class IndustryController : Controller
     {
         if (!HasPermission("Create")) return AccessDenied();
 
+        var categories = await GetIndustryCategoriesAsync();
+        var selectedCategory = ResolveCategory(input.Category, categories);
+        if (!string.IsNullOrWhiteSpace(input.Category) && selectedCategory == null)
+            ModelState.AddModelError(nameof(input.Category), "Select a valid category.");
+
         if (!ModelState.IsValid)
         {
             SetPageState();
-            return View("Index", await BuildPageModelAsync(input, ResolveCategory(input.Category)));
+            return View("Index", await BuildPageModelAsync(input, selectedCategory, categories));
         }
 
         var user = PermissionChecker.GetCurrentUser(_db, User);
         var demoLink = new IndustryDemoLink
         {
             AdminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId(),
-            Category = ResolveCategory(input.Category)!,
+            Category = selectedCategory!,
             DemoLink = input.DemoLink.Trim()
         };
         _db.IndustryDemoLinks.Add(demoLink);
@@ -65,15 +72,19 @@ public class IndustryController : Controller
             _logger.LogError(ex, "Failed to save industry demo link for category {Category}", demoLink.Category);
             ModelState.AddModelError(string.Empty, "Demo link could not be saved. Please try again or contact support.");
             SetPageState();
-            return View("Index", await BuildPageModelAsync(input, demoLink.Category));
+            return View("Index", await BuildPageModelAsync(input, demoLink.Category, categories));
         }
 
         TempData["SuccessMessage"] = "Industry demo link saved successfully.";
         return RedirectToAction(nameof(Index), new { category = demoLink.Category });
     }
 
-    private async Task<IndustryPageViewModel> BuildPageModelAsync(IndustryDemoInputModel input, string? selectedCategory)
+    private async Task<IndustryPageViewModel> BuildPageModelAsync(
+        IndustryDemoInputModel input,
+        string? selectedCategory,
+        IReadOnlyList<string> categories)
     {
+        var user = PermissionChecker.GetCurrentUser(_db, User);
         var demoLinks = selectedCategory == null
             ? new List<IndustryDemoLink>()
             : await IndustryLinksForCurrentUser()
@@ -81,12 +92,29 @@ public class IndustryController : Controller
                 .Where(link => link.Category == selectedCategory)
                 .OrderByDescending(link => link.Id)
                 .ToListAsync();
+        var products = selectedCategory == null
+            ? new List<Product>()
+            : await ProductDataScope.Products(_db, user)
+                .AsNoTracking()
+                .Where(product => product.Category == selectedCategory)
+                .OrderByDescending(product => product.Id)
+                .ToListAsync();
+        var services = selectedCategory == null
+            ? new List<PortfolioService>()
+            : await ProductDataScope.Services(_db, user)
+                .AsNoTracking()
+                .Where(service => service.Category == selectedCategory)
+                .OrderByDescending(service => service.Id)
+                .ToListAsync();
 
         return new IndustryPageViewModel
         {
             Input = input,
+            Categories = categories,
             SelectedCategory = selectedCategory,
-            DemoLinks = demoLinks
+            DemoLinks = demoLinks,
+            Products = products,
+            Services = services
         };
     }
 
@@ -110,9 +138,21 @@ public class IndustryController : Controller
         ViewData["CanCreateIndustry"] = HasPermission("Create");
     }
 
-    private static string? ResolveCategory(string? category) =>
+    private async Task<IReadOnlyList<string>> GetIndustryCategoriesAsync()
+    {
+        var productCategories = await ProductLookupHelper.GetDynamicCategoriesAsync(
+            _db,
+            PermissionChecker.GetCurrentUser(_db, User));
+        return IndustryCategories.All
+            .Concat(productCategories)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(category => category, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string? ResolveCategory(string? category, IReadOnlyList<string> categories) =>
         string.IsNullOrWhiteSpace(category)
             ? null
-            : IndustryCategories.All.FirstOrDefault(value =>
+            : categories.FirstOrDefault(value =>
                 string.Equals(value, category.Trim(), StringComparison.OrdinalIgnoreCase));
 }

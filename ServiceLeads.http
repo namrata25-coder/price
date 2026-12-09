@@ -1,0 +1,30 @@
+@baseUrl = http://localhost:5000
+@accessToken = replace-with-a-valid-token
+@serviceId = 1
+
+### Create a service lead
+POST {{baseUrl}}/api/v1/app/services/leads
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "serviceId": {{serviceId}},
+  "leadName": "Asha Mehta",
+  "companyName": "Example Studio",
+  "mobileNumber": "+91 98765 43210",
+  "email": "asha@example.com",
+  "address": "12 Market Road",
+  "city": "Pune",
+  "state": "Maharashtra",
+  "country": "India",
+  "source": "Website",
+  "leadStatus": "New",
+  "assignedTo": "Sales Executive",
+  "remarks": "Interested in the selected service.",
+  "serviceType": "Web",
+  "techStack": ["React", ".NET Core"],
+  "platforms": ["Website"],
+  "pricingRange": "Custom Quote",
+  "deliveryTime": "2-3 Months",
+  "taxId": null
+}

@@ -216,9 +216,15 @@ public class ProductController : Controller
             await _db.SaveChangesAsync();
         }
 
-        var ownsProduct = ProductDataScope.CanModify(CurrentUser(), product.AdminId);
+        var currentUser = CurrentUser();
+        var ownsProduct = ProductDataScope.CanModify(currentUser, product.AdminId);
         ViewData["CanEditProduct"] = ownsProduct && HasPermission("Edit");
         ViewData["CanDeleteProduct"] = ownsProduct && HasPermission("Delete");
+        ViewData["CanCreateLead"] =
+            PermissionChecker.IsAdmin(User, currentUser) ||
+            PermissionChecker.IsSuperAdmin(User, currentUser) ||
+            PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "Create") ||
+            PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Create");
         ViewData["ShareUrl"] = BuildShareUrl(product);
         ViewData["ShowQuickShare"] = TempData["ShowQuickShare"] is true;
 

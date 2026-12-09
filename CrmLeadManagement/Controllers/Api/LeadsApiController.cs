@@ -150,6 +150,52 @@ public class LeadsApiController : ControllerBase
         return Ok(stats);
     }
 
+    // ===================== COMPANY CATEGORY / SUB-CATEGORY =====================
+
+    // GET /api/leads/company-categories
+    // Returns every company category with its sub-categories (for the Add Lead form dropdowns).
+    [HttpGet("company-categories")]
+    public IActionResult GetCompanyCategories()
+    {
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        var map = CompanyCategoryService.GetMap(_db, User, currentUser);
+        return Ok(map.Select(kv => new { category = kv.Key, subCategories = kv.Value }).ToList());
+    }
+
+    // GET /api/leads/company-subcategories?category=Restaurant
+    [HttpGet("company-subcategories")]
+    public IActionResult GetCompanySubCategories([FromQuery] string? category)
+    {
+        if (string.IsNullOrWhiteSpace(category))
+            return BadRequest(new ApiError { Message = "category query parameter is required." });
+
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        var subs = CompanyCategoryService.GetSubCategories(_db, User, currentUser, category);
+        return Ok(new { category = category.Trim(), subCategories = subs });
+    }
+
+    // POST /api/leads/company-subcategories   body: { "categoryName": "...", "subCategoryName": "..." }
+    [HttpPost("company-subcategories")]
+    public async Task<IActionResult> AddCompanySubCategory([FromBody] AddCompanySubCategoryApiRequest request)
+    {
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        var (error, subName, subs) = await CompanyCategoryService.AddSubCategoryAsync(
+            _db, User, currentUser, request?.CategoryName, request?.SubCategoryName);
+        if (error is not null)
+            return BadRequest(new ApiError { Message = error });
+
+        return Ok(new
+        {
+            success = true,
+            message = "Sub-category saved successfully",
+            categoryName = (request?.CategoryName ?? "").Trim(),
+            subCategoryName = subName,
+            subCategories = subs
+        });
+    }
+
+    public record AddCompanySubCategoryApiRequest(string? CategoryName, string? SubCategoryName);
+
     // GET /api/leads/{id}
     [HttpGet("{id}")]
     public ActionResult<Lead> GetById(string id)

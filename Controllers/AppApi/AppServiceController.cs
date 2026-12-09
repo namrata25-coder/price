@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Models.Dtos.App;
 using CrmLeadManagement.Security;
@@ -94,6 +96,142 @@ public class AppServiceController : ControllerBase
         return Ok(AppApiResponse<AppServiceDto>.Ok(ToDto(service), "Service retrieved successfully."));
     }
 
+    /// <summary>
+    /// POST /api/v1/app/services/leads
+    /// Creates a lead associated with a service selected by serviceId in the JSON body.
+    /// </summary>
+    [HttpPost("leads")]
+    [ProducesResponseType(typeof(AppApiResponse<Lead>), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(AppApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(AppApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(AppApiErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> CreateServiceLead(
+        [FromBody] AppServiceLeadInputDto? input,
+        [FromServices] ISubscriptionLimitService limitService,
+        CancellationToken cancellationToken)
+    {
+        var currentUser = CurrentUser();
+        if (!CanCreateLead(currentUser))
+            return Forbidden("You do not have permission to create leads.");
+        if (input == null)
+            return BadRequest(AppApiErrorResponse.Fail("Request body is required."));
+        if (!ModelState.IsValid)
+            return ValidationFailure();
+        if (string.IsNullOrWhiteSpace(input.LeadName) ||
+            string.IsNullOrWhiteSpace(input.CompanyName) ||
+            string.IsNullOrWhiteSpace(input.MobileNumber) ||
+            string.IsNullOrWhiteSpace(input.Email))
+        {
+            return BadRequest(AppApiErrorResponse.Fail(
+                "ServiceId, LeadName, CompanyName, MobileNumber and Email are required."));
+        }
+
+        var service = await ServicesForCurrentUser()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == input.ServiceId, cancellationToken);
+        if (service == null)
+            return NotFound(AppApiErrorResponse.Fail($"Service '{input.ServiceId}' not found."));
+
+        var tenantId = currentUser?.GetEffectiveAdminId();
+        if (tenantId is > 0)
+        {
+            var (allowed, reason, current, maximum) = await limitService.CanAddLeadAsync(tenantId.Value);
+            if (!allowed)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    AppApiErrorResponse.Fail(reason, new { current, max = maximum }));
+            }
+        }
+
+        var serviceType = input.ServiceType?.Trim();
+        if (!string.IsNullOrWhiteSpace(serviceType) &&
+            !string.Equals(serviceType, "Web", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(serviceType, "App", StringComparison.OrdinalIgnoreCase)) &&
+            !string.Equals(serviceType, "both", StringComparison.OrdinalIgnoreCase)) ;
+            
+        {
+            return BadRequest(AppApiErrorResponse.Fail("ServiceType must be either 'Web' or 'App'."));
+        }
+
+        TaxMaster? selectedTax = null;
+        if (input.TaxId is > 0)
+        {
+            var taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser);
+            selectedTax = taxes.FirstOrDefault(tax => tax.Id == input.TaxId.Value);
+            if (selectedTax == null)
+                return BadRequest(AppApiErrorResponse.Fail("Select an active tax available to your company."));
+        }
+
+        var taxRate = selectedTax?.TaxRate ?? 0m;
+        var taxAmount = ProductLookupHelper.ComputeTaxAmount(service.Price, taxRate);
+        var serviceDetailsJson = JsonSerializer.Serialize(new
+        {
+            service.Id,
+            service.ProjectName,
+            service.Category,
+            Type = string.IsNullOrWhiteSpace(serviceType) ? service.Type : serviceType,
+            service.Description,
+            service.Features,
+            service.Price,
+            service.DemoLink,
+            service.ImagePath,
+            TechStack = string.Join(", ", (input.TechStack ?? new()).Where(value => !string.IsNullOrWhiteSpace(value))),
+            Platforms = string.Join(", ", (input.Platforms ?? new()).Where(value => !string.IsNullOrWhiteSpace(value))),
+            PricingRange = string.IsNullOrWhiteSpace(input.PricingRange) ? service.PricingRange : input.PricingRange.Trim(),
+            DeliveryTime = string.IsNullOrWhiteSpace(input.DeliveryTime) ? service.DeliveryTime : input.DeliveryTime.Trim(),
+            SelectedTaxId = selectedTax?.Id,
+            TaxName = selectedTax?.TaxName ?? "No Tax",
+            TaxType = selectedTax?.TaxType ?? "",
+            TaxRate = taxRate,
+            TaxAmount = taxAmount,
+            TotalPrice = service.Price + taxAmount
+        });
+
+        var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var lead = new Lead
+        {
+            LeadId = LeadStore.NextId(),
+            LeadName = input.LeadName.Trim(),
+            CompanyName = input.CompanyName.Trim(),
+            MobileNumber = input.MobileNumber.Trim(),
+            Email = input.Email.Trim(),
+            Designation = input.Designation?.Trim(),
+            Address = input.Address?.Trim(),
+            City = input.City?.Trim(),
+            State = input.State?.Trim(),
+            Country = input.Country?.Trim(),
+            Location = string.Join(", ", new[] { input.Address, input.City, input.State, input.Country }
+                .Where(value => !string.IsNullOrWhiteSpace(value))),
+            Source = input.Source?.Trim(),
+            LeadStatus = input.LeadStatus?.Trim(),
+            AssignedTo = input.AssignedTo?.Trim(),
+            Priority = string.IsNullOrWhiteSpace(input.Priority) ? "Medium" : input.Priority.Trim(),
+            FollowUpDate = input.FollowUpDate?.Trim(),
+            Remarks = input.Remarks?.Trim(),
+            CreatedDate = today,
+            AssignedDate = today,
+            ServiceId = service.Id,
+            ServiceDetailsJson = serviceDetailsJson,
+            AdminId = tenantId,
+            AdminCode = currentUser?.AdminCode
+        };
+        _db.Leads.Add(lead);
+
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+        {
+            _db.Entry(lead).State = EntityState.Detached;
+            _logger.LogError(ex, "App API: failed to create service lead for service {ServiceId}", service.Id);
+            return SaveFailure("Service lead could not be saved. Please try again or contact support.");
+        }
+
+        return StatusCode(StatusCodes.Status201Created,
+            AppApiResponse<Lead>.Ok(lead, "Service lead created successfully."));
+    }
+
     /// <summary>POST /api/v1/app/services (multipart/form-data with image upload)</summary>
     [HttpPost]
     [Consumes("multipart/form-data")]
@@ -147,16 +285,16 @@ public class AppServiceController : ControllerBase
         if (input == null) return BadRequest(AppApiErrorResponse.Fail("Request body is required."));
 
         NormalizeInputDemoLink(input);
-        var model = new PortfolioServiceInputModel
+        var model = new AppServiceValidationModel
         {
             ProjectName = input.ProjectName ?? "",
             Type = input.Type ?? "",
             Description = input.Description ?? "",
             Features = input.Features ?? "",
-            Price = input.Price ?? 0m,
+            Price = input.Price,
             DemoLink = input.DemoLink
         };
-        if (!TryValidateModel(model)) return ValidationFailure();
+        if (!TryValidateModel(model) || model.Price is null) return ValidationFailure();
 
         var file = PortfolioImageHelper.PickFile(input.Image, input.File, Request);
         var imageError = PortfolioImageHelper.ValidateImage(file);
@@ -175,7 +313,9 @@ public class AppServiceController : ControllerBase
             Type = model.Type.Trim(),
             Description = model.Description.Trim(),
             Features = CleanFeatures(model.Features),
-            Price = model.Price,
+            Price = model.Price.Value,
+            PricingRange = CleanOptional(input.PricingRange),
+            DeliveryTime = CleanOptional(input.DeliveryTime),
             DemoLink = string.IsNullOrWhiteSpace(model.DemoLink) ? null : model.DemoLink.Trim(),
             ImagePath = imagePath
         };
@@ -227,6 +367,10 @@ public class AppServiceController : ControllerBase
             service.Features = CleanFeatures(input.Features);
         if (input.Price.HasValue && input.Price.Value >= 0)
             service.Price = input.Price.Value;
+        if (input.PricingRange != null)
+            service.PricingRange = CleanOptional(input.PricingRange);
+        if (input.DeliveryTime != null)
+            service.DeliveryTime = CleanOptional(input.DeliveryTime);
         if (input.DemoLink != null)
             service.DemoLink = string.IsNullOrWhiteSpace(input.DemoLink) ? null : input.DemoLink.Trim();
 
@@ -262,6 +406,12 @@ public class AppServiceController : ControllerBase
 
     private bool CanPerform(string action) =>
         PermissionChecker.CanPerformAction(_db, User, "Product", action);
+
+    private bool CanCreateLead(UserRoleEntry? currentUser) =>
+        PermissionChecker.IsAdmin(User, currentUser) ||
+        PermissionChecker.IsSuperAdmin(User, currentUser) ||
+        PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "Create") ||
+        PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Create");
 
     private IQueryable<PortfolioService> ServicesForCurrentUser() =>
         ProductDataScope.Services(_db, CurrentUser());
@@ -309,6 +459,9 @@ public class AppServiceController : ControllerBase
     private static string CleanFeatures(string features) =>
         string.Join("\n", SplitFeatures(features));
 
+    private static string? CleanOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private static List<string> SplitFeatures(string? features) =>
         (features ?? "")
             .Split('\n')
@@ -327,10 +480,51 @@ public class AppServiceController : ControllerBase
         Features = service.Features,
         FeatureList = SplitFeatures(service.Features),
         Price = service.Price,
+        PricingRange = service.PricingRange,
+        DeliveryTime = service.DeliveryTime,
         DemoLink = service.DemoLink,
         ImagePath = service.ImagePath,
         ImageUrl = PortfolioImageHelper.ToImageUrl(Request, service.ImagePath)
     };
+
+    private sealed class AppServiceValidationModel : IValidatableObject
+    {
+        [Required(ErrorMessage = "Project name is required.")]
+        [StringLength(200)]
+        public string ProjectName { get; init; } = "";
+
+        [Required(ErrorMessage = "Select a service type.")]
+        [RegularExpression("^(Web|App)$", ErrorMessage = "Select Web or App.")]
+        public string Type { get; init; } = "";
+
+        [Required(ErrorMessage = "Description is required.")]
+        [StringLength(4000)]
+        public string Description { get; init; } = "";
+
+        [Required(ErrorMessage = "At least one feature is required.")]
+        [StringLength(4000)]
+        public string Features { get; init; } = "";
+
+        [Required(ErrorMessage = "Price is required.")]
+        [Range(typeof(decimal), "0", "9999999999999999.99", ErrorMessage = "Price must be 0 or more.")]
+        public decimal? Price { get; init; }
+
+        [StringLength(2048)]
+        public string? DemoLink { get; init; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (!string.IsNullOrWhiteSpace(DemoLink) &&
+                (!Uri.TryCreate(DemoLink, UriKind.Absolute, out var uri) ||
+                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                 !uri.Host.Contains('.')))
+            {
+                yield return new ValidationResult(
+                    "Enter a valid demo URL, e.g. www.example.com/demo",
+                    new[] { nameof(DemoLink) });
+            }
+        }
+    }
 }
 
 public class AppServiceInputModel
@@ -341,6 +535,10 @@ public class AppServiceInputModel
     public string? Description { get; set; }
     public string? Features { get; set; }
     public decimal? Price { get; set; }
+    [StringLength(100)]
+    public string? PricingRange { get; set; }
+    [StringLength(100)]
+    public string? DeliveryTime { get; set; }
     public string? DemoLink { get; set; }
     public string? ImagePath { get; set; }
     public IFormFile? Image { get; set; }
@@ -357,6 +555,8 @@ public class AppServiceDto
     public string Features { get; set; } = "";
     public List<string> FeatureList { get; set; } = new();
     public decimal Price { get; set; }
+    public string? PricingRange { get; set; }
+    public string? DeliveryTime { get; set; }
     public string? DemoLink { get; set; }
     public string? ImagePath { get; set; }
     public string? ImageUrl { get; set; }
