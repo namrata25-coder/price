@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using CrmLeadManagement.Models;
 using CrmLeadManagement.Models.Dtos.App;
 using CrmLeadManagement.Security;
@@ -37,22 +36,13 @@ public class AppCompanySubCategoriesController : ControllerBase
         _logger = logger;
     }
 
-    public sealed record AppCompanySubCategoryGroupDto(
-        [property: JsonPropertyName("category")] string Category,
-        [property: JsonPropertyName("subCategories")] List<string> SubCategories);
-
-    public sealed record AppAddCompanySubCategoryRequest(string? CategoryName, string? SubCategoryName);
-
-    public sealed record AppAddCompanySubCategoryResultDto(
-        [property: JsonPropertyName("categoryName")] string CategoryName,
-        [property: JsonPropertyName("subCategoryName")] string SubCategoryName,
-        [property: JsonPropertyName("subCategories")] List<string> SubCategories);
-
     /// <summary>
     /// GET /api/v1/app/company-subcategories
     /// GET /api/v1/app/company-subcategories?category=Restaurant
     /// </summary>
     [HttpGet]
+    [ProducesResponseType(typeof(AppApiResponse<List<CompanySubCategoryGroupDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(AppApiErrorResponse), StatusCodes.Status404NotFound)]
     public IActionResult Get([FromQuery] string? category)
     {
         try
@@ -66,13 +56,15 @@ public class AppCompanySubCategoriesController : ControllerBase
                 if (key is null)
                     return NotFound(AppApiErrorResponse.Fail($"Company category '{category.Trim()}' not found."));
 
-                return Ok(AppApiResponse<AppCompanySubCategoryGroupDto>.Ok(
-                    new AppCompanySubCategoryGroupDto(key, map[key]),
+                return Ok(AppApiResponse<CompanySubCategoryGroupDto>.Ok(
+                    new CompanySubCategoryGroupDto { Category = key, SubCategories = map[key] },
                     "Sub-categories retrieved successfully."));
             }
 
-            var groups = map.Select(kv => new AppCompanySubCategoryGroupDto(kv.Key, kv.Value)).ToList();
-            return Ok(AppApiResponse<List<AppCompanySubCategoryGroupDto>>.Ok(
+            var groups = map
+                .Select(kv => new CompanySubCategoryGroupDto { Category = kv.Key, SubCategories = kv.Value })
+                .ToList();
+            return Ok(AppApiResponse<List<CompanySubCategoryGroupDto>>.Ok(
                 groups,
                 "Company categories retrieved successfully."));
         }
@@ -89,7 +81,10 @@ public class AppCompanySubCategoriesController : ControllerBase
     /// body: { "categoryName": "Restaurant", "subCategoryName": "Cafe" }
     /// </summary>
     [HttpPost]
-    public async Task<IActionResult> Add([FromBody] AppAddCompanySubCategoryRequest? request)
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(AppApiResponse<AddCompanySubCategoryResultDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(AppApiErrorResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Add([FromBody] AddCompanySubCategoryRequest? request)
     {
         try
         {
@@ -105,8 +100,8 @@ public class AppCompanySubCategoriesController : ControllerBase
                 string.Equals(k, (request?.CategoryName ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
                 ?? (request?.CategoryName ?? "").Trim();
 
-            return Ok(AppApiResponse<AppAddCompanySubCategoryResultDto>.Ok(
-                new AppAddCompanySubCategoryResultDto(categoryName, subName, subs),
+            return Ok(AppApiResponse<AddCompanySubCategoryResultDto>.Ok(
+                new AddCompanySubCategoryResultDto { CategoryName = categoryName, SubCategoryName = subName, SubCategories = subs },
                 "Sub-category saved successfully."));
         }
         catch (Exception ex)

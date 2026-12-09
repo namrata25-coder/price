@@ -325,7 +325,8 @@ builder.Services.AddSwaggerGen(options =>
         }
     });
 
-    options.CustomSchemaIds(type => type.FullName);
+    // FullName of a nested type contains '+', which Swagger UI cannot resolve in $ref pointers.
+    options.CustomSchemaIds(type => type.FullName?.Replace("+", "."));
     options.ResolveConflictingActions(apiDescriptions => apiDescriptions.First());
     options.OperationFilter<CrmLeadManagement.Services.AppServiceRequestMediaTypesOperationFilter>();
 

@@ -176,7 +176,8 @@ public class LeadsApiController : ControllerBase
 
     // POST /api/leads/company-subcategories   body: { "categoryName": "...", "subCategoryName": "..." }
     [HttpPost("company-subcategories")]
-    public async Task<IActionResult> AddCompanySubCategory([FromBody] AddCompanySubCategoryApiRequest request)
+    [Consumes("application/json")]
+    public async Task<IActionResult> AddCompanySubCategory([FromBody] CrmLeadManagement.Models.Dtos.App.AddCompanySubCategoryRequest request)
     {
         var currentUser = PermissionChecker.GetCurrentUser(_db, User);
         var (error, subName, subs) = await CompanyCategoryService.AddSubCategoryAsync(
@@ -193,8 +194,6 @@ public class LeadsApiController : ControllerBase
             subCategories = subs
         });
     }
-
-    public record AddCompanySubCategoryApiRequest(string? CategoryName, string? SubCategoryName);
 
     // GET /api/leads/{id}
     [HttpGet("{id}")]
