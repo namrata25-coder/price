@@ -27,6 +27,7 @@
         </div>
         <div class="modal-box-body">
             <form id="leadForm" class="@(enableProductPurchaseDetails ? "lead-list-form" : "")" method="post" asp-controller="Lead" asp-action="Save"
+                  enctype="multipart/form-data"
                   data-purchase-items-url="@Url.Action("PurchaseItems", "Lead")">
                 <input type="hidden" name="Input.LeadId" value="" />
                 <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
@@ -230,6 +231,13 @@
                         <span id="purchaseItemError" role="status" aria-live="polite" style="color:var(--danger-600,#b42318);"></span>
                     </div>
                 </div>
+
+                @await Html.PartialAsync("_LeadImageField", new ViewDataDictionary(ViewData)
+                {
+                    ["LeadImageFieldPrefix"] = "leadImg",
+                    ["LeadImageInputName"] = "leadImage",
+                    ["LeadImageRemoveInputName"] = "removeLeadImage"
+                })
 
                 <div class="form-actions">
                     <button type="button" class="btn btn-outline" onclick="closeModal('addLeadModal')">Cancel</button>

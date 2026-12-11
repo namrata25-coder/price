@@ -88,9 +88,7 @@ public class SubscriptionApiController : ControllerBase
     public async Task<IActionResult> CreateOrder([FromBody] CreateOrderRequest request)
     {
         if (request.PlanId <= 0)
-        {
             return BadRequest(new { success = false, message = "Plan ID is required." });
-        }
 
         var (adminId, error) = ResolveCompanyAdmin(request.AdminId);
         if (error != null) return error;

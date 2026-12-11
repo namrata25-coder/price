@@ -419,7 +419,8 @@
             $"purchaseExpectedDeliveryDate:'{Esc(l.PurchaseExpectedDeliveryDate)}'," +
             $"purchaseProductAdditionalRequirements:'{Esc(l.PurchaseProductAdditionalRequirements)}'," +
             $"purchaseAdditionalRequirements:'{Esc(l.PurchaseAdditionalRequirements)}'," +
-            $"customRequirements:'{Esc(l.CustomRequirements)}'" +
+            $"customRequirements:'{Esc(l.CustomRequirements)}'," +
+            $"images:[{string.Join(",", l.Images.Select(img => $"{{id:{img.Id},imagePath:'{Esc(img.ImagePath)}',fileName:'{Esc(img.FileName)}'}}"))}]" +
         "}";
     }
 }

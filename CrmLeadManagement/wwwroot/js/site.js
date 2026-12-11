@@ -832,6 +832,7 @@ function openAddLeadModal() {
   );
   setPurchaseError('');
   setLeadFormField('Input.LeadId', '');
+  resetLeadImageField('leadImg');
   setLeadFormField('Input.CompanyCategory', '');
   populateCompanySubCategories('', '');
   document.getElementById('leadModalTitle').innerText = 'Add New Lead';
@@ -857,6 +858,10 @@ function openEditLeadModal(lead) {
   }
   setLocationStatus('leadLocationStatus', 'Saved location', '#64748b');
   setLeadFormField('Input.LeadId', lead.leadId);
+  resetLeadImageField('leadImg');
+  if (Array.isArray(lead.images) && lead.images.length > 0 && lead.images[0].imagePath) {
+    setExistingLeadImage('leadImg', lead.images[0].imagePath, lead.images[0].fileName || 'Saved image');
+  }
   setLeadFormField('Input.LeadName', lead.leadName);
   setLeadFormField('Input.CompanyName', lead.companyName);
   const categorySelect = document.getElementById('leadCompanyCategory');
@@ -958,6 +963,22 @@ async function submitNewLeadToApi(event) {
     if (!response.ok) {
       const errorBody = await response.json().catch(() => null);
       throw new Error(errorBody?.message || errorBody?.title || `Unable to save lead (${response.status}).`);
+    }
+
+    const createdLead = await response.json().catch(() => null);
+    const imageInput = document.getElementById('leadImg_fileInput');
+    if (imageInput && imageInput.files && imageInput.files.length > 0 && createdLead && createdLead.leadId) {
+      const imgData = new FormData();
+      imgData.append('images', imageInput.files[0]);
+      const imgRes = await fetch(`/api/leads/${encodeURIComponent(createdLead.leadId)}/images`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: imgData
+      });
+      if (!imgRes.ok) {
+        const imgErr = await imgRes.json().catch(() => null);
+        throw new Error(imgErr?.message || `Lead saved, but image upload failed (${imgRes.status}).`);
+      }
     }
 
     window.location.reload();
@@ -1541,4 +1562,256 @@ function toggleSidebarGroup(btn) {
   if (!group) return;
   const isOpen = group.classList.toggle('open');
   btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
+// ===== Lead Image: Camera Capture + Upload Image (shared across all Add/Edit Lead forms) =====
+const LEAD_IMAGE_ALLOWED_EXTS = ['jpg', 'jpeg', 'png', 'webp'];
+const LEAD_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+let leadCameraStream = null;
+let leadCameraTargetPrefix = null;
+let leadCameraCapturedBlob = null;
+const leadImageObjectUrls = {};
+
+function validateLeadImageFile(file) {
+  if (!file) return null;
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (!LEAD_IMAGE_ALLOWED_EXTS.includes(ext)) {
+    return 'Unsupported file type. Allowed formats: JPG, JPEG, PNG, WEBP.';
+  }
+  if (file.size <= 0) {
+    return 'Selected image file is empty.';
+  }
+  if (file.size > LEAD_IMAGE_MAX_BYTES) {
+    return 'Image size must be 5 MB or less.';
+  }
+  return null;
+}
+
+function setLeadImageError(prefix, message) {
+  const errEl = document.getElementById(prefix + '_error');
+  if (!errEl) return;
+  if (message) {
+    errEl.textContent = message;
+    errEl.style.display = 'block';
+  } else {
+    errEl.textContent = '';
+    errEl.style.display = 'none';
+  }
+}
+
+function showLeadImagePreview(prefix, src, fileName, metaText) {
+  const wrap = document.getElementById(prefix + '_previewWrap');
+  const img = document.getElementById(prefix + '_previewImg');
+  const nameEl = document.getElementById(prefix + '_fileName');
+  const metaEl = document.getElementById(prefix + '_fileMeta');
+  const removeBtn = document.getElementById(prefix + '_removeBtn');
+  if (img) img.src = src;
+  if (nameEl) nameEl.textContent = fileName || 'Lead Image';
+  if (metaEl) metaEl.textContent = metaText || '';
+  if (wrap) wrap.style.display = 'flex';
+  if (removeBtn) removeBtn.style.display = 'inline-flex';
+}
+
+function resetLeadImageField(prefix) {
+  const widget = document.getElementById(prefix + '_widget');
+  const fileInput = document.getElementById(prefix + '_fileInput');
+  const removeFlag = document.getElementById(prefix + '_removeFlag');
+  const wrap = document.getElementById(prefix + '_previewWrap');
+  const img = document.getElementById(prefix + '_previewImg');
+  const removeBtn = document.getElementById(prefix + '_removeBtn');
+  if (leadImageObjectUrls[prefix]) {
+    URL.revokeObjectURL(leadImageObjectUrls[prefix]);
+    delete leadImageObjectUrls[prefix];
+  }
+  if (widget) delete widget.dataset.hasExisting;
+  if (fileInput) fileInput.value = '';
+  if (removeFlag) removeFlag.value = 'false';
+  if (img) img.removeAttribute('src');
+  if (wrap) wrap.style.display = 'none';
+  if (removeBtn) removeBtn.style.display = 'none';
+  setLeadImageError(prefix, '');
+}
+
+function setExistingLeadImage(prefix, imagePath, fileName) {
+  const widget = document.getElementById(prefix + '_widget');
+  const removeFlag = document.getElementById(prefix + '_removeFlag');
+  if (widget) widget.dataset.hasExisting = 'true';
+  if (removeFlag) removeFlag.value = 'false';
+  setLeadImageError(prefix, '');
+  showLeadImagePreview(prefix, imagePath, fileName || 'Saved Lead Image', 'Existing image (keep, replace, or remove)');
+}
+
+function handleLeadImageFileSelect(prefix, input) {
+  setLeadImageError(prefix, '');
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+
+  const error = validateLeadImageFile(file);
+  if (error) {
+    input.value = '';
+    setLeadImageError(prefix, error);
+    return;
+  }
+
+  if (leadImageObjectUrls[prefix]) {
+    URL.revokeObjectURL(leadImageObjectUrls[prefix]);
+  }
+  const url = URL.createObjectURL(file);
+  leadImageObjectUrls[prefix] = url;
+  const removeFlag = document.getElementById(prefix + '_removeFlag');
+  if (removeFlag) removeFlag.value = 'false';
+  const kb = Math.max(1, Math.round(file.size / 1024));
+  showLeadImagePreview(prefix, url, file.name, `${kb} KB • Ready to save`);
+}
+
+function removeLeadImageSelection(prefix) {
+  const widget = document.getElementById(prefix + '_widget');
+  const fileInput = document.getElementById(prefix + '_fileInput');
+  const removeFlag = document.getElementById(prefix + '_removeFlag');
+  const wrap = document.getElementById(prefix + '_previewWrap');
+  const img = document.getElementById(prefix + '_previewImg');
+  const removeBtn = document.getElementById(prefix + '_removeBtn');
+
+  if (leadImageObjectUrls[prefix]) {
+    URL.revokeObjectURL(leadImageObjectUrls[prefix]);
+    delete leadImageObjectUrls[prefix];
+  }
+  if (fileInput) fileInput.value = '';
+  if (img) img.removeAttribute('src');
+  if (wrap) wrap.style.display = 'none';
+  if (removeBtn) removeBtn.style.display = 'none';
+  if (removeFlag) {
+    removeFlag.value = (widget && widget.dataset.hasExisting === 'true') ? 'true' : 'false';
+  }
+  setLeadImageError(prefix, '');
+}
+
+function stopLeadCameraStream() {
+  if (leadCameraStream) {
+    leadCameraStream.getTracks().forEach(t => t.stop());
+    leadCameraStream = null;
+  }
+  const video = document.getElementById('leadCameraVideo');
+  if (video) video.srcObject = null;
+}
+
+async function openLeadCamera(prefix) {
+  leadCameraTargetPrefix = prefix;
+  leadCameraCapturedBlob = null;
+  const modal = document.getElementById('leadCameraModal');
+  const errEl = document.getElementById('leadCameraError');
+  const video = document.getElementById('leadCameraVideo');
+  const img = document.getElementById('leadCameraCapturedImg');
+  const captureBtn = document.getElementById('leadCameraCaptureBtn');
+  const retakeBtn = document.getElementById('leadCameraRetakeBtn');
+  const useBtn = document.getElementById('leadCameraUseBtn');
+
+  if (!modal) return;
+  if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+  if (video) video.style.display = 'block';
+  if (img) { img.style.display = 'none'; img.removeAttribute('src'); }
+  if (captureBtn) { captureBtn.style.display = 'inline-flex'; captureBtn.disabled = true; }
+  if (retakeBtn) retakeBtn.style.display = 'none';
+  if (useBtn) useBtn.style.display = 'none';
+  modal.classList.add('show');
+  modal.style.display = 'flex';
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (errEl) {
+      errEl.textContent = 'Camera is not supported in this browser or context (HTTPS required). Please use Upload Image instead.';
+      errEl.style.display = 'block';
+    }
+    if (video) video.style.display = 'none';
+    return;
+  }
+
+  try {
+    stopLeadCameraStream();
+    try {
+      leadCameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      });
+    } catch (_) {
+      leadCameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
+    if (video) {
+      video.srcObject = leadCameraStream;
+      await video.play().catch(() => {});
+    }
+    if (captureBtn) captureBtn.disabled = false;
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent = 'Unable to access camera. Please allow camera permission or use Upload Image.';
+      errEl.style.display = 'block';
+    }
+    if (video) video.style.display = 'none';
+  }
+}
+
+function closeLeadCameraModal() {
+  stopLeadCameraStream();
+  leadCameraCapturedBlob = null;
+  const modal = document.getElementById('leadCameraModal');
+  if (modal) {
+    modal.classList.remove('show');
+    modal.style.display = 'none';
+  }
+}
+
+function captureLeadCameraPhoto() {
+  const video = document.getElementById('leadCameraVideo');
+  const canvas = document.getElementById('leadCameraCanvas');
+  const img = document.getElementById('leadCameraCapturedImg');
+  const captureBtn = document.getElementById('leadCameraCaptureBtn');
+  const retakeBtn = document.getElementById('leadCameraRetakeBtn');
+  const useBtn = document.getElementById('leadCameraUseBtn');
+  if (!video || !canvas || !video.videoWidth) return;
+
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  canvas.toBlob(function (blob) {
+    if (!blob) return;
+    leadCameraCapturedBlob = blob;
+    if (img) {
+      img.src = URL.createObjectURL(blob);
+      img.style.display = 'block';
+    }
+    video.style.display = 'none';
+    if (captureBtn) captureBtn.style.display = 'none';
+    if (retakeBtn) retakeBtn.style.display = 'inline-flex';
+    if (useBtn) useBtn.style.display = 'inline-flex';
+  }, 'image/jpeg', 0.92);
+}
+
+function retakeLeadCameraPhoto() {
+  leadCameraCapturedBlob = null;
+  const video = document.getElementById('leadCameraVideo');
+  const img = document.getElementById('leadCameraCapturedImg');
+  const captureBtn = document.getElementById('leadCameraCaptureBtn');
+  const retakeBtn = document.getElementById('leadCameraRetakeBtn');
+  const useBtn = document.getElementById('leadCameraUseBtn');
+  if (img) { img.style.display = 'none'; img.removeAttribute('src'); }
+  if (video) video.style.display = 'block';
+  if (captureBtn) captureBtn.style.display = 'inline-flex';
+  if (retakeBtn) retakeBtn.style.display = 'none';
+  if (useBtn) useBtn.style.display = 'none';
+}
+
+function useLeadCameraPhoto() {
+  if (!leadCameraCapturedBlob || !leadCameraTargetPrefix) return;
+  const prefix = leadCameraTargetPrefix;
+  const fileName = `lead-camera-${Date.now()}.jpg`;
+  const file = new File([leadCameraCapturedBlob], fileName, { type: 'image/jpeg' });
+  const fileInput = document.getElementById(prefix + '_fileInput');
+  if (fileInput) {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    fileInput.files = dt.files;
+    handleLeadImageFileSelect(prefix, fileInput);
+  }
+  closeLeadCameraModal();
 }

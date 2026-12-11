@@ -123,6 +123,37 @@
     }
 </div>
 
+@if (lead.Images.Count > 0)
+{
+    <div class="panel" style="margin-bottom:22px;">
+        <div class="panel-header">
+            <div>
+                <h2>Lead Images</h2>
+                <div class="hint">@lead.Images.Count uploaded photo(s)</div>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div style="display:flex;flex-wrap:wrap;gap:14px;">
+                @foreach (var img in lead.Images)
+                {
+                    <a href="@img.ImagePath" target="_blank" rel="noopener noreferrer"
+                       style="display:flex;flex-direction:column;width:160px;text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;">
+                        <img src="@img.ImagePath" alt="@(string.IsNullOrWhiteSpace(img.FileName) ? "Lead image" : img.FileName)"
+                             style="width:100%;height:120px;object-fit:cover;background:#f8fafc;" />
+                        <div style="padding:8px 10px;font-size:12px;">
+                            <div style="font-weight:600;color:var(--ink-900);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">@(string.IsNullOrWhiteSpace(img.FileName) ? "Lead Photo" : img.FileName)</div>
+                            @if (!string.IsNullOrWhiteSpace(img.UploadedAt))
+                            {
+                                <div style="color:var(--ink-500);font-size:11px;margin-top:2px;">@img.UploadedAt</div>
+                            }
+                        </div>
+                    </a>
+                }
+            </div>
+        </div>
+    </div>
+}
+
 @if (!string.IsNullOrWhiteSpace(lead.PurchaseType))
 {
     <div class="panel" style="margin-bottom:22px;">

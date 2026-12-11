@@ -39,7 +39,7 @@
 
 <div class="panel">
     <div class="panel-body">
-        <form asp-controller="Lead" asp-action="ServiceCreate" method="post">
+        <form asp-controller="Lead" asp-action="ServiceCreate" method="post" enctype="multipart/form-data">
             @Html.AntiForgeryToken()
             <input asp-for="Input.ServiceId" type="hidden" />
             <input asp-for="Input.Location" type="hidden" id="serviceLeadLocationInput" />
@@ -196,6 +196,13 @@
                     <div class="service-lead-value" id="serviceLeadTotalPrice" style="border-color:#a7f3d0;background:#ecfdf5;color:#047857;font-weight:700;">—</div>
                 </div>
             </div>
+
+            @await Html.PartialAsync("_LeadImageField", new ViewDataDictionary(ViewData)
+            {
+                ["LeadImageFieldPrefix"] = "svcLeadImg",
+                ["LeadImageInputName"] = "leadImage",
+                ["LeadImageRemoveInputName"] = "removeLeadImage"
+            })
 
             <div class="form-actions">
                 <a asp-controller="Service" asp-action="Details" asp-route-id="@Model.Service.Id" class="btn btn-outline">Cancel</a>

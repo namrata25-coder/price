@@ -42,6 +42,8 @@ public class ServicesApiController : ControllerBase
     public async Task<IActionResult> GetAll(
         [FromQuery] string? search = null,
         [FromQuery] string? type = null,
+        [FromQuery] int? industryId = null,
+        [FromQuery] int? categoryId = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = DefaultPageSize)
     {
@@ -54,6 +56,25 @@ public class ServicesApiController : ControllerBase
             pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
             var query = ServicesForCurrentUser().AsNoTracking();
+
+            var filterIndustryId = industryId ?? categoryId;
+            if (filterIndustryId.HasValue)
+            {
+                var catName = await IndustryCatalogService.Categories(_db, CurrentUser())
+                    .AsNoTracking()
+                    .Where(c => c.Id == filterIndustryId.Value)
+                    .Select(c => c.Name)
+                    .FirstOrDefaultAsync();
+                if (string.IsNullOrWhiteSpace(catName))
+                {
+                    query = query.Where(_ => false);
+                }
+                else
+                {
+                    var normalized = catName.Trim().ToLower();
+                    query = query.Where(s => s.Category != null && s.Category.Trim().ToLower() == normalized);
+                }
+            }
 
             if (!string.IsNullOrWhiteSpace(type))
             {
@@ -204,11 +225,22 @@ public class ServicesApiController : ControllerBase
                 : (string.IsNullOrWhiteSpace(model.ImagePath) ? null : model.ImagePath.Trim());
 
             var user = CurrentUser();
+            var resolvedCategory = model.Category;
+            var requestedIndustryId = model.IndustryId ?? model.IndustryCategoryId;
+            if (requestedIndustryId is > 0)
+            {
+                var industryCat = await IndustryCatalogService.Categories(_db, user)
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.Id == requestedIndustryId.Value);
+                if (industryCat == null)
+                    return BadRequest(new { success = false, message = "Industry category not found." });
+                resolvedCategory = industryCat.Name;
+            }
             var service = new PortfolioService
             {
                 AdminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId(),
                 ProjectName = model.ProjectName.Trim(),
-                Category = string.IsNullOrWhiteSpace(model.Category) ? "Other" : model.Category.Trim(),
+                Category = string.IsNullOrWhiteSpace(resolvedCategory) ? "Other" : resolvedCategory.Trim(),
                 Type = model.Type.Trim(),
                 Description = (model.Description ?? "").Trim(),
                 Features = CleanFeatures(model.Features ?? ""),
@@ -254,7 +286,17 @@ public class ServicesApiController : ControllerBase
             if (!string.IsNullOrWhiteSpace(model.Type))
                 service.Type = model.Type.Trim();
 
-            if (model.Category != null)
+            var requestedIndustryId = model.IndustryId ?? model.IndustryCategoryId;
+            if (requestedIndustryId is > 0)
+            {
+                var industryCat = await IndustryCatalogService.Categories(_db, CurrentUser())
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.Id == requestedIndustryId.Value);
+                if (industryCat == null)
+                    return BadRequest(new { success = false, message = "Industry category not found." });
+                service.Category = industryCat.Name.Trim();
+            }
+            else if (model.Category != null)
                 service.Category = model.Category.Trim();
 
             if (model.Description != null)
@@ -350,6 +392,8 @@ public class ServiceApiRequestModel
     public string ProjectName { get; set; } = "";
     public string Type { get; set; } = "Web";
     public string? Category { get; set; } = "Other";
+    public int? IndustryId { get; set; }
+    public int? IndustryCategoryId { get; set; }
     public string? Description { get; set; }
     public string? Features { get; set; }
     public decimal? Price { get; set; }

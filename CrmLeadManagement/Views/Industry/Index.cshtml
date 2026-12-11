@@ -166,6 +166,7 @@
             <i class="bi bi-search"></i>
             <input type="search" class="ind-input" id="prodSearch" placeholder="Search products, technologies, features..." aria-label="Search products" />
         </div>
+        <select class="ind-input" id="catSelect" aria-label="Filter by industry category"><option value="">All categories</option></select>
         <select class="ind-input" id="prodType" aria-label="Filter by product type"><option value="">All types</option></select>
         <select class="ind-input" id="prodStatus" aria-label="Filter by status">
             <option value="">All statuses</option>
@@ -721,6 +722,7 @@
     var state = { categories: [], items: [], meta: null, activeId: null, kind: '', search: '', type: '', status: '', editing: null, detail: null, searchTimer: null, loadToken: 0 };
 
     var catBar = document.getElementById('catBar');
+    var catSelect = document.getElementById('catSelect');
     var catInfo = document.getElementById('catInfo');
     var kindTabs = document.getElementById('kindTabs');
     var prodArea = document.getElementById('prodArea');
@@ -795,7 +797,18 @@
     }
 
     // ---------- categories ----------
+    function renderCategorySelect() {
+        if (!catSelect) return;
+        if (!state.categories.length) {
+            catSelect.innerHTML = '<option value="">No categories</option>';
+            catSelect.value = '';
+            return;
+        }
+        catSelect.innerHTML = categoryOptions();
+        if (state.activeId) catSelect.value = String(state.activeId);
+    }
     function renderCategories() {
+        renderCategorySelect();
         if (!state.categories.length) {
             catBar.innerHTML = '<div class="ind-empty" style="width:100%;"><i class="bi bi-grid"></i>No categories yet.' +
                 (perms.create ? ' Click <b>Add Category</b> to create the first one.' : '') + '</div>';
@@ -1281,6 +1294,10 @@
     document.getElementById('prodSearch').addEventListener('input', function (e) {
         clearTimeout(state.searchTimer);
         state.searchTimer = setTimeout(function () { state.search = e.target.value.trim(); loadItems(); }, 300);
+    });
+    if (catSelect) catSelect.addEventListener('change', function (e) {
+        var id = Number(e.target.value);
+        if (id) selectCategory(id);
     });
     document.getElementById('prodType').addEventListener('change', function (e) { state.type = e.target.value; loadItems(); });
     document.getElementById('prodStatus').addEventListener('change', function (e) { state.status = e.target.value; loadItems(); });

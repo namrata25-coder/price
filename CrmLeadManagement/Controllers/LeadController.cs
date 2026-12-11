@@ -326,7 +326,7 @@ public class LeadController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ProductCreate([Bind(Prefix = "Input")] ProductLeadInputModel input)
+    public async Task<IActionResult> ProductCreate([Bind(Prefix = "Input")] ProductLeadInputModel input, IFormFile? leadImage = null)
     {
         var currentUser = CurrentUser();
         if (!CanCreateLead(currentUser))
@@ -379,6 +379,10 @@ public class LeadController : Controller
         if (productLeadLimitError != null)
             ModelState.AddModelError(string.Empty, productLeadLimitError);
 
+        var leadImageError = ValidateLeadImageFile(leadImage);
+        if (leadImageError != null)
+            ModelState.AddModelError(string.Empty, leadImageError);
+
         if (!ModelState.IsValid)
             return View(await BuildProductLeadFormAsync(product, input, currentUser));
 
@@ -396,7 +400,8 @@ public class LeadController : Controller
             input.ProductServiceType);
         lead.AdminId = effectiveAdminId;
         lead.AdminCode = currentUser?.AdminCode;
-        LeadStore.AddLead(lead);
+        lead = LeadStore.AddLead(lead);
+        await ApplyLeadImageChangeAsync(lead, leadImage, removeLeadImage: false, currentUser);
 
         TempData["SuccessMessage"] = "Product lead created successfully.";
         return RedirectToAction(nameof(Details), new { id = lead.LeadId });
@@ -437,7 +442,7 @@ public class LeadController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ServiceCreate([Bind(Prefix = "Input")] ServiceLeadInputModel input)
+    public async Task<IActionResult> ServiceCreate([Bind(Prefix = "Input")] ServiceLeadInputModel input, IFormFile? leadImage = null)
     {
         var currentUser = CurrentUser();
         if (!CanCreateLead(currentUser))
@@ -480,6 +485,10 @@ public class LeadController : Controller
         if (serviceLeadLimitError != null)
             ModelState.AddModelError(string.Empty, serviceLeadLimitError);
 
+        var leadImageError = ValidateLeadImageFile(leadImage);
+        if (leadImageError != null)
+            ModelState.AddModelError(string.Empty, leadImageError);
+
         if (!ModelState.IsValid)
             return View(await BuildServiceLeadFormAsync(service, input, currentUser));
 
@@ -492,7 +501,8 @@ public class LeadController : Controller
         lead.ServiceDetailsJson = ServiceLeadDetailsBuilder.CreateSnapshot(service, input, selectedTax);
         lead.AdminId = currentUser?.GetEffectiveAdminId();
         lead.AdminCode = currentUser?.AdminCode;
-        LeadStore.AddLead(lead);
+        lead = LeadStore.AddLead(lead);
+        await ApplyLeadImageChangeAsync(lead, leadImage, removeLeadImage: false, currentUser);
 
         TempData["SuccessMessage"] = "Service lead created successfully.";
         return RedirectToAction(nameof(Details), new { id = lead.LeadId });
@@ -504,7 +514,7 @@ public class LeadController : Controller
     /// each pass their own URL back in returnUrl so the user lands back where they were.
     /// </summary>
     [HttpPost]
-    public async Task<IActionResult> Save(LeadInputModel Input, string? returnUrl)
+    public async Task<IActionResult> Save(LeadInputModel Input, string? returnUrl, IFormFile? leadImage = null, bool removeLeadImage = false)
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
@@ -672,6 +682,13 @@ public class LeadController : Controller
             ? NormalizeOptional(Input.CustomRequirements)
             : null;
 
+        var leadImageError = ValidateLeadImageFile(leadImage);
+        if (leadImageError != null)
+        {
+            TempData["ErrorMessage"] = leadImageError;
+            return RedirectToReturnUrl(returnUrl, "List");
+        }
+
         if (string.IsNullOrWhiteSpace(Input.LeadId))
         {
             // Non-admin roles can only create leads assigned to themselves.
@@ -689,7 +706,8 @@ public class LeadController : Controller
             var lead = Input.ToLead();
             lead.AdminId = effectiveAdminId;
             lead.AdminCode = currentUser?.AdminCode;
-            LeadStore.AddLead(lead);
+            lead = LeadStore.AddLead(lead);
+            await ApplyLeadImageChangeAsync(lead, leadImage, removeLeadImage: false, currentUser);
             TempData["SuccessMessage"] = "Lead created successfully.";
         }
         else
@@ -697,10 +715,57 @@ public class LeadController : Controller
             if (string.IsNullOrWhiteSpace(Input.AssignedTo))
                 Input.AssignedTo = existingLead?.AssignedTo;
             LeadStore.UpdateLead(Input.ToLead());
+            if (existingLead != null)
+                await ApplyLeadImageChangeAsync(existingLead, leadImage, removeLeadImage, currentUser);
             TempData["SuccessMessage"] = "Lead updated successfully.";
         }
 
         return RedirectToReturnUrl(returnUrl, "List");
+    }
+
+    private static string? ValidateLeadImageFile(IFormFile? file)
+    {
+        if (file == null || file.Length == 0) return null;
+        if (file.Length > 5 * 1024 * 1024)
+            return "Lead image size must be 5 MB or less.";
+        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp"))
+            return "Unsupported image type. Allowed formats: JPG, JPEG, PNG, WEBP.";
+        return null;
+    }
+
+    private async Task ApplyLeadImageChangeAsync(Lead lead, IFormFile? leadImage, bool removeLeadImage, UserRoleEntry? currentUser)
+    {
+        var hasNewImage = leadImage != null && leadImage.Length > 0;
+        if (!removeLeadImage && !hasNewImage) return;
+
+        if (lead.Images.Count > 0)
+        {
+            foreach (var existingImg in lead.Images.ToList())
+            {
+                await _fileStorage.DeleteAsync(existingImg.ImagePath);
+                _db.LeadImages.Remove(existingImg);
+            }
+            lead.Images.Clear();
+        }
+
+        if (hasNewImage)
+        {
+            var imagePath = await _fileStorage.SaveAsync(leadImage!, "lead-images");
+            var newImage = new LeadImage
+            {
+                LeadId = lead.Id,
+                AdminId = lead.AdminId,
+                ImagePath = imagePath,
+                FileName = Path.GetFileName(leadImage!.FileName),
+                UploadedBy = currentUser?.Name ?? User.Identity?.Name ?? "",
+                UploadedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm")
+            };
+            lead.Images.Add(newImage);
+            _db.LeadImages.Add(newImage);
+        }
+
+        await _db.SaveChangesAsync();
     }
 
     [HttpPost]

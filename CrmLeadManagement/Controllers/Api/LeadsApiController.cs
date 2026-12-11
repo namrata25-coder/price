@@ -231,14 +231,38 @@ public class LeadsApiController : ControllerBase
 
     /// <summary>Creates a product lead using a product visible to the authenticated user.</summary>
     [HttpPost("product")]
-    public async Task<ActionResult<Lead>> CreateProductLead(
+    [Consumes("application/json")]
+    public Task<ActionResult<Lead>> CreateProductLead(
         [FromBody] ProductLeadInputModel input,
+        CancellationToken cancellationToken) =>
+        CreateProductLeadCoreAsync(input, null, cancellationToken);
+
+    [HttpPost("product")]
+    [Consumes("multipart/form-data")]
+    public Task<ActionResult<Lead>> CreateProductLeadForm(
+        [FromForm] ProductLeadInputModel input,
+        [FromForm] IFormFile? image,
+        [FromForm] List<IFormFile>? images,
+        CancellationToken cancellationToken) =>
+        CreateProductLeadCoreAsync(input, CollectUploadedFiles(image, images), cancellationToken);
+
+    private async Task<ActionResult<Lead>> CreateProductLeadCoreAsync(
+        ProductLeadInputModel input,
+        List<IFormFile>? uploadedFiles,
         CancellationToken cancellationToken)
     {
         if (input.ProductId <= 0 || string.IsNullOrWhiteSpace(input.LeadName))
             return BadRequest(new ApiError { Message = "ProductId and LeadName are required." });
 
         var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        if (uploadedFiles is { Count: > 0 })
+        {
+            if (!CanModifyLeadImages(currentUser))
+                return StatusCode(StatusCodes.Status403Forbidden, new ApiError { Message = "You do not have permission to upload images for this lead." });
+            var imgError = ValidateLeadImageFiles(0, uploadedFiles);
+            if (imgError != null) return BadRequest(new ApiError { Message = imgError });
+        }
+
         var product = await FindVisibleProductAsync(input.ProductId, currentUser, cancellationToken);
         if (product is null)
             return NotFound(new ApiError { Message = $"Product '{input.ProductId}' not found." });
@@ -264,14 +288,36 @@ public class LeadsApiController : ControllerBase
         lead.AdminCode = currentUser?.AdminCode;
         if (await LeadLimitResultAsync(lead.AdminId) is { } productLimitResult) return productLimitResult;
         lead = LeadStore.AddLead(lead);
+        if (uploadedFiles is { Count: > 0 })
+            await SaveLeadImagesAsync(lead, uploadedFiles, currentUser, null, cancellationToken);
         return CreatedAtAction(nameof(GetProductLeadById), new { id = lead.LeadId }, lead);
     }
 
     /// <summary>Updates a product lead and refreshes its snapshot from an accessible product.</summary>
     [HttpPut("product/{id}")]
-    public async Task<ActionResult<Lead>> UpdateProductLead(
+    [Consumes("application/json")]
+    public Task<ActionResult<Lead>> UpdateProductLead(
         string id,
         [FromBody] ProductLeadInputModel input,
+        CancellationToken cancellationToken) =>
+        UpdateProductLeadCoreAsync(id, input, null, false, cancellationToken);
+
+    [HttpPut("product/{id}")]
+    [Consumes("multipart/form-data")]
+    public Task<ActionResult<Lead>> UpdateProductLeadForm(
+        string id,
+        [FromForm] ProductLeadInputModel input,
+        [FromForm] IFormFile? image,
+        [FromForm] List<IFormFile>? images,
+        [FromForm] bool removeImage = false,
+        CancellationToken cancellationToken = default) =>
+        UpdateProductLeadCoreAsync(id, input, CollectUploadedFiles(image, images), removeImage, cancellationToken);
+
+    private async Task<ActionResult<Lead>> UpdateProductLeadCoreAsync(
+        string id,
+        ProductLeadInputModel input,
+        List<IFormFile>? uploadedFiles,
+        bool removeImage,
         CancellationToken cancellationToken)
     {
         var existing = await LeadDataScope.ScopedLeadsQuery(_db, User)
@@ -284,6 +330,15 @@ public class LeadsApiController : ControllerBase
             return BadRequest(new ApiError { Message = "ProductId and LeadName are required." });
 
         var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        if ((removeImage || uploadedFiles is { Count: > 0 }) && !CanModifyLeadImages(currentUser))
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError { Message = "You do not have permission to modify images for this lead." });
+        if (uploadedFiles is { Count: > 0 })
+        {
+            var remainingCount = removeImage ? 0 : existing.Images.Count;
+            var imgError = ValidateLeadImageFiles(remainingCount, uploadedFiles);
+            if (imgError != null) return BadRequest(new ApiError { Message = imgError });
+        }
+
         var product = await FindVisibleProductAsync(input.ProductId, currentUser, cancellationToken);
         if (product is null)
             return NotFound(new ApiError { Message = $"Product '{input.ProductId}' not found." });
@@ -305,6 +360,7 @@ public class LeadsApiController : ControllerBase
             pricingIndex,
             input.ProductCategory,
             input.ProductServiceType);
+        await ApplyLeadImageUpdateAsync(existing, uploadedFiles, removeImage, currentUser, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         return Ok(existing);
     }
@@ -350,8 +406,24 @@ public class LeadsApiController : ControllerBase
 
     /// <summary>Creates a service lead from a service visible to the authenticated user.</summary>
     [HttpPost("service")]
-    public async Task<ActionResult<Lead>> CreateServiceLead(
+    [Consumes("application/json")]
+    public Task<ActionResult<Lead>> CreateServiceLead(
         [FromBody] ServiceLeadInputModel input,
+        CancellationToken cancellationToken) =>
+        CreateServiceLeadCoreAsync(input, null, cancellationToken);
+
+    [HttpPost("service")]
+    [Consumes("multipart/form-data")]
+    public Task<ActionResult<Lead>> CreateServiceLeadForm(
+        [FromForm] ServiceLeadInputModel input,
+        [FromForm] IFormFile? image,
+        [FromForm] List<IFormFile>? images,
+        CancellationToken cancellationToken) =>
+        CreateServiceLeadCoreAsync(input, CollectUploadedFiles(image, images), cancellationToken);
+
+    private async Task<ActionResult<Lead>> CreateServiceLeadCoreAsync(
+        ServiceLeadInputModel input,
+        List<IFormFile>? uploadedFiles,
         CancellationToken cancellationToken)
     {
         if (input.ServiceId <= 0 ||
@@ -364,6 +436,14 @@ public class LeadsApiController : ControllerBase
         }
 
         var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        if (uploadedFiles is { Count: > 0 })
+        {
+            if (!CanModifyLeadImages(currentUser))
+                return StatusCode(StatusCodes.Status403Forbidden, new ApiError { Message = "You do not have permission to upload images for this lead." });
+            var imgError = ValidateLeadImageFiles(0, uploadedFiles);
+            if (imgError != null) return BadRequest(new ApiError { Message = imgError });
+        }
+
         var service = await FindVisibleServiceAsync(input.ServiceId, currentUser, cancellationToken);
         if (service is null)
             return NotFound(new ApiError { Message = $"Service '{input.ServiceId}' not found." });
@@ -397,14 +477,36 @@ public class LeadsApiController : ControllerBase
         lead.AdminCode = currentUser?.AdminCode;
         if (await LeadLimitResultAsync(lead.AdminId) is { } serviceLimitResult) return serviceLimitResult;
         lead = LeadStore.AddLead(lead);
+        if (uploadedFiles is { Count: > 0 })
+            await SaveLeadImagesAsync(lead, uploadedFiles, currentUser, null, cancellationToken);
         return CreatedAtAction(nameof(GetServiceLeadById), new { id = lead.LeadId }, lead);
     }
 
     /// <summary>Updates the lead details and service snapshot while preserving the original service association.</summary>
     [HttpPut("service/{id}")]
-    public async Task<ActionResult<Lead>> UpdateServiceLead(
+    [Consumes("application/json")]
+    public Task<ActionResult<Lead>> UpdateServiceLead(
         string id,
         [FromBody] ServiceLeadInputModel input,
+        CancellationToken cancellationToken) =>
+        UpdateServiceLeadCoreAsync(id, input, null, false, cancellationToken);
+
+    [HttpPut("service/{id}")]
+    [Consumes("multipart/form-data")]
+    public Task<ActionResult<Lead>> UpdateServiceLeadForm(
+        string id,
+        [FromForm] ServiceLeadInputModel input,
+        [FromForm] IFormFile? image,
+        [FromForm] List<IFormFile>? images,
+        [FromForm] bool removeImage = false,
+        CancellationToken cancellationToken = default) =>
+        UpdateServiceLeadCoreAsync(id, input, CollectUploadedFiles(image, images), removeImage, cancellationToken);
+
+    private async Task<ActionResult<Lead>> UpdateServiceLeadCoreAsync(
+        string id,
+        ServiceLeadInputModel input,
+        List<IFormFile>? uploadedFiles,
+        bool removeImage,
         CancellationToken cancellationToken)
     {
         var existing = await LeadDataScope.ScopedLeadsQuery(_db, User)
@@ -422,6 +524,15 @@ public class LeadsApiController : ControllerBase
         }
 
         var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        if ((removeImage || uploadedFiles is { Count: > 0 }) && !CanModifyLeadImages(currentUser))
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError { Message = "You do not have permission to modify images for this lead." });
+        if (uploadedFiles is { Count: > 0 })
+        {
+            var remainingCount = removeImage ? 0 : existing.Images.Count;
+            var imgError = ValidateLeadImageFiles(remainingCount, uploadedFiles);
+            if (imgError != null) return BadRequest(new ApiError { Message = imgError });
+        }
+
         var serviceId = existing.ServiceId!.Value;
         var service = await FindVisibleServiceAsync(serviceId, currentUser, cancellationToken);
         if (service is null)
@@ -451,6 +562,7 @@ public class LeadsApiController : ControllerBase
         existing.ProductDetailsJson = null;
         existing.ServiceId = service.Id;
         existing.ServiceDetailsJson = ServiceLeadDetailsBuilder.CreateSnapshot(service, input, selectedTax);
+        await ApplyLeadImageUpdateAsync(existing, uploadedFiles, removeImage, currentUser, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         return Ok(existing);
     }
@@ -553,9 +665,28 @@ public class LeadsApiController : ControllerBase
 
     // POST /api/leads
     [HttpPost]
-    public async Task<ActionResult<Lead>> Create(
+    [Consumes("application/json")]
+    public Task<ActionResult<Lead>> Create(
         [FromBody] LeadInputModel input,
-        [FromServices] ISubscriptionLimitService limitService)
+        [FromServices] ISubscriptionLimitService limitService,
+        CancellationToken cancellationToken) =>
+        CreateCoreAsync(input, null, limitService, cancellationToken);
+
+    [HttpPost]
+    [Consumes("multipart/form-data")]
+    public Task<ActionResult<Lead>> CreateForm(
+        [FromForm] LeadInputModel input,
+        [FromForm] IFormFile? image,
+        [FromForm] List<IFormFile>? images,
+        [FromServices] ISubscriptionLimitService limitService,
+        CancellationToken cancellationToken) =>
+        CreateCoreAsync(input, CollectUploadedFiles(image, images), limitService, cancellationToken);
+
+    private async Task<ActionResult<Lead>> CreateCoreAsync(
+        LeadInputModel input,
+        List<IFormFile>? uploadedFiles,
+        ISubscriptionLimitService limitService,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(input.LeadName))
             return BadRequest(new ApiError { Message = "LeadName is required." });
@@ -569,6 +700,14 @@ public class LeadsApiController : ControllerBase
             !PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Create"))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ApiError { Message = "You do not have permission to create leads." });
+        }
+
+        if (uploadedFiles is { Count: > 0 })
+        {
+            if (!CanModifyLeadImages(currentUser))
+                return StatusCode(StatusCodes.Status403Forbidden, new ApiError { Message = "You do not have permission to upload images for this lead." });
+            var imgError = ValidateLeadImageFiles(0, uploadedFiles);
+            if (imgError != null) return BadRequest(new ApiError { Message = imgError });
         }
 
         var effectiveAdminId = currentUser?.GetEffectiveAdminId();
@@ -597,21 +736,58 @@ public class LeadsApiController : ControllerBase
         lead.AdminId = effectiveAdminId;
         lead.AdminCode = currentUser?.AdminCode;
         lead = LeadStore.AddLead(lead);
+        if (uploadedFiles is { Count: > 0 })
+            await SaveLeadImagesAsync(lead, uploadedFiles, currentUser, null, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = lead.LeadId }, lead);
     }
 
     // PUT /api/leads/{id}
     [HttpPut("{id}")]
-    public ActionResult<Lead> Update(string id, [FromBody] LeadInputModel input)
+    [Consumes("application/json")]
+    public Task<ActionResult<Lead>> Update(string id, [FromBody] LeadInputModel input, CancellationToken cancellationToken) =>
+        UpdateCoreAsync(id, input, null, false, cancellationToken);
+
+    [HttpPut("{id}")]
+    [Consumes("multipart/form-data")]
+    public Task<ActionResult<Lead>> UpdateForm(
+        string id,
+        [FromForm] LeadInputModel input,
+        [FromForm] IFormFile? image,
+        [FromForm] List<IFormFile>? images,
+        [FromForm] bool removeImage = false,
+        CancellationToken cancellationToken = default) =>
+        UpdateCoreAsync(id, input, CollectUploadedFiles(image, images), removeImage, cancellationToken);
+
+    private async Task<ActionResult<Lead>> UpdateCoreAsync(
+        string id,
+        LeadInputModel input,
+        List<IFormFile>? uploadedFiles,
+        bool removeImage,
+        CancellationToken cancellationToken)
     {
         var existing = GetVisibleLead(id);
         if (existing is null)
             return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
 
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        if ((removeImage || uploadedFiles is { Count: > 0 }) && !CanModifyLeadImages(currentUser))
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError { Message = "You do not have permission to modify images for this lead." });
+        if (uploadedFiles is { Count: > 0 })
+        {
+            var remainingCount = removeImage ? 0 : existing.Images.Count;
+            var imgError = ValidateLeadImageFiles(remainingCount, uploadedFiles);
+            if (imgError != null) return BadRequest(new ApiError { Message = imgError });
+        }
+
         input.LeadId = id;
         if (string.IsNullOrWhiteSpace(input.AssignedTo))
             input.AssignedTo = existing.AssignedTo;
         LeadStore.UpdateLead(input.ToLead());
+        if (removeImage || uploadedFiles is { Count: > 0 })
+        {
+            await ApplyLeadImageUpdateAsync(existing, uploadedFiles, removeImage, currentUser, cancellationToken);
+            await _db.SaveChangesAsync(cancellationToken);
+        }
         return Ok(GetVisibleLead(id));
     }
 
@@ -651,40 +827,66 @@ public class LeadsApiController : ControllerBase
         if (files.Count == 0)
             return BadRequest(new ApiError { Message = "At least one image file is required in 'images'." });
 
+        var imgError = ValidateLeadImageFiles(lead.Images.Count, files);
+        if (imgError != null)
+            return BadRequest(new ApiError { Message = imgError });
+
+        var caption = string.IsNullOrWhiteSpace(request.Caption) ? null : request.Caption.Trim();
+        await SaveLeadImagesAsync(lead, files, currentUser, caption, cancellationToken);
+        return Ok(lead);
+    }
+
+    private static List<IFormFile> CollectUploadedFiles(IFormFile? single, List<IFormFile>? multiple)
+    {
+        var list = new List<IFormFile>();
+        if (single != null) list.Add(single);
+        if (multiple != null)
+        {
+            foreach (var f in multiple)
+            {
+                if (f != null) list.Add(f);
+            }
+        }
+        return list;
+    }
+
+    private static string? ValidateLeadImageFiles(int existingCount, IReadOnlyList<IFormFile> files)
+    {
         const int maxImagesPerLead = 10;
         const long maxFileBytes = 5 * 1024 * 1024;
         var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
 
-        if (lead.Images.Count + files.Count > maxImagesPerLead)
-        {
-            return BadRequest(new ApiError
-            {
-                Message = $"A lead can have at most {maxImagesPerLead} images (currently {lead.Images.Count}, attempted to add {files.Count})."
-            });
-        }
+        if (existingCount + files.Count > maxImagesPerLead)
+            return $"A lead can have at most {maxImagesPerLead} images (currently {existingCount}, attempted to add {files.Count}).";
 
         foreach (var file in files)
         {
             if (file.Length <= 0)
-                return BadRequest(new ApiError { Message = $"Image '{file.FileName}' is empty." });
-
+                return $"Image '{file.FileName}' is empty.";
             if (file.Length > maxFileBytes)
-                return BadRequest(new ApiError { Message = $"Image '{file.FileName}' exceeds the 5 MB limit." });
-
+                return $"Image '{file.FileName}' exceeds the 5 MB limit.";
             var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
             if (!allowedExtensions.Contains(ext))
-                return BadRequest(new ApiError { Message = $"Unsupported file type '{ext}' for '{file.FileName}'. Allowed: .jpg, .jpeg, .png, .webp." });
+                return $"Unsupported file type '{ext}' for '{file.FileName}'. Allowed: .jpg, .jpeg, .png, .webp.";
         }
+        return null;
+    }
 
+    private async Task SaveLeadImagesAsync(
+        Lead lead,
+        IReadOnlyList<IFormFile> files,
+        UserRoleEntry? currentUser,
+        string? caption,
+        CancellationToken cancellationToken)
+    {
         var uploadedBy = currentUser?.Name ?? User.Identity?.Name ?? currentUser?.Email ?? "Unknown";
         var uploadedAt = DateTime.UtcNow.ToString("O");
-        var caption = string.IsNullOrWhiteSpace(request.Caption) ? null : request.Caption.Trim();
         var effectiveAdminId = lead.AdminId ?? currentUser?.GetEffectiveAdminId();
 
         foreach (var file in files)
         {
             var imagePath = await _fileStorage.SaveAsync(file, "lead-images", cancellationToken);
-            lead.Images.Add(new LeadImage
+            var entry = new LeadImage
             {
                 LeadId = lead.Id,
                 AdminId = effectiveAdminId,
@@ -693,11 +895,35 @@ public class LeadsApiController : ControllerBase
                 Caption = caption,
                 UploadedBy = uploadedBy,
                 UploadedAt = uploadedAt
-            });
+            };
+            lead.Images.Add(entry);
+            _db.LeadImages.Add(entry);
         }
 
         await _db.SaveChangesAsync(cancellationToken);
-        return Ok(lead);
+    }
+
+    private async Task ApplyLeadImageUpdateAsync(
+        Lead existing,
+        List<IFormFile>? uploadedFiles,
+        bool removeImage,
+        UserRoleEntry? currentUser,
+        CancellationToken cancellationToken)
+    {
+        if (removeImage && existing.Images.Count > 0)
+        {
+            foreach (var img in existing.Images.ToList())
+            {
+                await _fileStorage.DeleteAsync(img.ImagePath, cancellationToken);
+                _db.LeadImages.Remove(img);
+            }
+            existing.Images.Clear();
+        }
+
+        if (uploadedFiles is { Count: > 0 })
+        {
+            await SaveLeadImagesAsync(existing, uploadedFiles, currentUser, null, cancellationToken);
+        }
     }
 
     // DELETE /api/leads/{id}/images/{imageId}

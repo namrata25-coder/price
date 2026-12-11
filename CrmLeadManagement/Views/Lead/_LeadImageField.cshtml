@@ -1,0 +1,78 @@
+@* Shared Camera + Upload Image field for Add/Edit Lead forms *@
+@{
+    var fieldPrefix = ViewData["LeadImageFieldPrefix"] as string ?? "leadImg";
+    var inputName = ViewData["LeadImageInputName"] as string ?? "LeadImage";
+    var removeInputName = ViewData["LeadImageRemoveInputName"] as string ?? "RemoveLeadImage";
+}
+<div class="form-field full lead-image-widget" id="@(fieldPrefix)_widget" data-prefix="@fieldPrefix">
+    <label>Lead Image (Optional)</label>
+    <div class="lead-img-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="openLeadCamera('@fieldPrefix')" style="display:inline-flex;align-items:center;gap:6px;">
+            <i class="bi bi-camera-fill"></i> Open Camera
+        </button>
+        <label class="btn btn-outline btn-sm" style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+            <i class="bi bi-upload"></i> Upload Image
+            <input type="file"
+                   id="@(fieldPrefix)_fileInput"
+                   name="@inputName"
+                   accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                   style="display:none;"
+                   onchange="handleLeadImageFileSelect('@fieldPrefix', this)" />
+        </label>
+        <button type="button"
+                id="@(fieldPrefix)_removeBtn"
+                class="btn btn-outline btn-sm"
+                onclick="removeLeadImageSelection('@fieldPrefix')"
+                style="display:none;color:#dc2626;border-color:#fecaca;align-items:center;gap:6px;">
+            <i class="bi bi-trash"></i> Remove Image
+        </button>
+    </div>
+
+    <input type="hidden" id="@(fieldPrefix)_removeFlag" name="@removeInputName" value="false" />
+    <div id="@(fieldPrefix)_error" style="display:none;color:#dc2626;font-size:12px;margin-bottom:6px;"></div>
+
+    <div id="@(fieldPrefix)_previewWrap" style="display:none;align-items:center;gap:12px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#f8fafc;">
+        <img id="@(fieldPrefix)_previewImg"
+             src=""
+             alt="Lead image preview"
+             style="width:88px;height:88px;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:#fff;" />
+        <div style="min-width:0;flex:1;">
+            <div id="@(fieldPrefix)_fileName" style="font-size:13px;font-weight:600;color:var(--ink-900);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+            <div id="@(fieldPrefix)_fileMeta" style="font-size:12px;color:var(--ink-500);margin-top:2px;"></div>
+        </div>
+    </div>
+    <small style="display:block;color:var(--ink-500);font-size:11.5px;margin-top:4px;">
+        Allowed formats: JPG, JPEG, PNG, WEBP (max 5 MB).
+    </small>
+</div>
+
+@* Shared Camera Modal (rendered once per page) *@
+<div class="modal-backdrop-custom" id="leadCameraModal" role="dialog" aria-modal="true" style="display:none;align-items:center;justify-content:center;z-index:1100;">
+    <div class="modal-box" style="max-width:540px;width:95%;">
+        <div class="modal-box-head">
+            <div>
+                <h3><i class="bi bi-camera-fill" style="color:var(--brand-600);margin-right:6px;"></i>Capture Lead Photo</h3>
+                <p>Use your device camera to capture a photo</p>
+            </div>
+            <button type="button" class="modal-close" onclick="closeLeadCameraModal()" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-box-body" style="text-align:center;">
+            <div id="leadCameraError" style="display:none;color:#dc2626;font-size:13px;margin-bottom:10px;text-align:left;padding:10px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;"></div>
+            <video id="leadCameraVideo" autoplay playsinline muted style="width:100%;max-height:340px;background:#0f172a;border-radius:10px;object-fit:cover;"></video>
+            <img id="leadCameraCapturedImg" alt="Captured preview" style="display:none;width:100%;max-height:340px;object-fit:contain;border-radius:10px;border:1px solid var(--line);" />
+            <canvas id="leadCameraCanvas" style="display:none;"></canvas>
+        </div>
+        <div class="form-actions" style="padding:14px 20px;border-top:1px solid var(--line);margin:0;">
+            <button type="button" class="btn btn-outline" onclick="closeLeadCameraModal()">Cancel</button>
+            <button type="button" id="leadCameraCaptureBtn" class="btn btn-primary" onclick="captureLeadCameraPhoto()">
+                <i class="bi bi-camera"></i> Capture Photo
+            </button>
+            <button type="button" id="leadCameraRetakeBtn" class="btn btn-outline" onclick="retakeLeadCameraPhoto()" style="display:none;">
+                <i class="bi bi-arrow-counterclockwise"></i> Retake
+            </button>
+            <button type="button" id="leadCameraUseBtn" class="btn btn-primary" onclick="useLeadCameraPhoto()" style="display:none;">
+                <i class="bi bi-check-lg"></i> Use Photo
+            </button>
+        </div>
+    </div>
+</div>

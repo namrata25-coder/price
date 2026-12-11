@@ -37,7 +37,7 @@
 
 <div class="panel">
     <div class="panel-body">
-        <form asp-controller="Lead" asp-action="ProductCreate" method="post">
+        <form asp-controller="Lead" asp-action="ProductCreate" method="post" enctype="multipart/form-data">
             @Html.AntiForgeryToken()
             <input asp-for="Input.ProductId" type="hidden" />
             <div asp-validation-summary="All" class="text-danger" style="margin-bottom:16px;"></div>
@@ -193,6 +193,13 @@
                     </div>
                 }
             </div>
+
+            @await Html.PartialAsync("_LeadImageField", new ViewDataDictionary(ViewData)
+            {
+                ["LeadImageFieldPrefix"] = "prodLeadImg",
+                ["LeadImageInputName"] = "leadImage",
+                ["LeadImageRemoveInputName"] = "removeLeadImage"
+            })
 
             <div class="form-actions">
                 <a asp-controller="Product" asp-action="Details" asp-route-id="@Model.Product.Id" class="btn btn-outline">Cancel</a>

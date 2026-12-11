@@ -269,11 +269,11 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
     // ══════════════════════ All items (for the page) ══════════════════════
 
     [HttpGet("items")]
-    public Task<IActionResult> GetItems([FromQuery] int? categoryId, [FromQuery] string? kind, [FromQuery] string? search,
+    public Task<IActionResult> GetItems([FromQuery] int? categoryId, [FromQuery] int? industryId, [FromQuery] string? kind, [FromQuery] string? search,
         [FromQuery] string? type, [FromQuery] string? status)
     {
         var resolved = ResolveKind(kind);
-        return ListAsync(resolved, categoryId, search, type, status, !string.IsNullOrWhiteSpace(kind) && resolved == null);
+        return ListAsync(resolved, industryId ?? categoryId, search, type, status, !string.IsNullOrWhiteSpace(kind) && resolved == null);
     }
 
     [HttpGet("items/{id:int}")]
@@ -282,8 +282,8 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
     // ═════════════════════════════ Products ═════════════════════════════
 
     [HttpGet("products")]
-    public Task<IActionResult> GetProducts([FromQuery] int? categoryId, [FromQuery] string? search, [FromQuery] string? type, [FromQuery] string? status)
-        => ListAsync(IndustryItemKinds.Product, categoryId, search, type, status);
+    public Task<IActionResult> GetProducts([FromQuery] int? categoryId, [FromQuery] int? industryId, [FromQuery] string? search, [FromQuery] string? type, [FromQuery] string? status)
+        => ListAsync(IndustryItemKinds.Product, industryId ?? categoryId, search, type, status);
 
     [HttpGet("products/{id:int}")]
     public Task<IActionResult> GetProduct(int id) => GetOneAsync(IndustryItemKinds.Product, id);
@@ -310,8 +310,8 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
     // ═════════════════════════════ Services ═════════════════════════════
 
     [HttpGet("services")]
-    public Task<IActionResult> GetServices([FromQuery] int? categoryId, [FromQuery] string? search, [FromQuery] string? type, [FromQuery] string? status)
-        => ListAsync(IndustryItemKinds.Service, categoryId, search, type, status);
+    public Task<IActionResult> GetServices([FromQuery] int? categoryId, [FromQuery] int? industryId, [FromQuery] string? search, [FromQuery] string? type, [FromQuery] string? status)
+        => ListAsync(IndustryItemKinds.Service, industryId ?? categoryId, search, type, status);
 
     [HttpGet("services/{id:int}")]
     public Task<IActionResult> GetService(int id) => GetOneAsync(IndustryItemKinds.Service, id);
@@ -338,8 +338,8 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
     // ══════════════════════════ Custom Software ══════════════════════════
 
     [HttpGet("custom-software")]
-    public Task<IActionResult> GetCustomSoftwareList([FromQuery] int? categoryId, [FromQuery] string? search, [FromQuery] string? type, [FromQuery] string? status)
-        => ListAsync(IndustryItemKinds.CustomSoftware, categoryId, search, type, status);
+    public Task<IActionResult> GetCustomSoftwareList([FromQuery] int? categoryId, [FromQuery] int? industryId, [FromQuery] string? search, [FromQuery] string? type, [FromQuery] string? status)
+        => ListAsync(IndustryItemKinds.CustomSoftware, industryId ?? categoryId, search, type, status);
 
     [HttpGet("custom-software/{id:int}")]
     public Task<IActionResult> GetCustomSoftware(int id) => GetOneAsync(IndustryItemKinds.CustomSoftware, id);

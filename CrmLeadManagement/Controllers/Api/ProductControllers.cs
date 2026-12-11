@@ -41,6 +41,8 @@ public class ProductsApiController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] string? search = null,
+        [FromQuery] int? industryId = null,
+        [FromQuery] int? categoryId = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = DefaultPageSize)
     {
@@ -52,11 +54,31 @@ public class ProductsApiController : ControllerBase
             page = Math.Max(page, 1);
             pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
-            var query = ProductDataScope.Products(_db, CurrentUser())
+            var user = CurrentUser();
+            var query = ProductDataScope.Products(_db, user)
                 .AsNoTracking()
                 .Include(p => p.Plans)
                 .ThenInclude(pl => pl.Pricings)
                 .AsSplitQuery();
+
+            var filterIndustryId = industryId ?? categoryId;
+            if (filterIndustryId.HasValue)
+            {
+                var catName = await IndustryCatalogService.Categories(_db, user)
+                    .AsNoTracking()
+                    .Where(c => c.Id == filterIndustryId.Value)
+                    .Select(c => c.Name)
+                    .FirstOrDefaultAsync();
+                if (string.IsNullOrWhiteSpace(catName))
+                {
+                    query = query.Where(_ => false);
+                }
+                else
+                {
+                    var normalized = catName.Trim().ToLower();
+                    query = query.Where(p => p.Category != null && p.Category.Trim().ToLower() == normalized);
+                }
+            }
 
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -256,7 +278,18 @@ public class ProductsApiController : ControllerBase
             if (planErrors.Count > 0)
                 return BadRequest(new { success = false, message = planErrors[0].ErrorMessage, errors = planErrors.Select(e => new { field = e.MemberName, message = e.ErrorMessage }) });
 
-            var categoryName = await ProductLookupHelper.EnsureCategoryAsync(_db, user, model.Category);
+            var resolvedCategory = model.Category;
+            var requestedIndustryId = model.IndustryId ?? model.IndustryCategoryId;
+            if (requestedIndustryId is > 0)
+            {
+                var industryCat = await IndustryCatalogService.Categories(_db, user)
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.Id == requestedIndustryId.Value);
+                if (industryCat == null)
+                    return BadRequest(new { success = false, message = "Industry category not found." });
+                resolvedCategory = industryCat.Name;
+            }
+            var categoryName = await ProductLookupHelper.EnsureCategoryAsync(_db, user, resolvedCategory);
             var serviceTypeName = await ProductLookupHelper.EnsureServiceTypeAsync(_db, user, model.ServiceType);
             var product = new Product
             {
@@ -324,7 +357,17 @@ public class ProductsApiController : ControllerBase
             if (model.Date.HasValue)
                 product.Date = ProductLookupHelper.NormalizeProductDate(model.Date);
 
-            if (model.Category != null)
+            var requestedIndustryId = model.IndustryId ?? model.IndustryCategoryId;
+            if (requestedIndustryId is > 0)
+            {
+                var industryCat = await IndustryCatalogService.Categories(_db, user)
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.Id == requestedIndustryId.Value);
+                if (industryCat == null)
+                    return BadRequest(new { success = false, message = "Industry category not found." });
+                product.Category = await ProductLookupHelper.EnsureCategoryAsync(_db, user, industryCat.Name);
+            }
+            else if (model.Category != null)
                 product.Category = await ProductLookupHelper.EnsureCategoryAsync(_db, user, model.Category);
 
             if (model.PlanItems != null || model.PlanDetailsJson != null || model.PlanType != null)
@@ -475,6 +518,8 @@ public class ProductApiRequestModel
     public string Name { get; set; } = "";
     public DateTime? Date { get; set; }
     public string? Category { get; set; }
+    public int? IndustryId { get; set; }
+    public int? IndustryCategoryId { get; set; }
     public string? PlanType { get; set; }
     public string? PlanDetailsJson { get; set; }
     public List<ProductPlanDetailItem>? PlanItems { get; set; }
@@ -502,6 +547,8 @@ public class ProductResponseDto
     public string Name { get; set; } = "";
     public DateTime? Date { get; set; }
     public string? Category { get; set; }
+    public int? IndustryId { get; set; }
+    public int? IndustryCategoryId { get; set; }
     public string? PlanType { get; set; }
     public string? PlanDetailsJson { get; set; }
     public List<ProductPlanDetailItem>? PlanItems { get; set; }
