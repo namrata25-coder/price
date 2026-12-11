@@ -192,6 +192,24 @@ builder.Services.AddHttpClient();
 builder.Services.AddScoped<ISaaSEmailService, SaaSEmailService>();
 builder.Services.AddScoped<ISaaSPaymentService, SaaSPaymentService>();
 builder.Services.AddScoped<ISubscriptionLimitService, SubscriptionLimitService>();
+builder.Services.AddSingleton<LocalFileStorage>();
+builder.Services.AddScoped<IFileStorage>(sp =>
+{
+    var config = sp.GetRequiredService<IConfiguration>();
+    var provider = (config["FileStorage:Provider"] ?? "Local").Trim();
+    if (string.Equals(provider, "Cloudinary", StringComparison.OrdinalIgnoreCase))
+    {
+        var http = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
+        var cloudinary = new CloudinaryFileStorage(http, config);
+        if (cloudinary.IsConfigured)
+            return cloudinary;
+
+        sp.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("FileStorage")
+            .LogWarning("FileStorage:Provider is 'Cloudinary' but credentials are missing; falling back to Local storage.");
+    }
+    return sp.GetRequiredService<LocalFileStorage>();
+});
 builder.Services.AddAuthentication(options =>
     {
         options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
@@ -447,6 +465,21 @@ using (var scope = app.Services.CreateScope())
                     WHERE name = N'IX_Leads_ServiceId' AND object_id = OBJECT_ID(N'dbo.Leads')
                 )
                     CREATE INDEX [IX_Leads_ServiceId] ON [dbo].[Leads] ([ServiceId]);
+                IF OBJECT_ID(N'dbo.LeadImages', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [dbo].[LeadImages] (
+                        [Id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        [LeadId] INT NOT NULL,
+                        [AdminId] INT NULL,
+                        [ImagePath] NVARCHAR(2048) NOT NULL,
+                        [FileName] NVARCHAR(260) NOT NULL,
+                        [Caption] NVARCHAR(500) NULL,
+                        [UploadedBy] NVARCHAR(200) NOT NULL,
+                        [UploadedAt] NVARCHAR(100) NOT NULL,
+                        CONSTRAINT [FK_LeadImages_Leads_LeadId] FOREIGN KEY ([LeadId]) REFERENCES [dbo].[Leads]([Id]) ON DELETE CASCADE
+                    );
+                    CREATE INDEX [IX_LeadImages_LeadId] ON [dbo].[LeadImages] ([LeadId]);
+                END
             ");
             startupLogger.LogInformation("SQL Server 'pricingdb' tables verified.");
 

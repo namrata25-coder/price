@@ -21,11 +21,13 @@ public class LeadsApiController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly ILogger<LeadsApiController> _logger;
+    private readonly IFileStorage _fileStorage;
 
-    public LeadsApiController(AppDbContext db, ILogger<LeadsApiController> logger)
+    public LeadsApiController(AppDbContext db, ILogger<LeadsApiController> logger, IFileStorage fileStorage)
     {
         _db = db;
         _logger = logger;
+        _fileStorage = fileStorage;
     }
 
     /// <summary>
@@ -615,14 +617,134 @@ public class LeadsApiController : ControllerBase
 
     // DELETE /api/leads/{id}
     [HttpDelete("{id}")]
-    public IActionResult Delete(string id)
+    public async Task<IActionResult> Delete(string id)
     {
-        if (GetVisibleLead(id) is null)
+        var existing = GetVisibleLead(id);
+        if (existing is null)
             return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
+
+        foreach (var img in existing.Images.ToList())
+            await _fileStorage.DeleteAsync(img.ImagePath);
 
         var removed = LeadStore.DeleteLead(id);
         if (!removed) return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
         return NoContent();
+    }
+
+    // POST /api/leads/{id}/images
+    [HttpPost("{id}/images")]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<Lead>> UploadImages(
+        string id,
+        [FromForm] LeadImagesUploadRequest request,
+        CancellationToken cancellationToken)
+    {
+        var lead = await FindVisibleLeadAsync(id, cancellationToken);
+        if (lead is null)
+            return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
+
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        if (!CanModifyLeadImages(currentUser))
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError { Message = "You do not have permission to upload images for this lead." });
+
+        var files = request.Images?.Where(f => f is not null).ToList() ?? new List<IFormFile>();
+        if (files.Count == 0)
+            return BadRequest(new ApiError { Message = "At least one image file is required in 'images'." });
+
+        const int maxImagesPerLead = 10;
+        const long maxFileBytes = 5 * 1024 * 1024;
+        var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+
+        if (lead.Images.Count + files.Count > maxImagesPerLead)
+        {
+            return BadRequest(new ApiError
+            {
+                Message = $"A lead can have at most {maxImagesPerLead} images (currently {lead.Images.Count}, attempted to add {files.Count})."
+            });
+        }
+
+        foreach (var file in files)
+        {
+            if (file.Length <= 0)
+                return BadRequest(new ApiError { Message = $"Image '{file.FileName}' is empty." });
+
+            if (file.Length > maxFileBytes)
+                return BadRequest(new ApiError { Message = $"Image '{file.FileName}' exceeds the 5 MB limit." });
+
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (!allowedExtensions.Contains(ext))
+                return BadRequest(new ApiError { Message = $"Unsupported file type '{ext}' for '{file.FileName}'. Allowed: .jpg, .jpeg, .png, .webp." });
+        }
+
+        var uploadedBy = currentUser?.Name ?? User.Identity?.Name ?? currentUser?.Email ?? "Unknown";
+        var uploadedAt = DateTime.UtcNow.ToString("O");
+        var caption = string.IsNullOrWhiteSpace(request.Caption) ? null : request.Caption.Trim();
+        var effectiveAdminId = lead.AdminId ?? currentUser?.GetEffectiveAdminId();
+
+        foreach (var file in files)
+        {
+            var imagePath = await _fileStorage.SaveAsync(file, "lead-images", cancellationToken);
+            lead.Images.Add(new LeadImage
+            {
+                LeadId = lead.Id,
+                AdminId = effectiveAdminId,
+                ImagePath = imagePath,
+                FileName = Path.GetFileName(file.FileName),
+                Caption = caption,
+                UploadedBy = uploadedBy,
+                UploadedAt = uploadedAt
+            });
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        return Ok(lead);
+    }
+
+    // DELETE /api/leads/{id}/images/{imageId}
+    [HttpDelete("{id}/images/{imageId:int}")]
+    public async Task<ActionResult<Lead>> DeleteImage(
+        string id,
+        int imageId,
+        CancellationToken cancellationToken)
+    {
+        var lead = await FindVisibleLeadAsync(id, cancellationToken);
+        if (lead is null)
+            return NotFound(new ApiError { Message = $"Lead '{id}' not found." });
+
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        if (!CanModifyLeadImages(currentUser))
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError { Message = "You do not have permission to delete images for this lead." });
+
+        var image = lead.Images.FirstOrDefault(i => i.Id == imageId);
+        if (image is null)
+            return NotFound(new ApiError { Message = $"Image '{imageId}' not found on lead '{lead.LeadId}'." });
+
+        await _fileStorage.DeleteAsync(image.ImagePath, cancellationToken);
+        lead.Images.Remove(image);
+        _db.LeadImages.Remove(image);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return Ok(lead);
+    }
+
+    private async Task<Lead?> FindVisibleLeadAsync(string id, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        var scoped = LeadDataScope.ScopedLeadsQuery(_db, User);
+        if (int.TryParse(id, out var numId))
+            return await scoped.FirstOrDefaultAsync(l => l.Id == numId || l.LeadId == id, cancellationToken);
+        return await scoped.FirstOrDefaultAsync(l => l.LeadId == id, cancellationToken);
+    }
+
+    private bool CanModifyLeadImages(UserRoleEntry? currentUser)
+    {
+        if (PermissionChecker.IsAdmin(User, currentUser) || PermissionChecker.IsSuperAdmin(User, currentUser))
+            return true;
+
+        return PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "Edit") ||
+               PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "Create") ||
+               PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Edit") ||
+               PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Create");
     }
 
     // POST /api/leads/{id}/calls
@@ -1329,4 +1451,10 @@ public class LeadsApiController : ControllerBase
         Notes = request.Notes,
         Status = string.IsNullOrWhiteSpace(request.Status) ? "Draft" : request.Status
     };
+}
+
+public class LeadImagesUploadRequest
+{
+    public List<IFormFile> Images { get; set; } = new();
+    public string? Caption { get; set; }
 }

@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
     }
 
     public DbSet<Lead> Leads => Set<Lead>();
+    public DbSet<LeadImage> LeadImages => Set<LeadImage>();
     public DbSet<UserRoleEntry> Users => Set<UserRoleEntry>();
     public DbSet<LeadStatusOption> StatusOptions => Set<LeadStatusOption>();
     public DbSet<LeadSourceOption> SourceOptions => Set<LeadSourceOption>();
@@ -104,6 +105,21 @@ public class AppDbContext : DbContext
 
         lead.HasMany(l => l.Proposals).WithOne().HasForeignKey("LeadId_FK").OnDelete(DeleteBehavior.Cascade);
         lead.Navigation(l => l.Proposals).AutoInclude();
+
+        lead.HasMany(l => l.Images).WithOne().HasForeignKey(i => i.LeadId).OnDelete(DeleteBehavior.Cascade);
+        lead.Navigation(l => l.Images).AutoInclude();
+
+        modelBuilder.Entity<LeadImage>(img =>
+        {
+            img.ToTable("LeadImages");
+            img.HasKey(i => i.Id);
+            img.Property(i => i.ImagePath).HasMaxLength(2048);
+            img.Property(i => i.FileName).HasMaxLength(260);
+            img.Property(i => i.Caption).HasMaxLength(500);
+            img.Property(i => i.UploadedBy).HasMaxLength(200);
+            img.Property(i => i.UploadedAt).HasMaxLength(100);
+            img.HasIndex(i => i.LeadId);
+        });
 
         modelBuilder.Entity<EstimationEntry>(est =>
         {

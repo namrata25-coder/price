@@ -63,6 +63,7 @@ public class Lead
     public List<RequirementEntry> Requirements { get; set; } = new();
     public List<VisitEntry> Visits { get; set; } = new();
     public List<AssignmentEntry> AssignmentHistory { get; set; } = new();
+    public List<LeadImage> Images { get; set; } = new();
 
     // ===== Finance (Estimation / Quotation / Proposal) — all linked to this lead =====
     public List<EstimationEntry> Estimations { get; set; } = new();

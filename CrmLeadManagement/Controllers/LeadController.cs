@@ -14,11 +14,13 @@ public class LeadController : Controller
 {
     private readonly AppDbContext _db;
     private readonly ISaaSPaymentService _paymentService;
+    private readonly IFileStorage _fileStorage;
 
-    public LeadController(AppDbContext db, ISaaSPaymentService paymentService)
+    public LeadController(AppDbContext db, ISaaSPaymentService paymentService, IFileStorage fileStorage)
     {
         _db = db;
         _paymentService = paymentService;
+        _fileStorage = fileStorage;
     }
 
     // GET /Lead/Stats - Web endpoint returning LeadStatsResponseDto with tenant & role scoping
@@ -748,7 +750,7 @@ public class LeadController : Controller
     }
 
     [HttpPost]
-    public IActionResult Delete(string id, string? returnUrl)
+    public async Task<IActionResult> Delete(string id, string? returnUrl)
     {
         var authEmail = User.FindFirst(ClaimTypes.Email)?.Value;
         var currentUser = _db.Users.FirstOrDefault(u => u.Email == authEmail);
@@ -759,6 +761,13 @@ public class LeadController : Controller
         {
             TempData["ErrorMessage"] = "Access Denied: You do not have permission to delete leads.";
             return RedirectToReturnUrl(returnUrl, "List");
+        }
+
+        var existing = LeadDataScope.GetVisibleLead(_db, User, id);
+        if (existing is not null)
+        {
+            foreach (var img in existing.Images.ToList())
+                await _fileStorage.DeleteAsync(img.ImagePath);
         }
 
         LeadStore.DeleteLead(id);
