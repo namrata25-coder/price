@@ -146,9 +146,8 @@ public class AppServiceController : ControllerBase
         var serviceType = input.ServiceType?.Trim();
         if (!string.IsNullOrWhiteSpace(serviceType) &&
             !string.Equals(serviceType, "Web", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(serviceType, "App", StringComparison.OrdinalIgnoreCase)) &&
-            !string.Equals(serviceType, "both", StringComparison.OrdinalIgnoreCase)) ;
-            
+            !string.Equals(serviceType, "App", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(serviceType, "both", StringComparison.OrdinalIgnoreCase))
         {
             return BadRequest(AppApiErrorResponse.Fail("ServiceType must be either 'Web' or 'App'."));
         }
