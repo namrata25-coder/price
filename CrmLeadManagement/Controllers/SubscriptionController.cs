@@ -312,11 +312,13 @@ public class SubscriptionController : Controller
 
         if (!success)
         {
-            TempData["ErrorMessage"] = $"Razorpay payment verification failed: {msg}";
-            return RedirectToAction(nameof(Subscribe), new { id = planId });
+            TempData["ErrorMessage"] = plan.Price > 0 ? $"Razorpay payment verification failed: {msg}" : msg;
+            return plan.Price > 0 ? RedirectToAction(nameof(Subscribe), new { id = planId }) : RedirectToAction(nameof(Index));
         }
 
-        TempData["SuccessMessage"] = $"🎉 Successfully subscribed to {plan.Name} ({billingInterval}) via Razorpay! Your account is active with {plan.MaxTeamMembers} Users capacity.";
+        TempData["SuccessMessage"] = plan.Price > 0
+            ? $"🎉 Successfully subscribed to {plan.Name} ({billingInterval}) via Razorpay! Your account is active with {plan.MaxTeamMembers} Users capacity."
+            : $"⏱️ {msg}";
         return RedirectToAction(nameof(Index));
     }
 
@@ -449,49 +451,18 @@ public class SubscriptionController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        int trialDays = plan.TrialDays > 0 ? plan.TrialDays : 7;
-        var newEndDate = DateTime.UtcNow.AddDays(trialDays);
-
-        int trialMaxUsers = plan.MaxTeamMembers > 0 ? plan.MaxTeamMembers : 3;
-        if (plan.Name.Contains("Pro", StringComparison.OrdinalIgnoreCase)) trialMaxUsers = 15;
-        else if (plan.Name.Contains("Starter", StringComparison.OrdinalIgnoreCase)) trialMaxUsers = 5;
-
-        var sub = await _db.CompanySubscriptions.FirstOrDefaultAsync(s => s.AdminId == effectiveAdminId);
-        if (sub == null)
+        // Trial rules live in SubscriptionLifecycle: once per company, never replaces a paid plan,
+        // switching plan during a trial keeps the original trial end date.
+        var (trialOk, trialMessage, _) = await SubscriptionLifecycle.StartTrialAsync(_db, effectiveAdminId, plan);
+        if (!trialOk)
         {
-            sub = new CompanySubscription
-            {
-                AdminId = effectiveAdminId,
-                PlanId = plan.Id,
-                PlanName = plan.Name,
-                Status = "Trial",
-                StartDate = DateTime.UtcNow,
-                EndDate = newEndDate,
-                MaxUsers = trialMaxUsers,
-                MaxLeads = plan.MaxLeads > 0 ? plan.MaxLeads : 100,
-                MaxProjects = plan.MaxProjects > 0 ? plan.MaxProjects : 5,
-                AmountPaid = 0m,
-                PaymentMethod = "Free Trial",
-                Notes = $"Activated {trialDays}-day trial for {plan.Name} on {DateTime.UtcNow:dd MMM yyyy}"
-            };
-            _db.CompanySubscriptions.Add(sub);
-        }
-        else
-        {
-            sub.PlanId = plan.Id;
-            sub.PlanName = plan.Name;
-            sub.Status = "Trial";
-            sub.StartDate = DateTime.UtcNow;
-            sub.EndDate = newEndDate;
-            sub.MaxUsers = trialMaxUsers;
-            sub.MaxLeads = plan.MaxLeads > 0 ? plan.MaxLeads : 100;
-            sub.MaxProjects = plan.MaxProjects > 0 ? plan.MaxProjects : 5;
-            sub.Notes = $"Activated {trialDays}-day trial for {plan.Name} on {DateTime.UtcNow:dd MMM yyyy}";
+            TempData["ErrorMessage"] = trialMessage;
+            return RedirectToAction(nameof(Index));
         }
 
         await _db.SaveChangesAsync();
 
-        TempData["SuccessMessage"] = $"⏱️ Started {trialDays}-day free trial for '{plan.Name}'! Valid until {newEndDate:dd MMM yyyy}.";
+        TempData["SuccessMessage"] = $"⏱️ {trialMessage}";
         return RedirectToAction(nameof(Index));
     }
 

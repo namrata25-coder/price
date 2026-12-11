@@ -88,16 +88,15 @@ public class SubscriptionLimitService : ISubscriptionLimitService
                 await _db.SaveChangesAsync();
             }
 
-            int expectedUsers = 3;
-            if (sub.PlanName.Contains("Pro", StringComparison.OrdinalIgnoreCase)) expectedUsers = 15;
-            else if (sub.PlanName.Contains("Starter", StringComparison.OrdinalIgnoreCase)) expectedUsers = 5;
-            else if (sub.PlanName.Contains("Enterprise Plus", StringComparison.OrdinalIgnoreCase)) expectedUsers = 250;
-            else if (sub.PlanName.Contains("Enterprise", StringComparison.OrdinalIgnoreCase)) expectedUsers = 100;
-
-            if (expectedUsers > 3 && sub.MaxUsers != expectedUsers)
+            // Older rows may have no user limit stored yet: fill it from the plan saved in Super Admin.
+            if (sub.MaxUsers <= 0)
             {
-                sub.MaxUsers = expectedUsers;
-                await _db.SaveChangesAsync();
+                var plan = await _db.SubscriptionPlans.AsNoTracking().FirstOrDefaultAsync(p => p.Id == sub.PlanId);
+                if (plan != null && plan.MaxTeamMembers > 0)
+                {
+                    sub.MaxUsers = plan.MaxTeamMembers;
+                    await _db.SaveChangesAsync();
+                }
             }
         }
         return sub;
@@ -137,12 +136,8 @@ public class SubscriptionLimitService : ISubscriptionLimitService
         var sub = await EnsureSubscriptionAsync(adminId);
         // Total users = 1 company admin + team members
         int currentCount = await _db.Users.CountAsync(u => u.AdminId == adminId || u.Id == adminId);
-        int maxAllowed = 3;
-        if (sub.PlanName.Contains("Pro", StringComparison.OrdinalIgnoreCase)) maxAllowed = 15;
-        else if (sub.PlanName.Contains("Starter", StringComparison.OrdinalIgnoreCase)) maxAllowed = 5;
-        else if (sub.PlanName.Contains("Enterprise Plus", StringComparison.OrdinalIgnoreCase)) maxAllowed = 250;
-        else if (sub.PlanName.Contains("Enterprise", StringComparison.OrdinalIgnoreCase)) maxAllowed = 100;
-        else if (sub.MaxUsers > 0) maxAllowed = sub.MaxUsers;
+        // User limit always comes from the company's subscription (copied from the plan in Super Admin).
+        int maxAllowed = sub.MaxUsers > 0 ? sub.MaxUsers : 1;
 
         if (sub.IsExpired)
         {
@@ -212,13 +207,9 @@ public class SubscriptionLimitService : ISubscriptionLimitService
             .OrderByDescending(r => r.CreatedAt)
             .FirstOrDefaultAsync();
 
-        int resolvedMaxUsers = 3;
-        if (sub.PlanName.Contains("Pro", StringComparison.OrdinalIgnoreCase)) resolvedMaxUsers = 15;
-        else if (sub.PlanName.Contains("Starter", StringComparison.OrdinalIgnoreCase)) resolvedMaxUsers = 5;
-        else if (sub.PlanName.Contains("Enterprise Plus", StringComparison.OrdinalIgnoreCase)) resolvedMaxUsers = 250;
-        else if (sub.PlanName.Contains("Enterprise", StringComparison.OrdinalIgnoreCase)) resolvedMaxUsers = 100;
-        else if (sub.MaxUsers > 0) resolvedMaxUsers = sub.MaxUsers;
-        else if (plan != null && plan.MaxTeamMembers > 0) resolvedMaxUsers = plan.MaxTeamMembers;
+        int resolvedMaxUsers = sub.MaxUsers > 0
+            ? sub.MaxUsers
+            : (plan != null && plan.MaxTeamMembers > 0 ? plan.MaxTeamMembers : 1);
 
         return new SubscriptionUsageSummary
         {

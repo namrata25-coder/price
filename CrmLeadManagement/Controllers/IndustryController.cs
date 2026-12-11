@@ -41,7 +41,7 @@ public class IndustryController : Controller
     }
 
     private bool HasPermission(string action) =>
-        PermissionChecker.CanPerformAction(_db, User, "Product", action);
+        PermissionChecker.CanPerformAction(_db, User, "Industry", action);
 
     private IActionResult AccessDenied()
     {

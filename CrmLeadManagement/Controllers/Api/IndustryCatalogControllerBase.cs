@@ -123,7 +123,8 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
         if (!includeInactive) query = query.Where(c => c.IsActive);
 
         var rows = await CategoryRows(query).ToListAsync();
-        return Send(200, new { Success = true, Data = rows.Select(ToCategoryDto).ToList() });
+        var portfolio = await PortfolioCountsAsync();
+        return Send(200, new { Success = true, Data = rows.Select(r => ToCategoryDto(r, portfolio)).ToList() });
     }
 
     [HttpGet("categories/{id:int}")]
@@ -132,7 +133,9 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
         if (!HasPermission("View")) return Forbidden();
         var row = await CategoryRows(IndustryCatalogService.Categories(Db, CurrentUser()).AsNoTracking().Where(c => c.Id == id))
             .FirstOrDefaultAsync();
-        return row == null ? NotFoundError("Category not found.") : Send(200, new { Success = true, Data = ToCategoryDto(row) });
+        return row == null
+            ? NotFoundError("Category not found.")
+            : Send(200, new { Success = true, Data = ToCategoryDto(row, await PortfolioCountsAsync()) });
     }
 
     [HttpPost("categories")]
@@ -259,7 +262,7 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
         {
             Success = true,
             Message = id.HasValue ? "Category updated." : $"Category '{category.Name}' created.",
-            Data = ToCategoryDto(row)
+            Data = ToCategoryDto(row, await PortfolioCountsAsync())
         });
     }
 
@@ -394,7 +397,23 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
         }
 
         var items = await query.OrderBy(p => p.SortOrder).ThenBy(p => p.Name).ToListAsync();
-        return Send(200, new { Success = true, Data = items.Select(ToItemDto).ToList() });
+        var data = items.Select(ToItemDto).ToList();
+
+        // Portfolio → Product / Service whose Category equals this industry's name are shown here too
+        // (read-only; they are edited on their own Portfolio pages). Portfolio items are always "Active".
+        bool statusAllowsPortfolio = string.IsNullOrWhiteSpace(status) || string.Equals(status.Trim(), "Active", StringComparison.OrdinalIgnoreCase);
+        if (categoryId.HasValue && statusAllowsPortfolio &&
+            (kind == null || kind == IndustryItemKinds.Product || kind == IndustryItemKinds.Service))
+        {
+            var category = await IndustryCatalogService.Categories(Db, CurrentUser()).AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == categoryId.Value);
+            if (category != null)
+            {
+                data.AddRange(await PortfolioItemsAsync(category.Name, kind, search, type));
+            }
+        }
+
+        return Send(200, new { Success = true, Data = data });
     }
 
     private async Task<IActionResult> GetOneAsync(string? kind, int id)
@@ -644,7 +663,155 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
                 c.Products.Count(p => p.Kind == IndustryItemKinds.Service),
                 c.Products.Count(p => p.Kind == IndustryItemKinds.CustomSoftware)));
 
-    private object ToCategoryDto(CategoryRow row) => new
+    // ───────────── Portfolio (Product / Service pages) items linked by category name ─────────────
+
+    private sealed record PortfolioCount(int Products, int Services);
+
+    /// <summary>Portfolio products of the catalog owner (company, or Super Admin's own when Super Admin).</summary>
+    private IQueryable<Product> PortfolioProducts()
+    {
+        // Not shown when the company's subscription plan does not include Portfolio (Product & Service).
+        if (!PermissionChecker.IsModuleInCurrentPlan("Product")) return Db.Products.Where(_ => false);
+        var user = CurrentUser();
+        if (!IndustryCatalogService.TryGetOwner(user, out var adminId)) return Db.Products.Where(_ => false);
+        return adminId.HasValue
+            ? ProductDataScope.Products(Db, user)
+            : Db.Products.Where(p => p.AdminId == null);
+    }
+
+    /// <summary>Portfolio services of the catalog owner (company, or Super Admin's own when Super Admin).</summary>
+    private IQueryable<PortfolioService> PortfolioServices()
+    {
+        if (!PermissionChecker.IsModuleInCurrentPlan("Service")) return Db.PortfolioServices.Where(_ => false);
+        var user = CurrentUser();
+        if (!IndustryCatalogService.TryGetOwner(user, out var adminId)) return Db.PortfolioServices.Where(_ => false);
+        return adminId.HasValue
+            ? ProductDataScope.Services(Db, user)
+            : Db.PortfolioServices.Where(s => s.AdminId == null);
+    }
+
+    /// <summary>Number of Portfolio products / services per category name (case-insensitive).</summary>
+    private async Task<Dictionary<string, PortfolioCount>> PortfolioCountsAsync()
+    {
+        var productCats = await PortfolioProducts().AsNoTracking()
+            .Where(p => p.Category != null && p.Category != "")
+            .GroupBy(p => p.Category!)
+            .Select(g => new { Name = g.Key, Count = g.Count() })
+            .ToListAsync();
+        var serviceCats = await PortfolioServices().AsNoTracking()
+            .Where(x => x.Category != null && x.Category != "" && x.Category != "Other")
+            .GroupBy(x => x.Category)
+            .Select(g => new { Name = g.Key, Count = g.Count() })
+            .ToListAsync();
+
+        var map = new Dictionary<string, PortfolioCount>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in productCats)
+        {
+            var key = p.Name.Trim();
+            map[key] = map.TryGetValue(key, out var cur) ? cur with { Products = cur.Products + p.Count } : new PortfolioCount(p.Count, 0);
+        }
+        foreach (var x in serviceCats)
+        {
+            var key = x.Name.Trim();
+            map[key] = map.TryGetValue(key, out var cur) ? cur with { Services = cur.Services + x.Count } : new PortfolioCount(0, x.Count);
+        }
+        return map;
+    }
+
+    /// <summary>Portfolio products / services whose Category equals the industry name, shaped like industry items.</summary>
+    private async Task<List<Dictionary<string, object?>>> PortfolioItemsAsync(string categoryName, string? kind, string? search, string? type)
+    {
+        var name = (categoryName ?? "").Trim().ToLower();
+        var term = string.IsNullOrWhiteSpace(search) ? null : search.Trim().ToLower();
+        var typeFilter = string.IsNullOrWhiteSpace(type) ? null : type.Trim();
+        var result = new List<Dictionary<string, object?>>();
+        if (name.Length == 0) return result;
+
+        if (kind == null || kind == IndustryItemKinds.Product)
+        {
+            var productQuery = PortfolioProducts().AsNoTracking().Include(p => p.Plans)
+                .Where(p => p.Category != null && p.Category.Trim().ToLower() == name);
+            if (term != null)
+                productQuery = productQuery.Where(p => p.Name.ToLower().Contains(term) || p.Description.ToLower().Contains(term) || p.Features.ToLower().Contains(term));
+
+            foreach (var p in await productQuery.OrderBy(p => p.Name).ToListAsync())
+            {
+                var productType = string.IsNullOrWhiteSpace(p.ServiceType) ? "Product" : p.ServiceType!;
+                if (typeFilter != null && !string.Equals(productType, typeFilter, StringComparison.OrdinalIgnoreCase)) continue;
+                var price = ProductLookupHelper.GetStartingPrice(p);
+                result.Add(new Dictionary<string, object?>
+                {
+                    ["Id"] = null,
+                    ["PortfolioId"] = p.Id,
+                    ["Source"] = "Portfolio",
+                    ["ViewUrl"] = Url.Action("Details", "Product", new { id = p.Id }),
+                    ["Kind"] = IndustryItemKinds.Product,
+                    ["KindLabel"] = "Product",
+                    ["CategoryName"] = p.Category,
+                    ["Name"] = p.Name,
+                    ["Type"] = productType,
+                    ["ProductType"] = productType,
+                    ["ShortDescription"] = Shorten(p.Description),
+                    ["FeatureList"] = IndustryCatalogService.SplitLines(p.Features),
+                    ["TechnologyList"] = new List<string>(),
+                    ["ImageUrl"] = PortfolioImageHelper.ToImageUrl(Request, p.ImagePath),
+                    ["Status"] = "Active",
+                    ["DevelopmentPrice"] = price > 0 ? price : p.Price,
+                    ["PricingType"] = price > 0 && price != p.Price ? "Starting From" : null
+                });
+            }
+        }
+
+        if (kind == null || kind == IndustryItemKinds.Service)
+        {
+            var serviceQuery = PortfolioServices().AsNoTracking()
+                .Where(x => x.Category != null && x.Category.Trim().ToLower() == name);
+            if (term != null)
+                serviceQuery = serviceQuery.Where(x => x.ProjectName.ToLower().Contains(term) || x.Description.ToLower().Contains(term) || x.Features.ToLower().Contains(term));
+
+            foreach (var x in await serviceQuery.OrderBy(x => x.ProjectName).ToListAsync())
+            {
+                if (typeFilter != null && !string.Equals(x.Type, typeFilter, StringComparison.OrdinalIgnoreCase)) continue;
+                result.Add(new Dictionary<string, object?>
+                {
+                    ["Id"] = null,
+                    ["PortfolioId"] = x.Id,
+                    ["Source"] = "Portfolio",
+                    ["ViewUrl"] = Url.Action("Details", "Service", new { id = x.Id }),
+                    ["Kind"] = IndustryItemKinds.Service,
+                    ["KindLabel"] = "Service",
+                    ["CategoryName"] = x.Category,
+                    ["Name"] = x.ProjectName,
+                    ["Type"] = x.Type,
+                    ["ServiceType"] = x.Type,
+                    ["ShortDescription"] = Shorten(x.Description),
+                    ["FeatureList"] = IndustryCatalogService.SplitLines(x.Features),
+                    ["TechnologyList"] = IndustryCatalogService.SplitComma(x.TechStack),
+                    ["ImageUrl"] = PortfolioImageHelper.ToImageUrl(Request, x.ImagePath),
+                    ["Status"] = "Active",
+                    ["StartingPrice"] = x.Price,
+                    ["DeliveryTime"] = x.DeliveryTime
+                });
+            }
+        }
+
+        return result;
+    }
+
+    private static string? Shorten(string? text, int max = 160)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var t = text.Trim();
+        return t.Length <= max ? t : t[..max].TrimEnd() + "…";
+    }
+
+    private object ToCategoryDto(CategoryRow row, Dictionary<string, PortfolioCount>? portfolio = null)
+    {
+        var extra = portfolio != null && portfolio.TryGetValue(row.Category.Name.Trim(), out var pc) ? pc : new PortfolioCount(0, 0);
+        return ToCategoryDtoCore(row, extra);
+    }
+
+    private object ToCategoryDtoCore(CategoryRow row, PortfolioCount portfolio) => new
     {
         row.Category.Id,
         row.Category.Name,
@@ -654,10 +821,12 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
         row.Category.FullDescription,
         row.Category.IsActive,
         row.Category.SortOrder,
-        ItemCount = row.Total,
-        ProductCount = row.Products,
-        ServiceCount = row.Services,
+        ItemCount = row.Total + portfolio.Products + portfolio.Services,
+        ProductCount = row.Products + portfolio.Products,
+        ServiceCount = row.Services + portfolio.Services,
         CustomSoftwareCount = row.CustomSoftware,
+        PortfolioProductCount = portfolio.Products,
+        PortfolioServiceCount = portfolio.Services,
         row.Category.CreatedAt,
         row.Category.UpdatedAt
     };
@@ -909,7 +1078,7 @@ public abstract class IndustryCatalogControllerBase : ControllerBase
 
     private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(Db, User);
 
-    private bool HasPermission(string action) => PermissionChecker.CanPerformAction(Db, User, "Product", action);
+    private bool HasPermission(string action) => PermissionChecker.CanPerformAction(Db, User, "Industry", action);
 
     private IActionResult Forbidden() =>
         Send(403, new { Success = false, Message = "You do not have permission for this action." });

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using CrmLeadManagement.Models;
+using CrmLeadManagement.Services;
 
 namespace CrmLeadManagement.Security;
 
@@ -124,9 +125,28 @@ public static class PermissionChecker
         return HasModulePermission(db, user, moduleName, action);
     }
 
+    /// <summary>
+    /// False when the module belongs to a plan feature that the company's subscription plan does not include
+    /// (Super Admin → Plans &amp; Pricing → Modules). The plan is read once per request by SubscriptionGateMiddleware.
+    /// </summary>
+    public static bool IsModuleInCurrentPlan(string moduleName)
+    {
+        var planModule = PlanModuleCatalog.FindByPermissionModule(moduleName);
+        if (planModule == null) return true; // always-included module (leads, team, settings, industry)
+
+        var ctx = DbAccessor.CurrentContext;
+        if (ctx == null || !ctx.Items.TryGetValue(PlanModuleCatalog.HttpContextItemKey, out var value))
+            return true; // Super Admin, background work, or request outside the gate
+
+        return PlanModuleCatalog.IsAllowed(value as HashSet<string>, planModule);
+    }
+
     public static bool HasModulePermission(AppDbContext db, UserRoleEntry? user, string moduleName, string action = "View")
     {
         if (user == null) return false;
+
+        // Plan first: a module that is not in the company's plan is off for everyone, including the company Admin.
+        if (!IsModuleInCurrentPlan(moduleName)) return false;
 
         // Super Admin and Admin always possess unrestricted authority
         if (string.Equals(user.Role, "Super Admin", StringComparison.OrdinalIgnoreCase) ||
@@ -160,12 +180,14 @@ public static class PermissionChecker
 
         if (isPortfolioModule)
         {
-            // All active tenant users can view portfolio items
+            // All active tenant users can view portfolio items (lead form dropdowns need product/service/industry lists).
             if (string.Equals(action, "view", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
 
+            // Service / Industry have their own rows (RoleMaster.GetPermissions copies Product's ticks for old roles).
+            // Only the legacy name "Portfolio" falls back to the Product row.
             if (item == null)
             {
                 item = perms.FirstOrDefault(p => string.Equals(p.Module, "Product", StringComparison.OrdinalIgnoreCase)
@@ -174,8 +196,7 @@ public static class PermissionChecker
 
             if (item == null)
             {
-                // Allow Create and Edit for portfolio in tenant user panel by default
-                return !string.Equals(action, "delete", StringComparison.OrdinalIgnoreCase);
+                return false; // no matching row at all: deny instead of silently allowing Create/Edit
             }
         }
 
@@ -199,6 +220,23 @@ public static class PermissionChecker
             {
                 item = perms.FirstOrDefault(p => string.Equals(p.Module, "Roles & Permissions", StringComparison.OrdinalIgnoreCase));
             }
+            else if (string.Equals(moduleName, "HR", StringComparison.OrdinalIgnoreCase))
+            {
+                // Sidebar "HR" menu: allowed if the user has the action on any HR module
+                var hrModules = new[] { "Leaves", "Attendance", "Shift Roster", "Holiday", "Appreciation" };
+                return perms.Any(p => hrModules.Contains(p.Module, StringComparer.OrdinalIgnoreCase) &&
+                    (string.Equals(action, "create", StringComparison.OrdinalIgnoreCase) ? p.Create :
+                     string.Equals(action, "edit", StringComparison.OrdinalIgnoreCase) ? p.Edit :
+                     string.Equals(action, "delete", StringComparison.OrdinalIgnoreCase) ? p.Delete : p.View));
+            }
+            else if (string.Equals(moduleName, "Leave", StringComparison.OrdinalIgnoreCase))
+            {
+                item = perms.FirstOrDefault(p => string.Equals(p.Module, "Leaves", StringComparison.OrdinalIgnoreCase));
+            }
+            else if (string.Equals(moduleName, "Overtime", StringComparison.OrdinalIgnoreCase))
+            {
+                item = perms.FirstOrDefault(p => string.Equals(p.Module, "Overtime Request", StringComparison.OrdinalIgnoreCase));
+            }
             else if (string.Equals(moduleName, "Settings", StringComparison.OrdinalIgnoreCase))
             {
                 var settingsModules = new[] { "Lead Status/Source", "Users & Roles", "Follow-up Settings", "Roles & Permissions" };
@@ -217,8 +255,9 @@ public static class PermissionChecker
             "create" => item.Create,
             "edit" => item.Edit,
             "delete" => item.Delete,
-            "extra" => item.Extra,
-            _ => item.View
+            // The extra column (Approve / Assign / Send / Export / Download / View All) – callers may pass its name
+            "extra" or "approve" or "assign" or "send" or "export" or "download" or "view all" => item.Extra,
+            _ => false // unknown action: deny instead of falling back to View
         };
     }
 }

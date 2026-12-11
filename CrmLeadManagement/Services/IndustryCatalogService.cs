@@ -39,79 +39,13 @@ public static class IndustryCatalogService
             : db.IndustryProducts.Where(p => p.AdminId == null);
     }
 
-    /// <summary>Adds the sample categories and products once for this user's catalog.</summary>
-    public static async Task EnsureSeededAsync(AppDbContext db, UserRoleEntry? user, ILogger logger)
-    {
-        if (!TryGetOwner(user, out var adminId)) return;
-        var ownerKey = adminId ?? 0;
-
-        if (await db.IndustryCatalogSeeds.AnyAsync(s => s.OwnerKey == ownerKey)) return;
-
-        db.IndustryCatalogSeeds.Add(new IndustryCatalogSeed { OwnerKey = ownerKey, SeededAt = DateTime.UtcNow });
-
-        // Only add samples to an empty catalog; never duplicate the user's own data.
-        var hasData = adminId.HasValue
-            ? await db.IndustryCategories.AnyAsync(c => c.AdminId == adminId.Value)
-            : await db.IndustryCategories.AnyAsync(c => c.AdminId == null);
-
-        if (!hasData)
-        {
-            var now = DateTime.UtcNow;
-            var order = 1;
-            foreach (var sample in IndustryCatalogDefaults.Samples)
-            {
-                var category = new IndustryCategory
-                {
-                    AdminId = adminId,
-                    Name = sample.Name,
-                    Icon = sample.Icon,
-                    ShortDescription = sample.Short,
-                    IsActive = true,
-                    SortOrder = order++,
-                    CreatedAt = now,
-                    UpdatedAt = now
-                };
-
-                var productOrder = 1;
-                foreach (var p in sample.Products)
-                {
-                    category.Products.Add(new IndustryProduct
-                    {
-                        AdminId = adminId,
-                        Name = p.Name,
-                        ProductType = p.Type,
-                        ShortDescription = p.Short,
-                        FullDescription = $"{p.Name} is a ready-to-customise {p.Type.ToLowerInvariant()} for the {sample.Name.ToLowerInvariant()} industry. {p.Short} Sample entry: edit the details, URLs and prices to match your offer.",
-                        Features = p.Features,
-                        Modules = p.Modules,
-                        Technologies = p.Tech,
-                        Platforms = p.Platforms,
-                        DevelopmentPrice = p.Dev,
-                        MonthlyMaintenancePrice = p.Monthly,
-                        YearlyMaintenancePrice = p.Yearly,
-                        PricingType = p.Pricing,
-                        Status = "Active",
-                        SortOrder = productOrder++,
-                        CreatedAt = now,
-                        UpdatedAt = now
-                    });
-                }
-
-                db.IndustryCategories.Add(category);
-            }
-        }
-
-        try
-        {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex)
-        {
-            // Another request seeded at the same moment (unique OwnerKey) - safe to ignore.
-            logger.LogInformation(ex, "Industry catalog sample data already added for owner {OwnerKey}", ownerKey);
-            db.ChangeTracker.Clear();
-        }
-    }
+    /// <summary>
+    /// Sample catalog seeding is switched off: the Industry page starts empty and shows only what the
+    /// company adds itself (plus its Portfolio products/services whose Category matches the industry).
+    /// Already-added sample rows are not touched – they can be deleted from the Industry page.
+    /// Kept (as a no-op) because the Industry page and APIs still call it.
+    /// </summary>
+    public static Task EnsureSeededAsync(AppDbContext db, UserRoleEntry? user, ILogger logger) => Task.CompletedTask;
 
     public static List<string> SplitLines(string? text) =>
         string.IsNullOrWhiteSpace(text)

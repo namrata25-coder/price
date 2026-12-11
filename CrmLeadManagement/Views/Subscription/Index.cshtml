@@ -45,7 +45,21 @@
         <i class="bi bi-exclamation-octagon-fill" style="font-size:32px;color:#dc2626;flex-shrink:0;"></i>
         <div>
             <div style="font-size:16px;font-weight:800;color:#991b1b;margin-bottom:2px;">Subscription Expired &bull; CRM Limits Locked</div>
-            <div style="font-size:13px;color:#7f1d1d;">Your subscription period has ended. Creating new leads, projects, or team members is paused until renewed. Please choose a plan below to reactivate your workspace immediately via Razorpay or Bank Transfer.</div>
+            <div style="font-size:13px;color:#7f1d1d;">Your subscription period has ended, so access to the CRM modules has stopped until the plan is renewed. Please choose a plan below to reactivate your workspace immediately via Razorpay or Bank Transfer.</div>
+        </div>
+    </div>
+}
+
+@{
+    var upgradeModule = CrmLeadManagement.Services.PlanModuleCatalog.FindByKey(Context.Request.Query["upgrade"].ToString());
+}
+@if (upgradeModule != null)
+{
+    <div class="alert alert-warning" style="background:#fff7ed;border:2px solid #fb923c;color:#9a3412;padding:16px 20px;border-radius:12px;margin-bottom:24px;display:flex;align-items:center;gap:14px;">
+        <i class="bi bi-lock-fill" style="font-size:28px;color:#ea580c;flex-shrink:0;"></i>
+        <div>
+            <div style="font-size:16px;font-weight:800;margin-bottom:2px;">@upgradeModule.Label is not in your current plan</div>
+            <div style="font-size:13px;">Upgrade to a plan that includes <strong>@upgradeModule.Label</strong> to unlock it. Your remaining paid days are carried over to the new plan.</div>
         </div>
     </div>
 }

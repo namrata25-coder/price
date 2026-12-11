@@ -16,6 +16,15 @@
     </div>
 </div>
 
+@if (TempData["FinanceListMessage"] is string financeListMessage && !string.IsNullOrWhiteSpace(financeListMessage))
+{
+    <div class="alert-success-banner"><i class="bi bi-check-circle-fill"></i> @financeListMessage</div>
+}
+@if (TempData["FinanceListError"] is string financeListError && !string.IsNullOrWhiteSpace(financeListError))
+{
+    <div class="form-error-banner"><i class="bi bi-exclamation-triangle-fill"></i> @financeListError</div>
+}
+
 <div class="stat-grid">
     <div class="stat-card">
         <div class="top"><div class="icon" style="background:var(--brand-100);color:var(--brand-700);"><i class="bi bi-file-earmark-text"></i></div></div>
@@ -113,34 +122,57 @@
     </div>
 </div>
 
-<!-- Modal: Select Lead for New Quotation -->
+<!-- Modal: New Quotation (same form as Lead Details > Finance > Quotation) -->
 <div class="modal-backdrop-custom" id="selectLeadQuotationModal">
-    <div class="modal-card" style="max-width:480px;">
-        <div class="modal-header">
+    <div class="modal-box" style="max-width:640px;">
+        <div class="modal-box-head">
             <div>
-                <h3>Create New Quotation</h3>
-                <div class="sub">Select a lead to open their finance quotation sheet</div>
+                <h3>New Quotation</h3>
+                <p>Select a lead, attach the file and add a note. The quotation number is auto-generated on save.</p>
             </div>
-            <button type="button" class="modal-close-btn" onclick="closeModal('selectLeadQuotationModal')">
+            <button type="button" class="modal-close" onclick="closeModal('selectLeadQuotationModal')" aria-label="Close">
                 <i class="bi bi-x"></i>
             </button>
         </div>
-        <div class="modal-body" style="padding:20px;">
-            <div class="form-field" style="margin-bottom:16px;">
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">Select Lead <span style="color:#b42318;">*</span></label>
-                <select id="quotationLeadSelector" style="width:100%;padding:10px 12px;border:1px solid var(--ink-300);border-radius:8px;font-size:13.5px;">
-                    @foreach (var l in LeadStore.Leads)
-                    {
-                        <option value="@l.LeadId">@l.LeadName — @l.CompanyName (@l.LeadId)</option>
-                    }
-                </select>
-            </div>
-            <div style="display:flex;justify-content:flex-end;gap:10px;">
-                <button type="button" class="btn btn-outline" onclick="closeModal('selectLeadQuotationModal')">Cancel</button>
-                <button type="button" class="btn btn-primary" onclick="proceedToLeadFinance('quotationLeadSelector','quotation')">
-                    Proceed <i class="bi bi-arrow-right"></i>
-                </button>
-            </div>
+        <div class="modal-box-body">
+            <form method="post" asp-controller="Lead" asp-action="SaveQuotation" enctype="multipart/form-data" onsubmit="return validateListFinanceForm('quotation')">
+                <input type="hidden" name="number" value="" />
+                <input type="hidden" name="returnUrl" value="@Url.Action("QuotationList", "Finance")" />
+                <div class="form-grid">
+                    <div class="form-field full">
+                        <label>Select Lead <span style="color:#b42318;">*</span></label>
+                        <select name="leadId" id="quotationLeadSelector" required>
+                            <option value="">-- Select lead --</option>
+                            @foreach (var l in LeadStore.Leads)
+                            {
+                                <option value="@l.LeadId">@l.LeadName — @l.CompanyName (@l.LeadId)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-field full">
+                        <label>Choose File</label>
+                        <div class="fin-attach-row">
+                            <label class="btn btn-outline btn-sm fin-attach-btn" for="quotationAttachment">
+                                <i class="bi bi-paperclip"></i> Choose File
+                            </label>
+                            <input type="file" name="attachment" id="quotationAttachment"
+                                   accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
+                                   style="display:none;" onchange="previewFinanceAttachment(this,'quotation')" />
+                            <span id="quotationAttachmentFileName" class="fin-attach-filename">No file chosen</span>
+                        </div>
+                        <div class="hint" style="margin-top:4px;">PDF, DOC, DOCX, XLS, XLSX, JPG, JPEG, PNG — up to 10 MB.</div>
+                    </div>
+                    <div class="form-field full">
+                        <label>Description / Note</label>
+                        <textarea name="notes" id="quotationNotes" placeholder="Enter description or note..."></textarea>
+                    </div>
+                </div>
+                <div id="quotationListFormError" class="form-error-banner" style="display:none;margin-top:12px;"></div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-outline" onclick="closeModal('selectLeadQuotationModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Save Quotation</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -179,11 +211,16 @@
             filterFinanceTable(tableId, inputId, statusId);
         }
 
-        function proceedToLeadFinance(selectorId, subtab) {
-            var sel = document.getElementById(selectorId);
-            if (sel && sel.value) {
-                window.location.href = '/Lead/Details?id=' + encodeURIComponent(sel.value) + '&tab=finance&subtab=' + encodeURIComponent(subtab);
-            }
+        // Client-side check for the "New" form: lead is required, file max 10 MB (server re-checks type/size).
+        function validateListFinanceForm(kind) {
+            var lead = document.getElementById(kind + 'LeadSelector');
+            var file = document.getElementById(kind + 'Attachment');
+            var err = document.getElementById(kind + 'ListFormError');
+            var msg = '';
+            if (!lead || !lead.value) msg = 'Please select a lead.';
+            else if (file && file.files && file.files[0] && file.files[0].size > 10 * 1024 * 1024) msg = 'File must be 10 MB or smaller.';
+            if (err) { err.textContent = msg; err.style.display = msg ? 'block' : 'none'; }
+            return !msg;
         }
     </script>
 }

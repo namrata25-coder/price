@@ -35,9 +35,10 @@ public class AppIndustryController : ControllerBase
 
     /// <summary>GET /api/v1/app/industry/categories</summary>
     [HttpGet("categories")]
-    public IActionResult GetCategories()
+    public async Task<IActionResult> GetCategories()
     {
-        return Ok(AppApiResponse<IReadOnlyList<string>>.Ok(IndustryCategories.All, "Categories retrieved successfully."));
+        var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(_db, CurrentUser());
+        return Ok(AppApiResponse<IReadOnlyList<string>>.Ok(categories, "Categories retrieved successfully."));
     }
 
     /// <summary>
@@ -78,10 +79,11 @@ public class AppIndustryController : ControllerBase
             .ToListAsync();
 
         var currentUser = CurrentUser();
+        var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(_db, currentUser);
         var result = new AppIndustryListDto
         {
             Items = links.Select(l => ToDto(l, currentUser)).ToList(),
-            Categories = IndustryCategories.All.ToList(),
+            Categories = categories.ToList(),
             Page = page,
             PageSize = pageSize,
             TotalCount = totalCount,
@@ -164,7 +166,7 @@ public class AppIndustryController : ControllerBase
 
         NormalizeInputDemoLink(input);
 
-        var resolvedCategory = ResolveCategory(input.Category);
+        var resolvedCategory = await ResolveCategoryAsync(input.Category);
         if (resolvedCategory == null)
             return BadRequest(AppApiErrorResponse.Fail("Invalid category."));
 
@@ -214,7 +216,7 @@ public class AppIndustryController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(input.Category))
         {
-            var resolvedCategory = ResolveCategory(input.Category);
+            var resolvedCategory = await ResolveCategoryAsync(input.Category);
             if (resolvedCategory != null)
                 link.Category = resolvedCategory;
         }
@@ -256,7 +258,7 @@ public class AppIndustryController : ControllerBase
     private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(_db, User);
 
     private bool CanPerform(string action) =>
-        PermissionChecker.CanPerformAction(_db, User, "Product", action);
+        PermissionChecker.CanPerformAction(_db, User, "Industry", action);
 
     private IQueryable<IndustryDemoLink> IndustryLinksForCurrentUser() =>
         ProductDataScope.IndustryLinks(_db, CurrentUser());
@@ -289,9 +291,13 @@ public class AppIndustryController : ControllerBase
         }
     }
 
-    private static string? ResolveCategory(string? input) =>
-        IndustryCategories.All.FirstOrDefault(c => string.Equals(c, input?.Trim(), StringComparison.OrdinalIgnoreCase))
-        ?? (string.IsNullOrWhiteSpace(input) ? null : input.Trim());
+    private async Task<string?> ResolveCategoryAsync(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return null;
+        var trimmed = input.Trim();
+        var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(_db, CurrentUser());
+        return categories.FirstOrDefault(c => string.Equals(c, trimmed, StringComparison.OrdinalIgnoreCase)) ?? trimmed;
+    }
 
     private AppIndustryDto ToDto(IndustryDemoLink l, UserRoleEntry? user) => new()
     {

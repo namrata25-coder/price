@@ -1168,6 +1168,8 @@ ALTER TABLE ""Leads"" ADD COLUMN IF NOT EXISTS ""Address"" character varying(500
         ALTER TABLE ""PlatformSettings"" ADD COLUMN IF NOT EXISTS ""BankBranch"" text DEFAULT 'Main Branch';
         ALTER TABLE ""PlatformSettings"" ADD COLUMN IF NOT EXISTS ""BankUpiId"" text DEFAULT 'visioncrm@upi';
         ALTER TABLE ""PlatformSettings"" ADD COLUMN IF NOT EXISTS ""BankInstructions"" text DEFAULT 'Please transfer on bank account';
+        ALTER TABLE ""SubscriptionPlans"" ADD COLUMN IF NOT EXISTS ""AllowedModules"" text;
+        ALTER TABLE ""CompanySubscriptions"" ADD COLUMN IF NOT EXISTS ""LastExpiryReminderAt"" timestamp with time zone;
 
         CREATE INDEX IF NOT EXISTS ""IX_CompanySubscriptions_AdminId"" ON ""CompanySubscriptions"" (""AdminId"");
 

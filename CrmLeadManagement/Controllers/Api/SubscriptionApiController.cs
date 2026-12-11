@@ -1,5 +1,7 @@
 using CrmLeadManagement.Models;
+using CrmLeadManagement.Security;
 using CrmLeadManagement.Services;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -49,14 +51,40 @@ public class SubscriptionApiController : ControllerBase
         return Ok(new { success = true, plans });
     }
 
+    /// <summary>
+    /// Company of the logged-in company administrator. Order creation and payment verification
+    /// always act on this company – a company id sent in the request body is never trusted.
+    /// </summary>
+    private (int AdminId, IActionResult? Error) ResolveCompanyAdmin(int requestedAdminId)
+    {
+        var currentUser = PermissionChecker.GetCurrentUser(_db, User);
+        if (currentUser == null)
+            return (0, Unauthorized(new { success = false, message = "Please log in again." }));
+
+        bool isAdmin = string.Equals(currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase)
+                       || PermissionChecker.IsSuperAdmin(User, currentUser);
+        if (!isAdmin)
+            return (0, StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Only the company administrator can buy or change the plan." }));
+
+        var adminId = currentUser.GetEffectiveAdminId() ?? currentUser.Id;
+        if (PermissionChecker.IsSuperAdmin(User, currentUser) && requestedAdminId > 0)
+            adminId = requestedAdminId; // Super Admin may act for a company
+        else if (requestedAdminId > 0 && requestedAdminId != adminId)
+            return (0, StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "You can only manage your own company's subscription." }));
+
+        return (adminId, null);
+    }
+
     public class CreateOrderRequest
     {
+        /// <summary>Optional. Ignored for company admins (their own company is used).</summary>
         public int AdminId { get; set; }
         public int PlanId { get; set; }
         public string BillingInterval { get; set; } = "Monthly";
     }
 
     [HttpPost("create-order")]
+    [Authorize(AuthenticationSchemes = CookieAuthenticationDefaults.AuthenticationScheme + "," + BearerTokenAuthenticationHandler.SchemeName)]
     public async Task<IActionResult> CreateOrder([FromBody] CreateOrderRequest request)
     {
         if (request.PlanId <= 0)
@@ -64,7 +92,10 @@ public class SubscriptionApiController : ControllerBase
             return BadRequest(new { success = false, message = "Plan ID is required." });
         }
 
-        var result = await _paymentService.CreateSubscriptionOrderAsync(request.AdminId, request.PlanId, request.BillingInterval);
+        var (adminId, error) = ResolveCompanyAdmin(request.AdminId);
+        if (error != null) return error;
+
+        var result = await _paymentService.CreateSubscriptionOrderAsync(adminId, request.PlanId, request.BillingInterval);
         if (!result.Success)
         {
             return BadRequest(new { success = false, message = result.Message });
@@ -90,11 +121,13 @@ public class SubscriptionApiController : ControllerBase
         public string RazorpayOrderId { get; set; } = "";
         public string RazorpayPaymentId { get; set; } = "";
         public string RazorpaySignature { get; set; } = "";
+        /// <summary>Optional. Ignored for company admins (their own company is used).</summary>
         public int AdminId { get; set; }
         public int PlanId { get; set; }
     }
 
     [HttpPost("verify-payment")]
+    [Authorize(AuthenticationSchemes = CookieAuthenticationDefaults.AuthenticationScheme + "," + BearerTokenAuthenticationHandler.SchemeName)]
     public async Task<IActionResult> VerifyPayment([FromBody] VerifyPaymentRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.RazorpayOrderId) || string.IsNullOrWhiteSpace(request.RazorpayPaymentId))
@@ -102,11 +135,14 @@ public class SubscriptionApiController : ControllerBase
             return BadRequest(new { success = false, message = "OrderId and PaymentId are required." });
         }
 
+        var (adminId, error) = ResolveCompanyAdmin(request.AdminId);
+        if (error != null) return error;
+
         var (success, message) = await _paymentService.VerifyAndActivateSubscriptionAsync(
             request.RazorpayOrderId,
             request.RazorpayPaymentId,
             request.RazorpaySignature,
-            request.AdminId,
+            adminId,
             request.PlanId);
 
         if (!success)

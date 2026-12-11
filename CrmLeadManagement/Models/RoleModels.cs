@@ -59,6 +59,18 @@ public class RoleMaster
     public string DataAccess { get; set; } = "OnlyAssigned"; // "All" or "OnlyAssigned"
     public string PermissionsJson { get; set; } = "[]";
 
+    /// <summary>
+    /// Modules that did not exist in older saved roles. When a saved role has no entry for one of these,
+    /// its ticks are copied from the module it used to share permissions with, so existing users keep the
+    /// same access after the new rows were added to the Roles &amp; Permissions page.
+    /// (HR / Payroll rows have no parent: for old roles they start unticked until the admin ticks them.)
+    /// </summary>
+    private static readonly Dictionary<string, string> InheritFromWhenMissing = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Service"] = "Product",
+        ["Industry"] = "Product",
+    };
+
     public List<ModulePermissionItem> GetPermissions()
     {
         if (string.IsNullOrWhiteSpace(PermissionsJson))
@@ -70,20 +82,30 @@ public class RoleMaster
             if (list == null || list.Count == 0)
                 return RoleStore.GetDefaultMatrixTemplate();
 
-            // Re-merge with standard matrix template to ensure all standard modules & Extra names are up to date
+            // Re-merge with standard matrix template to ensure all standard modules & Extra names are up to date.
+            // GroupBy guards against a saved JSON that contains the same module twice (ToDictionary would throw).
             var template = RoleStore.GetDefaultMatrixTemplate();
-            var dict = list.ToDictionary(x => x.Module, x => x, StringComparer.OrdinalIgnoreCase);
+            var dict = list
+                .Where(x => !string.IsNullOrWhiteSpace(x.Module))
+                .GroupBy(x => x.Module, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
             foreach (var item in template)
             {
-                if (dict.TryGetValue(item.Module, out var existing))
+                if (!dict.TryGetValue(item.Module, out var existing) &&
+                    InheritFromWhenMissing.TryGetValue(item.Module, out var parentModule))
                 {
-                    item.View = item.HasView && existing.View;
-                    item.Create = item.HasCreate && existing.Create;
-                    item.Edit = item.HasEdit && existing.Edit;
-                    item.Delete = item.HasDelete && existing.Delete;
-                    item.Extra = !string.IsNullOrWhiteSpace(item.ExtraName) && existing.Extra;
+                    dict.TryGetValue(parentModule, out existing);
                 }
+
+                if (existing is null)
+                    continue; // brand-new module: stays unticked until the admin ticks it
+
+                item.View = item.HasView && existing.View;
+                item.Create = item.HasCreate && existing.Create;
+                item.Edit = item.HasEdit && existing.Edit;
+                item.Delete = item.HasDelete && existing.Delete;
+                item.Extra = !string.IsNullOrWhiteSpace(item.ExtraName) && existing.Extra;
             }
             return template;
         }
@@ -194,6 +216,20 @@ public static class RoleStore
 
             // PORTFOLIO MANAGEMENT
             new ModulePermissionItem { Section = "PORTFOLIO MANAGEMENT", Module = "Product", HasView = true, HasCreate = true, HasEdit = true, HasDelete = true, ExtraName = null },
+            new ModulePermissionItem { Section = "PORTFOLIO MANAGEMENT", Module = "Service", HasView = true, HasCreate = true, HasEdit = true, HasDelete = true, ExtraName = null },
+            new ModulePermissionItem { Section = "PORTFOLIO MANAGEMENT", Module = "Industry", HasView = true, HasCreate = true, HasEdit = true, HasDelete = true, ExtraName = null },
+
+            // HR  (Extra column: "Approve" / "View All" = may see and manage every employee's records,
+            //      without it the user only sees and manages their own)
+            new ModulePermissionItem { Section = "HR", Module = "Leaves", HasView = true, HasCreate = true, HasEdit = true, HasDelete = true, ExtraName = "Approve" },
+            new ModulePermissionItem { Section = "HR", Module = "Attendance", HasView = true, HasCreate = true, HasEdit = true, HasDelete = true, ExtraName = "View All" },
+            new ModulePermissionItem { Section = "HR", Module = "Shift Roster", HasView = true, HasCreate = true, HasEdit = true, HasDelete = true, ExtraName = "View All" },
+            new ModulePermissionItem { Section = "HR", Module = "Holiday", HasView = true, HasCreate = false, HasEdit = false, HasDelete = false, ExtraName = null },
+            new ModulePermissionItem { Section = "HR", Module = "Appreciation", HasView = true, HasCreate = false, HasEdit = false, HasDelete = false, ExtraName = null },
+
+            // PAYROLL
+            new ModulePermissionItem { Section = "PAYROLL", Module = "Payroll", HasView = true, HasCreate = true, HasEdit = true, HasDelete = true, ExtraName = null },
+            new ModulePermissionItem { Section = "PAYROLL", Module = "Overtime Request", HasView = true, HasCreate = true, HasEdit = true, HasDelete = true, ExtraName = "Approve" },
 
             // PROJECTS
             new ModulePermissionItem { Section = "PROJECTS", Module = "Project", HasView = true, HasCreate = true, HasEdit = true, HasDelete = true, ExtraName = null },
@@ -286,6 +322,27 @@ public static class RoleStore
                     item.View = true; item.Create = false; item.Edit = false; item.Delete = false;
                     break;
 
+                // HR – self service: only their own records (Extra/Approve stays off)
+                case "Leaves":
+                case "Attendance":
+                    item.View = true; item.Create = true; item.Edit = true; item.Delete = false; item.Extra = false;
+                    break;
+                case "Shift Roster":
+                    item.View = true; item.Create = false; item.Edit = false; item.Delete = false; item.Extra = false;
+                    break;
+                case "Holiday":
+                case "Appreciation":
+                    item.View = true;
+                    break;
+
+                // PAYROLL
+                case "Payroll":
+                    item.View = false; item.Create = false; item.Edit = false; item.Delete = false;
+                    break;
+                case "Overtime Request":
+                    item.View = true; item.Create = true; item.Edit = true; item.Delete = false; item.Extra = false;
+                    break;
+
                 case "Report":
                     item.View = true; item.Extra = false;
                     break;
@@ -327,6 +384,24 @@ public static class RoleStore
             {
                 item.View = true; item.Create = true; item.Edit = true; item.Delete = false;
             }
+            else if (item.Section == "HR")
+            {
+                // Manager sees every employee, approves leaves, but cannot delete HR records
+                item.View = true; item.Create = item.HasCreate; item.Edit = item.HasEdit; item.Delete = false;
+                item.Extra = !string.IsNullOrWhiteSpace(item.ExtraName);
+            }
+            else if (item.Section == "PAYROLL")
+            {
+                if (item.Module == "Overtime Request")
+                {
+                    item.View = true; item.Create = true; item.Edit = true; item.Delete = false;
+                    item.Extra = true; // Approve
+                }
+                else
+                {
+                    item.View = true; item.Create = false; item.Edit = false; item.Delete = false;
+                }
+            }
         }
         return list;
     }
@@ -361,6 +436,15 @@ public static class RoleStore
                 item.View = true; item.Create = true; item.Edit = true; item.Delete = false;
             }
             else if (item.Section == "PORTFOLIO MANAGEMENT" || item.Module == "Product")
+            {
+                item.View = true; item.Create = false; item.Edit = false; item.Delete = false; item.Extra = false;
+            }
+            else if (item.Module == "Leaves" || item.Module == "Attendance" || item.Module == "Overtime Request")
+            {
+                // Self service: own records only (Extra/Approve off)
+                item.View = true; item.Create = true; item.Edit = true; item.Delete = false; item.Extra = false;
+            }
+            else if (item.Module == "Shift Roster" || item.Module == "Holiday" || item.Module == "Appreciation")
             {
                 item.View = true; item.Create = false; item.Edit = false; item.Delete = false; item.Extra = false;
             }

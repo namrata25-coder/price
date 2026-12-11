@@ -147,6 +147,27 @@ public class SaaSPaymentService : ISaaSPaymentService
                 using var doc = JsonDocument.Parse(responseBody);
                 result.OrderId = doc.RootElement.GetProperty("id").GetString();
                 result.Success = true;
+
+                // Remember which company / plan / billing interval / amount this order is for.
+                // VerifyAndActivateSubscriptionAsync only accepts orders recorded here, so a paid
+                // order cannot be reused for another plan, another company or a yearly period.
+                _db.SubscriptionPayments.Add(new SubscriptionPaymentRecord
+                {
+                    AdminId = admin.Id,
+                    CompanyName = admin.CompanyName ?? "Company",
+                    AdminCode = admin.AdminCode ?? $"ADM-{admin.Id:D4}",
+                    PlanId = plan.Id,
+                    PlanName = plan.Name,
+                    BillingInterval = isYearly ? "Yearly" : "Monthly",
+                    Amount = finalAmount,
+                    PaymentMethod = "Razorpay",
+                    TransactionId = "",
+                    OrderId = result.OrderId,
+                    Status = "Pending",
+                    Notes = "Razorpay order created, waiting for payment.",
+                    CreatedAt = DateTime.UtcNow
+                });
+                await _db.SaveChangesAsync();
                 _logger.LogInformation("Created Razorpay order {OrderId} for {CompanyName} (Admin ID {AdminId}).", result.OrderId, result.CompanyName, adminId);
             }
             else
@@ -177,39 +198,40 @@ public class SaaSPaymentService : ISaaSPaymentService
         var plan = await _db.SubscriptionPlans.FirstOrDefaultAsync(p => p.Id == planId);
         if (plan == null) return (false, "Subscription plan not found.");
 
+        // Free plans (price 0) are never "paid for": they are a trial and follow the trial rules
+        // (once per company, never replaces a running paid plan).
+        if (plan.Price <= 0)
+        {
+            var (trialOk, trialMessage, _) = await SubscriptionLifecycle.StartTrialAsync(_db, adminId, plan);
+            if (trialOk) await _db.SaveChangesAsync();
+            return (trialOk, trialMessage);
+        }
+
         var settings = await _db.PlatformSettings.FirstOrDefaultAsync() ?? new SaaSPlatformSettings();
         var (_, keySecret) = GetCredentials(settings);
 
-        // Signature Verification: Skip for free trial, verify HMAC SHA256 for paid plans
-        bool isValidSignature = false;
-
-        if (plan.Price <= 0 || (razorpayOrderId != null && razorpayOrderId.StartsWith("free_trial_")))
+        // Signature Verification (HMAC SHA256) – required for every paid plan.
+        if (string.IsNullOrWhiteSpace(razorpayOrderId) ||
+            string.IsNullOrWhiteSpace(razorpayPaymentId) ||
+            string.IsNullOrWhiteSpace(razorpaySignature) ||
+            string.IsNullOrWhiteSpace(keySecret))
         {
-            isValidSignature = true;
+            return (false, "Payment verification requires a valid Razorpay Order ID, Payment ID, and Signature.");
         }
-        else
+
+        bool isValidSignature = false;
+        try
         {
-            if (string.IsNullOrWhiteSpace(razorpayOrderId) || 
-                string.IsNullOrWhiteSpace(razorpayPaymentId) || 
-                string.IsNullOrWhiteSpace(razorpaySignature) ||
-                string.IsNullOrWhiteSpace(keySecret))
-            {
-                return (false, "Payment verification requires a valid Razorpay Order ID, Payment ID, and Signature.");
-            }
+            var payload = $"{razorpayOrderId}|{razorpayPaymentId}";
+            using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(keySecret));
+            var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(payload));
+            var generatedSignature = BitConverter.ToString(hash).Replace("-", "").ToLower();
 
-            try
-            {
-                var payload = $"{razorpayOrderId}|{razorpayPaymentId}";
-                using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(keySecret));
-                var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(payload));
-                var generatedSignature = BitConverter.ToString(hash).Replace("-", "").ToLower();
-
-                isValidSignature = string.Equals(generatedSignature, razorpaySignature.Trim(), StringComparison.OrdinalIgnoreCase);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Razorpay signature verification exception for Order {OrderId}", razorpayOrderId);
-            }
+            isValidSignature = string.Equals(generatedSignature, razorpaySignature.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Razorpay signature verification exception for Order {OrderId}", razorpayOrderId);
         }
 
         if (!isValidSignature)
@@ -218,84 +240,63 @@ public class SaaSPaymentService : ISaaSPaymentService
         }
 
         // Prevent duplicate activation for the same Razorpay payment ID
-        if (!string.IsNullOrWhiteSpace(razorpayPaymentId))
+        var duplicatePayment = await _db.SubscriptionPayments
+            .AnyAsync(p => p.TransactionId == razorpayPaymentId && p.Status == "Success");
+        if (duplicatePayment)
         {
-            var duplicatePayment = await _db.SubscriptionPayments
-                .AnyAsync(p => p.TransactionId == razorpayPaymentId && p.Status == "Success");
-            if (duplicatePayment)
-            {
-                return (false, "This payment transaction has already been verified and processed.");
-            }
+            return (false, "This payment transaction has already been verified and processed.");
         }
 
-        bool isYearlyOrder = razorpayOrderId.Contains("_yr_") || razorpayOrderId.EndsWith("_yr") || razorpayOrderId.Contains("yearly", StringComparison.OrdinalIgnoreCase);
-        decimal paidAmount = isYearlyOrder ? (plan.Price * 12 * 0.8m) : plan.Price;
+        // The order must be one we created for this company (CreateSubscriptionOrderAsync) and for this plan.
+        // Plan, billing interval and amount are taken from that record, never from the browser.
+        var orderRecord = await _db.SubscriptionPayments
+            .Where(p => p.OrderId == razorpayOrderId && p.AdminId == adminId && p.PaymentMethod == "Razorpay")
+            .OrderByDescending(p => p.Id)
+            .FirstOrDefaultAsync();
+        if (orderRecord == null)
+        {
+            return (false, "This payment order was not created for your company. Please start the payment again from the Subscription page.");
+        }
+        if (string.Equals(orderRecord.Status, "Success", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "This payment order has already been processed.");
+        }
+        if (orderRecord.PlanId != plan.Id)
+        {
+            return (false, "This payment was made for a different plan. Please contact support if money was deducted.");
+        }
 
-        // Activate or update CompanySubscription record
+        bool isYearlyOrder = string.Equals(orderRecord.BillingInterval, "Yearly", StringComparison.OrdinalIgnoreCase);
+        decimal paidAmount = orderRecord.Amount;
+        var nowUtc = DateTime.UtcNow;
+
+        // Activate or update CompanySubscription record.
+        // Remaining days of a running paid plan are carried over to the new period.
         var sub = await _db.CompanySubscriptions.FirstOrDefaultAsync(s => s.AdminId == adminId);
-        DateTime baseDate = (sub != null && sub.PlanId == plan.Id && sub.EndDate > DateTime.UtcNow)
-            ? sub.EndDate
-            : DateTime.UtcNow;
-        var calculatedEndDate = isYearlyOrder ? baseDate.AddYears(1) : baseDate.AddMonths(1);
+        var calculatedEndDate = SubscriptionLifecycle.NextPaidEndDate(sub, isYearlyOrder, nowUtc);
 
         if (sub == null)
         {
-            sub = new CompanySubscription
-            {
-                AdminId = adminId,
-                PlanId = plan.Id,
-                PlanName = plan.Name,
-                PlanPrice = plan.Price,
-                Status = "Active",
-                PaymentStatus = "Success",
-                StartDate = DateTime.UtcNow,
-                EndDate = calculatedEndDate,
-                PurchaseDate = DateTime.UtcNow,
-                MaxUsers = plan.MaxTeamMembers,
-                MaxLeads = plan.MaxLeads,
-                MaxProjects = plan.MaxProjects,
-                AmountPaid = paidAmount,
-                PaymentMethod = "Razorpay",
-                Notes = $"Paid via Razorpay. Order: {razorpayOrderId}, Payment: {razorpayPaymentId}"
-            };
+            sub = new CompanySubscription { AdminId = adminId };
             _db.CompanySubscriptions.Add(sub);
         }
-        else
-        {
-            sub.PlanId = plan.Id;
-            sub.PlanName = plan.Name;
-            sub.PlanPrice = plan.Price;
-            sub.Status = "Active";
-            sub.PaymentStatus = "Success";
-            sub.StartDate = DateTime.UtcNow;
-            sub.EndDate = calculatedEndDate;
-            sub.PurchaseDate = DateTime.UtcNow;
-            sub.MaxUsers = plan.MaxTeamMembers;
-            sub.MaxLeads = plan.MaxLeads;
-            sub.MaxProjects = plan.MaxProjects;
-            sub.AmountPaid = paidAmount;
-            sub.PaymentMethod = "Razorpay";
-            sub.Notes = $"Paid via Razorpay. Order: {razorpayOrderId}, Payment: {razorpayPaymentId}";
-        }
 
-        // Record payment in SubscriptionPayments history
-        var paymentRecord = new SubscriptionPaymentRecord
-        {
-            AdminId = adminId,
-            CompanyName = admin.CompanyName ?? "Company",
-            AdminCode = admin.AdminCode ?? $"ADM-{adminId:D4}",
-            PlanId = plan.Id,
-            PlanName = plan.Name,
-            BillingInterval = isYearlyOrder ? "Yearly" : "Monthly",
-            Amount = paidAmount,
-            PaymentMethod = "Razorpay",
-            TransactionId = razorpayPaymentId,
-            OrderId = razorpayOrderId,
-            Status = "Success",
-            Notes = $"Razorpay live payment verified. Order: {razorpayOrderId}",
-            CreatedAt = DateTime.UtcNow
-        };
-        _db.SubscriptionPayments.Add(paymentRecord);
+        SubscriptionLifecycle.ApplyPlan(sub, plan);
+        sub.Status = SubscriptionLifecycle.StatusActive;
+        sub.PaymentStatus = "Success";
+        sub.StartDate = nowUtc;
+        sub.EndDate = calculatedEndDate;
+        sub.PurchaseDate = nowUtc;
+        sub.AmountPaid = paidAmount;
+        sub.PaymentMethod = "Razorpay";
+        sub.Notes = $"Paid via Razorpay ({orderRecord.BillingInterval}). Order: {razorpayOrderId}, Payment: {razorpayPaymentId}";
+
+        // Mark the recorded order as paid (payment history).
+        orderRecord.Status = "Success";
+        orderRecord.TransactionId = razorpayPaymentId;
+        orderRecord.PlanName = plan.Name;
+        orderRecord.Notes = $"Razorpay payment verified. Order: {razorpayOrderId}";
+        orderRecord.CreatedAt = nowUtc;
 
         await _db.SaveChangesAsync();
 
@@ -338,23 +339,39 @@ public class SaaSPaymentService : ISaaSPaymentService
         var admin = await _db.Users.FirstOrDefaultAsync(u => u.Id == adminId);
         var plan = await _db.SubscriptionPlans.FirstOrDefaultAsync(p => p.Id == planId);
 
-        var paymentRecord = new SubscriptionPaymentRecord
+        var finalStatus = string.Equals(status, "Cancelled", StringComparison.OrdinalIgnoreCase) ? "Cancelled" : "Failed";
+
+        // Prefer updating the order recorded when it was created (keeps one row per order).
+        var paymentRecord = string.IsNullOrWhiteSpace(orderId)
+            ? null
+            : await _db.SubscriptionPayments.FirstOrDefaultAsync(p =>
+                p.OrderId == orderId && p.AdminId == adminId && p.Status == "Pending");
+
+        if (paymentRecord != null)
         {
-            AdminId = adminId,
-            CompanyName = admin?.CompanyName ?? "Company",
-            AdminCode = admin?.AdminCode ?? $"ADM-{adminId:D4}",
-            PlanId = planId,
-            PlanName = plan?.Name ?? "Plan",
-            BillingInterval = orderId.Contains("_yr") ? "Yearly" : "Monthly",
-            Amount = plan?.Price ?? 0m,
-            PaymentMethod = "Razorpay",
-            TransactionId = "",
-            OrderId = orderId,
-            Status = string.Equals(status, "Cancelled", StringComparison.OrdinalIgnoreCase) ? "Cancelled" : "Failed",
-            Notes = $"Payment {status.ToLower()}: {reason}",
-            CreatedAt = DateTime.UtcNow
-        };
-        _db.SubscriptionPayments.Add(paymentRecord);
+            paymentRecord.Status = finalStatus;
+            paymentRecord.Notes = $"Payment {status.ToLower()}: {reason}";
+        }
+        else
+        {
+            paymentRecord = new SubscriptionPaymentRecord
+            {
+                AdminId = adminId,
+                CompanyName = admin?.CompanyName ?? "Company",
+                AdminCode = admin?.AdminCode ?? $"ADM-{adminId:D4}",
+                PlanId = planId,
+                PlanName = plan?.Name ?? "Plan",
+                BillingInterval = "Monthly",
+                Amount = plan?.Price ?? 0m,
+                PaymentMethod = "Razorpay",
+                TransactionId = "",
+                OrderId = orderId,
+                Status = finalStatus,
+                Notes = $"Payment {status.ToLower()}: {reason}",
+                CreatedAt = DateTime.UtcNow
+            };
+            _db.SubscriptionPayments.Add(paymentRecord);
+        }
 
         var sub = await _db.CompanySubscriptions.FirstOrDefaultAsync(s => s.AdminId == adminId);
         if (sub != null && sub.Status != "Active")

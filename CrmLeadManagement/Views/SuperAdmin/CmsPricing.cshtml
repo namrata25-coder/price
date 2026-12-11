@@ -106,6 +106,27 @@
                         }
                     }
                 </ul>
+                @{
+                    var planAllowed = CrmLeadManagement.Services.PlanModuleCatalog.ParseAllowed(plan.AllowedModules);
+                    var includedModules = CrmLeadManagement.Services.PlanModuleCatalog.IncludedLabels(plan.AllowedModules);
+                }
+                <div style="margin-top:12px;padding:10px;border:1px dashed #cbd5e1;border-radius:8px;background:#f8fafc;">
+                    <div style="font-size:11px;font-weight:700;color:var(--ink-500);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;">
+                        <i class="bi bi-shield-lock"></i> Modules unlocked (enforced)
+                    </div>
+                    @if (planAllowed == null)
+                    {
+                        <span style="font-size:12.5px;font-weight:600;color:#166534;">All modules</span>
+                    }
+                    else if (includedModules.Count == 0)
+                    {
+                        <span style="font-size:12.5px;font-weight:600;color:var(--ink-700);">Leads, Team &amp; Settings only</span>
+                    }
+                    else
+                    {
+                        <span style="font-size:12.5px;font-weight:600;color:var(--ink-800);">Leads, Team &amp; Settings + @string.Join(", ", includedModules)</span>
+                    }
+                </div>
             </div>
 
             <div style="display:flex;align-items:center;gap:8px;padding-top:14px;border-top:1px solid #f1f5f9;">
@@ -204,6 +225,29 @@
                     </div>
                 </div>
 
+                <div>
+                    <label style="display:block;font-size:13px;font-weight:700;color:var(--ink-800);margin:0 0 4px;">
+                        <i class="bi bi-shield-lock text-primary" style="font-size:15px;"></i> Modules in this plan (enforced)
+                    </label>
+                    <div style="font-size:12px;color:var(--ink-500);margin-bottom:8px;">
+                        Companies on this plan can only open the ticked modules. Leads, Team, Settings and Industry are always included.
+                        The feature list above is only the text shown on the pricing card.
+                    </div>
+                    <input type="hidden" name="modulesSubmitted" value="true" />
+                    <div style="border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#f8fafc;display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                        @foreach (var m in CrmLeadManagement.Services.PlanModuleCatalog.All)
+                        {
+                            <label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;background:#fff;border:1px solid #e2e8f0;border-radius:6px;cursor:pointer;">
+                                <input type="checkbox" class="plan-module-checkbox" name="allowedModules" id="planmod_@m.Key" value="@m.Key" checked style="width:16px;height:16px;margin-top:2px;accent-color:var(--brand-600);flex-shrink:0;" />
+                                <span style="font-size:12.5px;font-weight:600;color:var(--ink-800);line-height:1.25;">
+                                    @m.Label
+                                    <span style="display:block;font-size:11px;font-weight:500;color:var(--ink-500);">@m.Description</span>
+                                </span>
+                            </label>
+                        }
+                    </div>
+                </div>
+
                 <div style="display:flex;align-items:center;gap:20px;margin-top:6px;">
                     <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer;">
                         <input type="checkbox" name="isPopular" id="plan_isPopular" value="true" />
@@ -238,8 +282,16 @@
         features = p.Features ?? "",
         isPopular = p.IsPopular,
         isActive = p.IsActive,
-        order = p.DisplayOrder
+        order = p.DisplayOrder,
+        // null = all modules, [] = core only, else the allowed keys
+        allowedModules = CrmLeadManagement.Services.PlanModuleCatalog.ParseAllowed(p.AllowedModules)
     })));
+
+    function setPlanModules(allowed) {
+        document.querySelectorAll('.plan-module-checkbox').forEach(cb => {
+            cb.checked = !allowed || allowed.some(k => k.toLowerCase() === cb.value.toLowerCase());
+        });
+    }
 
     // Exactly 14 standard CRM features directly based on this project's modules
     const projectFeatures = [
@@ -331,6 +383,7 @@
         document.getElementById('plan_description').value = '';
         document.getElementById('plan_isPopular').checked = false;
         document.getElementById('plan_isActive').checked = true;
+        setPlanModules(null); // new plan: all modules ticked by default
 
         // Default basic features checked
         const defaults = ["Lead Management & Pipeline", "Follow-ups & Reminders", "Email Alerts & Notifications"];
@@ -361,6 +414,7 @@
         document.getElementById('plan_description').value = plan.description;
         document.getElementById('plan_isPopular').checked = plan.isPopular;
         document.getElementById('plan_isActive').checked = plan.isActive;
+        setPlanModules(plan.allowedModules);
 
         // Check features from plan
         const rawLines = (plan.features || '')

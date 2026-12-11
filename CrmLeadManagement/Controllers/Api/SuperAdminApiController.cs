@@ -371,6 +371,7 @@ public class SuperAdminApiController : ControllerBase
             PaymentMethod = "Free Trial",
             Notes = "Onboarded via SuperAdmin REST API"
         };
+        SubscriptionLifecycle.ApplyPlan(sub, selectedPlan); // users / leads / projects limits from the plan
         _db.CompanySubscriptions.Add(sub);
         await _db.SaveChangesAsync();
 
@@ -609,18 +610,27 @@ public class SuperAdminApiController : ControllerBase
         if (plan == null)
             return NotFound(new { success = false, message = $"Subscription Plan with ID {request.PlanId} not found." });
 
-        sub.PlanId = plan.Id;
-        sub.PlanName = plan.Name;
-        sub.Status = string.IsNullOrWhiteSpace(request.Status) ? sub.Status : request.Status.Trim();
-        sub.MaxLeads = request.CustomMaxLeads.HasValue && request.CustomMaxLeads.Value > 0
-            ? request.CustomMaxLeads.Value
-            : plan.MaxLeads;
-
+        var newStatus = string.IsNullOrWhiteSpace(request.Status) ? sub.Status : request.Status.Trim();
+        var nowUtc = DateTime.UtcNow;
+        var newEndDate = sub.EndDate;
         if (request.ExtendDays > 0)
         {
-            var baseDate = sub.EndDate > DateTime.UtcNow ? sub.EndDate : DateTime.UtcNow;
-            sub.EndDate = baseDate.AddDays(request.ExtendDays);
+            var baseDate = sub.EndDate > nowUtc ? sub.EndDate : nowUtc;
+            newEndDate = baseDate.AddDays(request.ExtendDays);
         }
+
+        bool wantsAccess = string.Equals(newStatus, SubscriptionLifecycle.StatusActive, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(newStatus, SubscriptionLifecycle.StatusTrial, StringComparison.OrdinalIgnoreCase);
+        if (wantsAccess && newEndDate <= nowUtc)
+        {
+            return BadRequest(new { success = false, message = $"The plan end date ({newEndDate:dd MMM yyyy}) has already passed. Send ExtendDays to activate this company." });
+        }
+
+        // Users / leads / projects limits and price follow the selected plan; only leads can be customised.
+        SubscriptionLifecycle.ApplyPlan(sub, plan);
+        if (request.CustomMaxLeads.HasValue && request.CustomMaxLeads.Value > 0) sub.MaxLeads = request.CustomMaxLeads.Value;
+        sub.Status = newStatus;
+        sub.EndDate = newEndDate;
 
         await _db.SaveChangesAsync();
 
@@ -634,7 +644,9 @@ public class SuperAdminApiController : ControllerBase
                 planId = sub.PlanId,
                 planName = sub.PlanName,
                 status = sub.Status,
+                maxUsers = sub.MaxUsers,
                 maxLeads = sub.MaxLeads,
+                maxProjects = sub.MaxProjects,
                 endDate = sub.EndDate,
                 daysRemaining = sub.DaysRemaining
             }
@@ -670,13 +682,18 @@ public class SuperAdminApiController : ControllerBase
                 p.Price,
                 p.BillingInterval,
                 maxUsers = p.MaxTeamMembers,
+                maxLeads = p.MaxLeads,
+                maxProjects = p.MaxProjects,
                 p.TrialDays,
                 p.Description,
                 features = p.Features != null ? p.Features.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : Array.Empty<string>(),
+                // null = all modules; otherwise the keys of the modules included in the plan
+                allowedModules = PlanModuleCatalog.ParseAllowed(p.AllowedModules),
                 p.IsPopular,
                 p.IsActive,
                 p.DisplayOrder
-            })
+            }),
+            availableModules = PlanModuleCatalog.All.Select(m => new { key = m.Key, label = m.Label, description = m.Description })
         });
     }
 
@@ -689,6 +706,12 @@ public class SuperAdminApiController : ControllerBase
         public string BillingInterval { get; set; } = "Monthly";
         public int? MaxUsers { get; set; }
         public int MaxTeamMembers { get; set; } = 5;
+        /// <summary>Lead limit. Null keeps the current value (new plan: 100).</summary>
+        public int? MaxLeads { get; set; }
+        /// <summary>Project limit. Null keeps the current value (new plan: 10).</summary>
+        public int? MaxProjects { get; set; }
+        /// <summary>Module keys included in the plan (see GET plans → availableModules). Null keeps the current value (new plan: all).</summary>
+        public List<string>? AllowedModules { get; set; }
         public int TrialDays { get; set; } = 0;
         public string? Description { get; set; }
         public string? Features { get; set; }
@@ -714,22 +737,26 @@ public class SuperAdminApiController : ControllerBase
             return BadRequest(new { success = false, message = "Plan Code is required." });
 
         SaaSSubscriptionPlan? plan = null;
-        if (request.Id > 0)
+        bool isNew = request.Id <= 0;
+        if (!isNew)
         {
             plan = await _db.SubscriptionPlans.FindAsync(request.Id);
             if (plan == null) return NotFound(new { success = false, message = $"Plan with ID {request.Id} not found." });
         }
         else
         {
-            plan = new SaaSSubscriptionPlan();
+            plan = new SaaSSubscriptionPlan { MaxLeads = 100, MaxProjects = 10, AllowedModules = "" };
             _db.SubscriptionPlans.Add(plan);
         }
+        int oldUsers = plan.MaxTeamMembers, oldLeads = plan.MaxLeads, oldProjects = plan.MaxProjects;
 
         plan.Name = request.Name.Trim();
         plan.Code = request.Code.Trim().ToLowerInvariant();
-        plan.Price = request.Price;
+        plan.Price = Math.Max(0, request.Price);
         plan.BillingInterval = request.BillingInterval.Trim();
-        plan.MaxLeads = 999999;
+        if (request.MaxLeads.HasValue && request.MaxLeads.Value > 0) plan.MaxLeads = request.MaxLeads.Value;
+        if (request.MaxProjects.HasValue && request.MaxProjects.Value > 0) plan.MaxProjects = request.MaxProjects.Value;
+        if (request.AllowedModules != null) plan.AllowedModules = PlanModuleCatalog.Serialize(request.AllowedModules);
         plan.MaxTeamMembers = request.MaxUsers.HasValue && request.MaxUsers.Value > 0 ? request.MaxUsers.Value : (request.MaxTeamMembers > 0 ? request.MaxTeamMembers : 5);
         plan.TrialDays = request.TrialDays;
         plan.Description = request.Description;
@@ -738,9 +765,10 @@ public class SuperAdminApiController : ControllerBase
         plan.IsActive = request.IsActive;
         plan.DisplayOrder = request.DisplayOrder;
 
+        int synced = isNew ? 0 : await SubscriptionLifecycle.SyncPlanLimitsToCompaniesAsync(_db, plan, oldUsers, oldLeads, oldProjects);
         await _db.SaveChangesAsync();
 
-        return Ok(new { success = true, message = "Plan saved successfully.", planId = plan.Id });
+        return Ok(new { success = true, message = "Plan saved successfully.", planId = plan.Id, companiesUpdated = synced });
     }
 
     /// <summary>
@@ -1072,37 +1100,34 @@ public class SuperAdminApiController : ControllerBase
 
         var sub = await _db.CompanySubscriptions.FirstOrDefaultAsync(s => s.AdminId == req.AdminId);
         DateTime startDate = DateTime.UtcNow;
-        DateTime endDate = string.Equals(req.BillingInterval, "Yearly", StringComparison.OrdinalIgnoreCase)
-            ? startDate.AddYears(1)
-            : startDate.AddMonths(1);
+        bool isYearly = string.Equals(req.BillingInterval, "Yearly", StringComparison.OrdinalIgnoreCase);
+        // Remaining days of a running paid plan are carried over (same rule as Razorpay payments).
+        DateTime endDate = SubscriptionLifecycle.NextPaidEndDate(sub, isYearly, startDate);
 
         if (sub == null)
         {
-            sub = new CompanySubscription
-            {
-                AdminId = req.AdminId,
-                PlanId = plan?.Id ?? req.PlanId,
-                PlanName = plan?.Name ?? req.PlanName,
-                Status = "Active",
-                StartDate = startDate,
-                EndDate = endDate,
-                AmountPaid = req.Amount,
-                PaymentMethod = "Bank Transfer",
-                Notes = $"Bank transfer #{req.Id} approved via SuperAdmin API"
-            };
+            sub = new CompanySubscription { AdminId = req.AdminId };
             _db.CompanySubscriptions.Add(sub);
+        }
+
+        if (plan != null)
+        {
+            SubscriptionLifecycle.ApplyPlan(sub, plan); // users / leads / projects limits follow the plan
         }
         else
         {
-            sub.PlanId = plan?.Id ?? req.PlanId;
-            sub.PlanName = plan?.Name ?? req.PlanName;
-            sub.Status = "Active";
-            sub.StartDate = startDate;
-            sub.EndDate = endDate;
-            sub.AmountPaid = req.Amount;
-            sub.PaymentMethod = "Bank Transfer";
-            sub.Notes = $"Bank transfer #{req.Id} approved via SuperAdmin API";
+            sub.PlanId = req.PlanId;
+            sub.PlanName = req.PlanName;
+            sub.PlanPrice = req.Amount;
         }
+        sub.Status = SubscriptionLifecycle.StatusActive;
+        sub.PaymentStatus = "Success";
+        sub.StartDate = startDate;
+        sub.EndDate = endDate;
+        sub.PurchaseDate = startDate;
+        sub.AmountPaid = req.Amount;
+        sub.PaymentMethod = "Bank Transfer";
+        sub.Notes = $"Bank transfer #{req.Id} approved via SuperAdmin API";
 
         req.Status = "Approved";
         req.ReviewedAt = DateTime.UtcNow;

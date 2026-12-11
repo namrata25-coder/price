@@ -28,10 +28,32 @@ public class PayrollController : Controller
         _db = db;
     }
 
+    // ---------- Permissions (Team > Roles & Permissions > PAYROLL) ----------
+
+    private bool Can(string module, string action) =>
+        PermissionChecker.HasModulePermission(_db, PermissionChecker.GetCurrentUser(_db, User), module, action);
+
+    /// <summary>
+    /// Without the "Approve" tick a user only sees and manages their own overtime requests.
+    /// Returns the current user's id in that case, or null when every employee's records are allowed.
+    /// </summary>
+    private int? OwnOnlyEmployeeId(string module)
+    {
+        if (Can(module, "extra")) return null;
+        return PermissionChecker.GetCurrentUser(_db, User)?.Id ?? -1;
+    }
+
+    private IActionResult NoAccess()
+    {
+        TempData["ErrorMessage"] = "You do not have permission for this action.";
+        return RedirectToAction("Index", "Home");
+    }
+
     [HttpGet]
     public async Task<IActionResult> Index(int? month = null, int? year = null)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", "View")) return NoAccess();
         var (selectedMonth, selectedYear) = GetPeriod(month, year);
         await PayrollAchievementService.SyncMonthlyAchievementsAsync(_db, adminId, new[] { (selectedMonth, selectedYear) });
         var records = await _db.PayrollRecords.AsNoTracking()
@@ -53,6 +75,7 @@ public class PayrollController : Controller
     public async Task<IActionResult> EmployeeSalary(int? editId = null)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", "View")) return NoAccess();
         await PayrollAchievementService.SyncMonthlyAchievementsAsync(_db, adminId);
         var model = new PayrollPageViewModel
         {
@@ -95,6 +118,7 @@ public class PayrollController : Controller
     public async Task<IActionResult> SaveSalary([Bind(Prefix = "SalaryForm")] EmployeeSalaryForm form)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", form.Id == 0 ? "Create" : "Edit")) return NoAccess();
         if (!ModelState.IsValid ||
             !IsAllowed(PaymentMethods, form.PaymentMethod) ||
             !IsValidInputDate(form.EffectiveFrom))
@@ -148,6 +172,7 @@ public class PayrollController : Controller
     public async Task<IActionResult> DeleteSalary(int id)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", "Delete")) return NoAccess();
         var salary = await _db.EmployeeSalaries.FirstOrDefaultAsync(s => s.Id == id && s.AdminId == adminId);
         if (salary == null)
         {
@@ -171,6 +196,7 @@ public class PayrollController : Controller
         decimal? aboveTargetPercent)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", "Edit")) return NoAccess();
 
         if (minimumTarget < 0 || maximumTarget < 0)
         {
@@ -212,6 +238,7 @@ public class PayrollController : Controller
     public async Task<IActionResult> Expenses(int? editId = null)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", "View")) return NoAccess();
         var model = new PayrollPageViewModel
         {
             Employees = await GetEmployees(adminId),
@@ -255,6 +282,7 @@ public class PayrollController : Controller
     public async Task<IActionResult> SaveExpense([Bind(Prefix = "ExpenseForm")] PayrollExpenseForm form)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", form.Id == 0 ? "Create" : "Edit")) return NoAccess();
         if (!ModelState.IsValid ||
             !IsAllowed(ExpenseCategories, form.Category) ||
             !IsAllowed(PaymentMethods, form.PaymentMethod) ||
@@ -307,6 +335,7 @@ public class PayrollController : Controller
     public async Task<IActionResult> DeleteExpense(int id)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", "Delete")) return NoAccess();
         var expense = await _db.PayrollExpenses.FirstOrDefaultAsync(e => e.Id == id && e.AdminId == adminId);
         if (expense == null)
         {
@@ -324,11 +353,15 @@ public class PayrollController : Controller
     public async Task<IActionResult> OvertimeRequest(int? editId = null)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Overtime Request", "View")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Overtime Request");
         var model = new PayrollPageViewModel
         {
-            Employees = await GetEmployees(adminId),
+            Employees = (await GetEmployees(adminId))
+                .Where(e => ownOnly == null || e.Id == ownOnly.Value)
+                .ToList(),
             OvertimeRequests = await _db.OvertimeRequests.AsNoTracking()
-                .Where(o => o.AdminId == adminId)
+                .Where(o => o.AdminId == adminId && (ownOnly == null || o.EmployeeId == ownOnly))
                 .OrderByDescending(o => o.WorkDate)
                 .ToListAsync()
         };
@@ -362,6 +395,9 @@ public class PayrollController : Controller
     public async Task<IActionResult> SaveOvertime([Bind(Prefix = "OvertimeForm")] OvertimeRequestForm form)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Overtime Request", form.Id == 0 ? "Create" : "Edit")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Overtime Request");
+        if (ownOnly.HasValue) form.EmployeeId = ownOnly.Value; // cannot request overtime for another employee
         if (!ModelState.IsValid || !IsValidInputDate(form.WorkDate))
         {
             TempData["ErrorMessage"] = "Enter a valid employee, date, hours, hourly rate, and reason.";
@@ -377,7 +413,7 @@ public class PayrollController : Controller
 
         var overtime = form.Id == 0
             ? null
-            : await _db.OvertimeRequests.FirstOrDefaultAsync(o => o.Id == form.Id && o.AdminId == adminId);
+            : await _db.OvertimeRequests.FirstOrDefaultAsync(o => o.Id == form.Id && o.AdminId == adminId && (ownOnly == null || o.EmployeeId == ownOnly));
         if (form.Id != 0 && (overtime == null || overtime.PayrollRecordId.HasValue))
         {
             TempData["ErrorMessage"] = "This overtime request cannot be edited.";
@@ -404,6 +440,7 @@ public class PayrollController : Controller
     public async Task<IActionResult> SetOvertimeStatus(int id, string status)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Overtime Request", "Approve")) return NoAccess();
         if (status != "Approved" && status != "Rejected")
         {
             TempData["ErrorMessage"] = "Choose a valid overtime decision.";
@@ -439,7 +476,9 @@ public class PayrollController : Controller
     public async Task<IActionResult> DeleteOvertime(int id)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
-        var overtime = await _db.OvertimeRequests.FirstOrDefaultAsync(o => o.Id == id && o.AdminId == adminId);
+        if (!Can("Overtime Request", "Delete")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Overtime Request");
+        var overtime = await _db.OvertimeRequests.FirstOrDefaultAsync(o => o.Id == id && o.AdminId == adminId && (ownOnly == null || o.EmployeeId == ownOnly));
         if (overtime == null || overtime.PayrollRecordId.HasValue)
         {
             TempData["ErrorMessage"] = "This overtime request cannot be deleted.";
@@ -457,6 +496,7 @@ public class PayrollController : Controller
     public async Task<IActionResult> ProcessPayroll(int month, int year)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", "Create")) return NoAccess();
         if (!IsValidPeriod(month, year))
         {
             TempData["ErrorMessage"] = "Select a valid payroll month and year.";
@@ -588,6 +628,7 @@ public class PayrollController : Controller
         int year)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", "Create")) return NoAccess();
         if (!IsValidPeriod(month, year))
         {
             TempData["ErrorMessage"] = "Select a valid payroll month and year.";
@@ -687,6 +728,7 @@ public class PayrollController : Controller
     public async Task<IActionResult> MarkPayrollPaid(int id, int month, int year)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", "Edit")) return NoAccess();
         var record = await _db.PayrollRecords.FirstOrDefaultAsync(r => r.Id == id && r.AdminId == adminId);
         if (record == null || record.Status == "Paid")
         {
@@ -710,6 +752,7 @@ public class PayrollController : Controller
     public async Task<IActionResult> Reports(int? month = null, int? year = null)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("List", "Lead");
+        if (!Can("Payroll", "View")) return NoAccess();
         var (selectedMonth, selectedYear) = GetPeriod(month, year);
         var periodStart = new DateTime(selectedYear, selectedMonth, 1, 0, 0, 0, DateTimeKind.Utc);
         var periodEnd = periodStart.AddMonths(1);

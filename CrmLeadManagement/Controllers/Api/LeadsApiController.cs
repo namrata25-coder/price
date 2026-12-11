@@ -260,6 +260,7 @@ public class LeadsApiController : ControllerBase
             input.ProductServiceType);
         lead.AdminId = effectiveAdminId;
         lead.AdminCode = currentUser?.AdminCode;
+        if (await LeadLimitResultAsync(lead.AdminId) is { } productLimitResult) return productLimitResult;
         lead = LeadStore.AddLead(lead);
         return CreatedAtAction(nameof(GetProductLeadById), new { id = lead.LeadId }, lead);
     }
@@ -392,6 +393,7 @@ public class LeadsApiController : ControllerBase
         lead.ServiceDetailsJson = ServiceLeadDetailsBuilder.CreateSnapshot(service, input, selectedTax);
         lead.AdminId = currentUser?.GetEffectiveAdminId();
         lead.AdminCode = currentUser?.AdminCode;
+        if (await LeadLimitResultAsync(lead.AdminId) is { } serviceLimitResult) return serviceLimitResult;
         lead = LeadStore.AddLead(lead);
         return CreatedAtAction(nameof(GetServiceLeadById), new { id = lead.LeadId }, lead);
     }
@@ -1245,6 +1247,14 @@ public class LeadsApiController : ControllerBase
 
     private string? ToAbsoluteUrl(string? relativePath) =>
         string.IsNullOrWhiteSpace(relativePath) ? null : $"{Request.Scheme}://{Request.Host}{relativePath}";
+
+    /// <summary>403 result when the company's subscription lead limit is reached, otherwise null.</summary>
+    private async Task<ObjectResult?> LeadLimitResultAsync(int? adminId)
+    {
+        if (adminId is not > 0) return null;
+        var (allowed, reason, current, maximum) = await new SubscriptionLimitService(_db).CanAddLeadAsync(adminId.Value);
+        return allowed ? null : StatusCode(StatusCodes.Status403Forbidden, new { message = reason, current, max = maximum });
+    }
 
     private static decimal ParseDec(string? s) => decimal.TryParse(s, out var v) ? v : 0;
 

@@ -38,6 +38,7 @@ public class ServiceController : Controller
             input = new PortfolioServiceInputModel
             {
                 ProjectName = service.ProjectName,
+                Category = string.Equals(service.Category, "Other", StringComparison.OrdinalIgnoreCase) ? null : service.Category,
                 Type = service.Type,
                 Description = service.Description,
                 Features = service.Features,
@@ -106,7 +107,7 @@ public class ServiceController : Controller
         {
             AdminId = PermissionChecker.IsSuperAdmin(user) ? null : user?.GetEffectiveAdminId(),
             ProjectName = input.ProjectName.Trim(),
-            Category = "Other",
+            Category = string.IsNullOrWhiteSpace(input.Category) ? "Other" : input.Category.Trim(),
             Type = input.Type,
             Description = input.Description.Trim(),
             Features = input.Features.Trim(),
@@ -161,6 +162,7 @@ public class ServiceController : Controller
 
         var input = model.Input;
         service.ProjectName = input.ProjectName.Trim();
+        service.Category = string.IsNullOrWhiteSpace(input.Category) ? "Other" : input.Category.Trim();
         service.Type = input.Type;
         service.Description = input.Description.Trim();
         service.Features = input.Features.Trim();
@@ -422,7 +424,7 @@ public class ServiceController : Controller
     private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(_db, User);
 
     private bool HasPermission(string action) =>
-        PermissionChecker.CanPerformAction(_db, User, "Product", action);
+        PermissionChecker.CanPerformAction(_db, User, "Service", action);
 
     // Read scope: own company + global Super Admin services.
     private IQueryable<PortfolioService> ServicesForCurrentUser() =>
@@ -474,6 +476,13 @@ public class ServiceController : Controller
     {
         ViewData["Title"] = "Service Management";
         ViewData["ActivePage"] = "PortfolioService";
+        // Category dropdown = the company's Industry categories (Portfolio → Industry)
+        ViewData["IndustryCategories"] = IndustryCatalogService.Categories(_db, CurrentUser())
+            .AsNoTracking()
+            .Where(c => c.IsActive && c.Name != "")
+            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
+            .Select(c => c.Name)
+            .ToList();
     }
 
     private static string NormalizeUrl(string url) =>

@@ -943,13 +943,22 @@
         prodArea.innerHTML = '<div class="ind-grid">' + state.items.map(function (p) {
             var media = p.ImageUrl ? '<img src="' + esc(p.ImageUrl) + '" alt="">' : '<i class="bi bi-' + iconFor(p) + '"></i>';
             var tech = (p.TechnologyList || []).slice(0, 4).map(function (t) { return '<span class="ind-chip">' + esc(t) + '</span>'; }).join('');
-            return '<button type="button" class="ind-prod kind-' + esc(p.Kind) + '" data-item="' + p.Id + '" aria-label="View ' + esc(p.Name) + '">' +
+            var fromPortfolio = p.Source === 'Portfolio';
+            var inner =
                 '<div class="thumb">' + media + '<div class="badges"><span class="ind-badge k-' + esc(p.Kind) + '">' + esc(p.KindLabel) + '</span>' +
-                '<span class="ind-badge st-' + esc(p.Status) + '">' + esc(p.Status) + '</span></div></div>' +
+                (fromPortfolio
+                    ? '<span class="ind-badge" style="background:#eef2ff;color:#3730a3;" title="Added on Portfolio → ' + esc(p.KindLabel) + ' page"><i class="bi bi-link-45deg"></i> Portfolio</span>'
+                    : '<span class="ind-badge st-' + esc(p.Status) + '">' + esc(p.Status) + '</span>') +
+                '</div></div>' +
                 '<div class="body"><div style="font-size:12px;font-weight:600;color:var(--ink-500);">' + esc(p.Type) + '</div><h3>' + esc(p.Name) + '</h3>' +
                 (p.ShortDescription ? '<p class="desc">' + esc(p.ShortDescription) + '</p>' : '') +
                 (tech ? '<div class="ind-chips">' + tech + '</div>' : '') +
-                '<div class="price">' + priceLine(p) + '</div></div></button>';
+                '<div class="price">' + priceLine(p) + '</div></div>';
+            // Portfolio products/services open their own page (edited there, not in Industry)
+            if (fromPortfolio) {
+                return '<a class="ind-prod kind-' + esc(p.Kind) + '" href="' + esc(p.ViewUrl || '#') + '" style="text-decoration:none;color:inherit;" aria-label="View ' + esc(p.Name) + '">' + inner + '</a>';
+            }
+            return '<button type="button" class="ind-prod kind-' + esc(p.Kind) + '" data-item="' + p.Id + '" aria-label="View ' + esc(p.Name) + '">' + inner + '</button>';
         }).join('') + '</div>';
     }
 

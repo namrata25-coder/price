@@ -122,6 +122,123 @@ public class AppServiceController : ControllerBase
         return Ok(AppApiResponse<AppServiceDto>.Ok(ToDto(service), "Service retrieved successfully."));
     }
 
+    /// <summary>
+    /// POST /api/v1/app/services/leads (application/json)
+    /// Creates a lead for the service selected by ServiceId. Same rules as POST /api/leads/service.
+    /// </summary>
+    [HttpPost("leads")]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(AppApiResponse<Lead>), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(AppApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(AppApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(AppApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CreateServiceLead(
+        [FromBody] AppServiceLeadInputDto? input,
+        CancellationToken cancellationToken)
+    {
+        var currentUser = CurrentUser();
+        if (!CanCreateLead(currentUser))
+            return Forbidden("You do not have permission to create leads.");
+        if (input == null)
+            return BadRequest(AppApiErrorResponse.Fail("Request body is required."));
+        if (!ModelState.IsValid)
+            return ValidationFailure();
+
+        var service = await ServicesForCurrentUser()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == input.ServiceId, cancellationToken);
+        if (service == null)
+            return NotFound(AppApiErrorResponse.Fail($"Service '{input.ServiceId}' not found."));
+
+        var leadInput = new ServiceLeadInputModel
+        {
+            ServiceId = service.Id,
+            LeadName = input.LeadName.Trim(),
+            CompanyName = input.CompanyName.Trim(),
+            MobileNumber = input.MobileNumber.Trim(),
+            Email = input.Email.Trim(),
+            Designation = input.Designation?.Trim() ?? "",
+            Address = input.Address?.Trim() ?? "",
+            City = input.City?.Trim() ?? "",
+            State = input.State?.Trim() ?? "",
+            Country = input.Country?.Trim() ?? "",
+            Source = input.Source?.Trim() ?? "",
+            LeadStatus = input.LeadStatus?.Trim() ?? "",
+            AssignedTo = input.AssignedTo?.Trim() ?? "",
+            Priority = string.IsNullOrWhiteSpace(input.Priority) ? "Medium" : input.Priority.Trim(),
+            FollowUpDate = input.FollowUpDate?.Trim() ?? "",
+            Remarks = input.Remarks?.Trim(),
+            TaxId = input.TaxId,
+            ServiceType = input.ServiceType?.Trim(),
+            PricingRange = input.PricingRange?.Trim(),
+            DeliveryTime = input.DeliveryTime?.Trim()
+        };
+
+        var serviceOptions = (await ProductDataScope.ServiceOptions(_db, currentUser)
+                .AsNoTracking()
+                .OrderBy(option => option.SortOrder)
+                .ThenBy(option => option.Value)
+                .ToListAsync(cancellationToken))
+            .GroupBy(option => option.Category)
+            .ToDictionary(group => group.Key, group => group.ToList());
+        var selectionErrors = ServiceLeadDetailsBuilder.ValidateSelections(leadInput, service, serviceOptions);
+        if (selectionErrors.Count > 0)
+        {
+            return BadRequest(AppApiErrorResponse.Fail(
+                selectionErrors[0].Message,
+                selectionErrors.ToDictionary(error => error.Field, error => new[] { error.Message })));
+        }
+
+        TaxMaster? selectedTax = null;
+        if (input.TaxId is > 0)
+        {
+            var taxes = await ProductLookupHelper.GetDynamicProductTaxesAsync(_db, currentUser);
+            selectedTax = taxes.FirstOrDefault(tax => tax.Id == input.TaxId.Value);
+            if (selectedTax == null)
+                return BadRequest(AppApiErrorResponse.Fail("Select an active tax available to your company."));
+        }
+
+        var tenantId = currentUser?.GetEffectiveAdminId();
+        if (tenantId is > 0)
+        {
+            var (allowed, reason, current, maximum) =
+                await new SubscriptionLimitService(_db).CanAddLeadAsync(tenantId.Value);
+            if (!allowed)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    AppApiErrorResponse.Fail(reason, new { current, max = maximum }));
+            }
+        }
+
+        // Non-admin roles always create leads assigned to themselves.
+        if (!PermissionChecker.IsAdmin(User, currentUser) || string.IsNullOrWhiteSpace(leadInput.AssignedTo))
+            leadInput.AssignedTo = currentUser?.Name ?? User.Identity?.Name ?? "";
+
+        leadInput.LeadId = "";
+        var lead = leadInput.ToLead();
+        lead.Location = string.Join(", ", new[] { leadInput.Address, leadInput.City, leadInput.State, leadInput.Country }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
+        lead.ProductId = null;
+        lead.ProductDetailsJson = null;
+        lead.ServiceId = service.Id;
+        lead.ServiceDetailsJson = ServiceLeadDetailsBuilder.CreateSnapshot(service, leadInput, selectedTax);
+        lead.AdminId = tenantId;
+        lead.AdminCode = currentUser?.AdminCode;
+
+        try
+        {
+            lead = LeadStore.AddLead(lead);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "App API: failed to create service lead for service {ServiceId}", service.Id);
+            return SaveFailure("Service lead could not be saved. Please try again or contact support.");
+        }
+
+        return StatusCode(StatusCodes.Status201Created,
+            AppApiResponse<Lead>.Ok(lead, "Service lead created successfully."));
+    }
+
     /// <summary>POST /api/v1/app/services (multipart/form-data with image upload)</summary>
     [HttpPost]
     [Consumes("multipart/form-data")]
@@ -296,7 +413,12 @@ public class AppServiceController : ControllerBase
     private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(_db, User);
 
     private bool CanPerform(string action) =>
-        PermissionChecker.CanPerformAction(_db, User, "Product", action);
+        PermissionChecker.CanPerformAction(_db, User, "Service", action);
+
+    private bool CanCreateLead(UserRoleEntry? currentUser) =>
+        PermissionChecker.IsAdmin(User, currentUser) ||
+        PermissionChecker.HasModulePermission(_db, currentUser, "Lead List", "Create") ||
+        PermissionChecker.HasModulePermission(_db, currentUser, "Assigned Leads", "Create");
 
     private IQueryable<PortfolioService> ServicesForCurrentUser() =>
         ProductDataScope.Services(_db, CurrentUser());

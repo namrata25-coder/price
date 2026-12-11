@@ -8,6 +8,13 @@ public class PortfolioServiceInputModel : IValidatableObject
     [StringLength(200, ErrorMessage = "Project name can be at most 200 characters.")]
     public string ProjectName { get; set; } = "";
 
+    /// <summary>
+    /// Industry category name (Portfolio → Industry). The service is shown inside the industry with this name.
+    /// Empty = "Other" (not linked to an industry).
+    /// </summary>
+    [StringLength(200, ErrorMessage = "Category can be at most 200 characters.")]
+    public string? Category { get; set; }
+
     [Required(ErrorMessage = "Select a service type.")]
     [RegularExpression("^(?i)(Web|App|Both)$", ErrorMessage = "Select Web, App, or Both.")]
     public string Type { get; set; } = "";

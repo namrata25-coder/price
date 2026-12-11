@@ -88,3 +88,23 @@ Content-Type: application/json
 ### Delete a service lead
 DELETE {{baseUrl}}/api/leads/service/{{leadId}}
 Authorization: Bearer {{accessToken}}
+
+### App API: create a service lead (AppApiResponse envelope)
+POST {{baseUrl}}/api/v1/app/services/leads
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "serviceId": {{serviceId}},
+  "leadName": "Asha Mehta",
+  "companyName": "Example Studio",
+  "mobileNumber": "+91 98765 43210",
+  "email": "asha@example.com",
+  "city": "Pune",
+  "source": "Website",
+  "leadStatus": "Contacted",
+  "serviceType": "Web",
+  "pricingRange": "Custom Quote",
+  "deliveryTime": "2 – 3 Months",
+  "taxId": null
+}

@@ -236,6 +236,8 @@ builder.Services.AddAuthentication(options =>
 
 // Cleanup expired/revoked access tokens older than 7 days daily
 builder.Services.AddHostedService<TokenCleanupBackgroundService>();
+// Marks ended plans as Expired and sends "plan expiring soon" reminder emails (hourly)
+builder.Services.AddHostedService<CrmLeadManagement.Services.SubscriptionExpiryBackgroundService>();
 
 // Rate limiting for auth endpoints (10 requests/minute per IP)
 builder.Services.AddRateLimiter(options =>
@@ -400,6 +402,8 @@ using (var scope = app.Services.CreateScope())
                 END
             ");
             db.Database.ExecuteSqlRaw(@"
+                IF OBJECT_ID(N'dbo.SubscriptionPlans', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.SubscriptionPlans', N'AllowedModules') IS NULL ALTER TABLE [dbo].[SubscriptionPlans] ADD [AllowedModules] NVARCHAR(MAX) NULL;
+                IF OBJECT_ID(N'dbo.CompanySubscriptions', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.CompanySubscriptions', N'LastExpiryReminderAt') IS NULL ALTER TABLE [dbo].[CompanySubscriptions] ADD [LastExpiryReminderAt] DATETIME2 NULL;
                 IF COL_LENGTH(N'dbo.Leads', N'CompanyCategory') IS NULL ALTER TABLE [dbo].[Leads] ADD [CompanyCategory] NVARCHAR(200) NULL;
                 IF COL_LENGTH(N'dbo.Leads', N'CompanySubCategory') IS NULL ALTER TABLE [dbo].[Leads] ADD [CompanySubCategory] NVARCHAR(200) NULL;
                 IF COL_LENGTH(N'dbo.Leads', N'Address') IS NULL ALTER TABLE [dbo].[Leads] ADD [Address] NVARCHAR(500) NULL;

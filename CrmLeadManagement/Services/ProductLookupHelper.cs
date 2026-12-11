@@ -42,8 +42,10 @@ public static class ProductLookupHelper
             .Min();
 
     /// <summary>
-    /// Returns dynamic categories from ProductCategoryOptions plus existing categories
-    /// used across Products, PortfolioServices, and IndustryDemoLinks.
+    /// Returns dynamic categories: the company's Industry categories (Portfolio → Industry) first –
+    /// a product/service whose Category equals an Industry category name is shown inside that industry –
+    /// plus ProductCategoryOptions and categories already used across Products, PortfolioServices
+    /// and IndustryDemoLinks.
     /// </summary>
     public static async Task<IReadOnlyList<string>> GetDynamicCategoriesAsync(AppDbContext db, UserRoleEntry? user)
     {
@@ -76,6 +78,13 @@ public static class ProductLookupHelper
             .Distinct()
             .ToListAsync();
 
+        var industryCategoryNames = await IndustryCatalogService.Categories(db, user)
+            .AsNoTracking()
+            .Where(c => c.IsActive && c.Name != "")
+            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
+            .Select(c => c.Name)
+            .ToListAsync();
+
         var industryCats = await ProductDataScope.IndustryLinks(db, user)
             .AsNoTracking()
             .Where(l => l.Category != null && l.Category != "")
@@ -83,7 +92,8 @@ public static class ProductLookupHelper
             .Distinct()
             .ToListAsync();
 
-        return optionNames
+        return industryCategoryNames
+            .Concat(optionNames)
             .Concat(existingProductCats)
             .Concat(serviceCats)
             .Concat(industryCats)

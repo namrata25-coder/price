@@ -303,7 +303,7 @@ public class ServicesApiController : ControllerBase
     private UserRoleEntry? CurrentUser() => PermissionChecker.GetCurrentUser(_db, User);
 
     private bool HasPermission(string action) =>
-        PermissionChecker.CanPerformAction(_db, User, "Product", action);
+        PermissionChecker.CanPerformAction(_db, User, "Service", action);
 
     private IQueryable<PortfolioService> ServicesForCurrentUser() =>
         ProductDataScope.Services(_db, CurrentUser());

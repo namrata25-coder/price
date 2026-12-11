@@ -861,70 +861,31 @@ public static class SettingsStore
             }
         }
 
-        // Dynamic Subscription Synchronization:
-        // Automatically sync subscription statuses based on real payments and expiration
+        // Subscription housekeeping on startup (safe, data-driven only):
+        //  • link rows to their plan and fill limits that were never stored (0) from that plan;
+        //  • mark trials / paid plans whose end date has passed as Expired.
+        // Plans, prices and limits set by Super Admin (including complimentary plans) are never overwritten here.
         var allSubs = db.CompanySubscriptions.ToList();
-        var pendingBankRequests = db.BankTransferRequests.Where(r => r.Status == "Pending").ToList();
-        var approvedBankRequests = db.BankTransferRequests.Where(r => r.Status == "Approved").ToList();
-        var trialPlanEntity = db.SubscriptionPlans.FirstOrDefault(p => p.Code == "trial");
+        var allPlans = db.SubscriptionPlans.ToList();
+        var nowUtc = DateTime.UtcNow;
 
         foreach (var sub in allSubs)
         {
-            var adminUser = db.Users.FirstOrDefault(u => u.Id == sub.AdminId);
-            bool isTechpanda = adminUser != null && adminUser.CompanyName != null && 
-                               adminUser.CompanyName.ToLower().Contains("techpanda");
-            bool hasApprovedBank = approvedBankRequests.Any(r => r.AdminId == sub.AdminId);
-            bool hasPendingBank = pendingBankRequests.Any(r => r.AdminId == sub.AdminId);
+            var matchingPlan = allPlans.FirstOrDefault(p => p.Id == sub.PlanId)
+                ?? allPlans.FirstOrDefault(p => string.Equals(p.Name, sub.PlanName, StringComparison.OrdinalIgnoreCase));
 
-            var matchingPlan = db.SubscriptionPlans.FirstOrDefault(p => p.Id == sub.PlanId)
-                ?? db.SubscriptionPlans.FirstOrDefault(p => p.Name == sub.PlanName)
-                ?? db.SubscriptionPlans.FirstOrDefault(p => sub.PlanName.ToLower().Contains("starter") && p.Name.ToLower().Contains("starter"))
-                ?? db.SubscriptionPlans.FirstOrDefault(p => sub.PlanName.ToLower().Contains("pro") && p.Name.ToLower().Contains("pro"))
-                ?? trialPlanEntity;
-
-            int targetUsers = 3;
-            if (sub.PlanName.Contains("Pro", StringComparison.OrdinalIgnoreCase)) targetUsers = 15;
-            else if (sub.PlanName.Contains("Starter", StringComparison.OrdinalIgnoreCase)) targetUsers = 5;
-            else if (matchingPlan != null && matchingPlan.MaxTeamMembers > 0) targetUsers = matchingPlan.MaxTeamMembers;
-
-            sub.MaxUsers = targetUsers;
             if (matchingPlan != null)
             {
-                sub.PlanId = matchingPlan.Id;
-                if (sub.MaxLeads == 0 || sub.MaxLeads >= 999999) sub.MaxLeads = matchingPlan.MaxLeads;
-                if (sub.MaxProjects == 0) sub.MaxProjects = matchingPlan.MaxProjects;
-                if (sub.PlanPrice == 0 && matchingPlan.Price > 0) sub.PlanPrice = matchingPlan.Price;
+                if (sub.PlanId != matchingPlan.Id) sub.PlanId = matchingPlan.Id;
+                if (sub.MaxUsers <= 0) sub.MaxUsers = matchingPlan.MaxTeamMembers;
+                if (sub.MaxLeads <= 0) sub.MaxLeads = matchingPlan.MaxLeads;
+                if (sub.MaxProjects <= 0) sub.MaxProjects = matchingPlan.MaxProjects;
+                if (sub.PlanPrice <= 0 && matchingPlan.Price > 0) sub.PlanPrice = matchingPlan.Price;
             }
 
-            // Techpanda has verified payment for Professional Plan
-            if (isTechpanda)
-            {
-                if (sub.AmountPaid <= 0m) sub.AmountPaid = 1200m;
-                sub.Status = "Active";
-                sub.PaymentStatus = "Success";
-                sub.PlanName = "Professional Plan";
-                sub.MaxUsers = 15;
-                sub.MaxLeads = 500;
-                sub.MaxProjects = 50;
-                if (sub.PurchaseDate == null) sub.PurchaseDate = sub.StartDate;
-            }
-            // For other companies: if marked Active/Subscribed but no payment was made and no approved bank request exists:
-            else if (sub.Status == "Active" && sub.AmountPaid <= 0 && !hasApprovedBank)
-            {
-                sub.Status = "Trial";
-                sub.PaymentStatus = "Pending";
-                sub.PlanName = trialPlanEntity?.Name ?? "Free Trial";
-                sub.PlanId = trialPlanEntity?.Id ?? 1;
-                sub.MaxUsers = trialPlanEntity?.MaxTeamMembers ?? 3;
-                sub.MaxLeads = trialPlanEntity?.MaxLeads ?? 15;
-                sub.MaxProjects = trialPlanEntity?.MaxProjects ?? 5;
-                sub.AmountPaid = 0m;
-                sub.PaymentMethod = "Free Trial";
-                sub.Notes = hasPendingBank ? "Offline payment pending SuperAdmin approval" : "Free Trial";
-            }
-
-            // Mark expired trials
-            if (sub.EndDate <= DateTime.UtcNow && sub.Status == "Trial")
+            if (sub.EndDate <= nowUtc &&
+                (string.Equals(sub.Status, "Trial", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(sub.Status, "Active", StringComparison.OrdinalIgnoreCase)))
             {
                 sub.Status = "Expired";
             }

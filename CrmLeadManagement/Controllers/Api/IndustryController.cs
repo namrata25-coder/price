@@ -33,12 +33,15 @@ public class IndustryApiController : ControllerBase
 
     /// <summary>GET /api/industry/categories</summary>
     [HttpGet("categories")]
-    public IActionResult GetCategories()
+    public async Task<IActionResult> GetCategories()
     {
+        var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(
+            _db,
+            PermissionChecker.GetCurrentUser(_db, User));
         return Ok(new
         {
             success = true,
-            data = IndustryCategories.All
+            data = categories
         });
     }
 
@@ -71,13 +74,16 @@ public class IndustryApiController : ControllerBase
             }
 
             var links = await query.OrderBy(i => i.Category).ThenByDescending(i => i.Id).ToListAsync();
+            var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(
+                _db,
+                PermissionChecker.GetCurrentUser(_db, User));
 
             return Ok(new
             {
                 success = true,
                 message = "Industry demo links retrieved.",
                 totalCount = links.Count,
-                categories = IndustryCategories.All,
+                categories = categories,
                 data = links.Select(ToDto).ToList()
             });
         }
@@ -183,9 +189,9 @@ public class IndustryApiController : ControllerBase
             if (string.IsNullOrWhiteSpace(model.DemoLink))
                 return BadRequest(new { success = false, message = "Demo Link is required." });
 
-            var resolvedCategory = ResolveCategory(model.Category);
+            var resolvedCategory = await ResolveCategoryAsync(model.Category);
             if (resolvedCategory == null)
-                return BadRequest(new { success = false, message = "Invalid category. Select from: " + string.Join(", ", IndustryCategories.All) });
+                return BadRequest(new { success = false, message = "Invalid category." });
 
             var file = PortfolioImageHelper.PickFile(model.Image, model.File, Request);
             var imageError = PortfolioImageHelper.ValidateImage(file);
@@ -238,7 +244,7 @@ public class IndustryApiController : ControllerBase
 
             if (!string.IsNullOrWhiteSpace(model.Category))
             {
-                var resolvedCategory = ResolveCategory(model.Category);
+                var resolvedCategory = await ResolveCategoryAsync(model.Category);
                 if (resolvedCategory != null)
                     link.Category = resolvedCategory;
             }
@@ -278,7 +284,7 @@ public class IndustryApiController : ControllerBase
     }
 
     private bool HasPermission(string action) =>
-        PermissionChecker.CanPerformAction(_db, User, "Product", action);
+        PermissionChecker.CanPerformAction(_db, User, "Industry", action);
 
     private IQueryable<IndustryDemoLink> IndustryDemoLinksForCurrentUser() =>
         ProductDataScope.IndustryLinks(_db, PermissionChecker.GetCurrentUser(_db, User));
@@ -290,9 +296,15 @@ public class IndustryApiController : ControllerBase
         await ProductDataScope.EditableIndustryLinks(_db, PermissionChecker.GetCurrentUser(_db, User))
             .FirstOrDefaultAsync(item => item.Id == id);
 
-    private static string? ResolveCategory(string? input) =>
-        IndustryCategories.All.FirstOrDefault(c => string.Equals(c, input?.Trim(), StringComparison.OrdinalIgnoreCase))
-        ?? (string.IsNullOrWhiteSpace(input) ? null : input.Trim());
+    private async Task<string?> ResolveCategoryAsync(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return null;
+        var trimmed = input.Trim();
+        var categories = await ProductLookupHelper.GetDynamicCategoriesAsync(
+            _db,
+            PermissionChecker.GetCurrentUser(_db, User));
+        return categories.FirstOrDefault(c => string.Equals(c, trimmed, StringComparison.OrdinalIgnoreCase)) ?? trimmed;
+    }
 
     private IndustryResponseDto ToDto(IndustryDemoLink l) => new()
     {

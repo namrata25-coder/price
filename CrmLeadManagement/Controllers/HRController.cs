@@ -19,18 +19,43 @@ public class HRController : Controller
         _db = db;
     }
 
+    // ---------- Permissions (Team > Roles & Permissions > HR) ----------
+
+    private bool Can(string module, string action) =>
+        PermissionChecker.HasModulePermission(_db, PermissionChecker.GetCurrentUser(_db, User), module, action);
+
+    /// <summary>
+    /// Without the module's extra tick (Approve / View All) a user only sees and manages their own records.
+    /// Returns the current user's id in that case, or null when every employee's records are allowed.
+    /// </summary>
+    private int? OwnOnlyEmployeeId(string module)
+    {
+        if (Can(module, "extra")) return null;
+        return PermissionChecker.GetCurrentUser(_db, User)?.Id ?? -1;
+    }
+
+    private IActionResult NoAccess()
+    {
+        TempData["ErrorMessage"] = "You do not have permission for this action.";
+        return RedirectToAction("Index", "Home");
+    }
+
     [HttpGet]
-    public IActionResult Employees() => ShowModule("Employees", "HREmployees", "bi-people");
+    public IActionResult Employees() =>
+        Can("Member", "View") ? ShowModule("Employees", "HREmployees", "bi-people") : NoAccess();
 
     [HttpGet]
     public async Task<IActionResult> Leaves(int? editId = null)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("Index", "Home");
+        if (!Can("Leaves", "View")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Leaves");
 
         var model = CreateModulePage("Leaves", "HRLeaves", "bi-calendar-check");
         model.Employees = await GetEmployees(adminId);
+        if (ownOnly.HasValue) model.Employees = model.Employees.Where(e => e.Id == ownOnly.Value).ToList();
         model.LeaveRequests = await _db.HRLeaveRequests.AsNoTracking()
-            .Where(r => r.AdminId == adminId)
+            .Where(r => r.AdminId == adminId && (ownOnly == null || r.EmployeeId == ownOnly))
             .OrderByDescending(r => r.StartDate)
             .ThenBy(r => r.EmployeeName)
             .ToListAsync();
@@ -63,6 +88,9 @@ public class HRController : Controller
     public async Task<IActionResult> SaveLeave([Bind(Prefix = "LeaveForm")] HRLeaveForm form)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("Index", "Home");
+        if (!Can("Leaves", form.Id == 0 ? "Create" : "Edit")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Leaves");
+        if (ownOnly.HasValue) form.EmployeeId = ownOnly.Value; // cannot save for another employee
         if (!ModelState.IsValid ||
             !IsAllowed(LeaveTypes, form.LeaveType) ||
             form.EndDate < form.StartDate)
@@ -80,7 +108,7 @@ public class HRController : Controller
 
         var leave = form.Id == 0
             ? null
-            : await _db.HRLeaveRequests.FirstOrDefaultAsync(r => r.Id == form.Id && r.AdminId == adminId);
+            : await _db.HRLeaveRequests.FirstOrDefaultAsync(r => r.Id == form.Id && r.AdminId == adminId && (ownOnly == null || r.EmployeeId == ownOnly));
         if (form.Id != 0 && leave == null)
         {
             TempData["ErrorMessage"] = "Leave request not found.";
@@ -106,6 +134,7 @@ public class HRController : Controller
     public async Task<IActionResult> ReviewLeave(int id, string status)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("Index", "Home");
+        if (!Can("Leaves", "Approve")) return NoAccess();
         if (status != "Approved" && status != "Rejected")
         {
             TempData["ErrorMessage"] = "Choose a valid leave decision.";
@@ -131,7 +160,9 @@ public class HRController : Controller
     public async Task<IActionResult> DeleteLeave(int id)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("Index", "Home");
-        var leave = await _db.HRLeaveRequests.FirstOrDefaultAsync(r => r.Id == id && r.AdminId == adminId);
+        if (!Can("Leaves", "Delete")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Leaves");
+        var leave = await _db.HRLeaveRequests.FirstOrDefaultAsync(r => r.Id == id && r.AdminId == adminId && (ownOnly == null || r.EmployeeId == ownOnly));
         if (leave == null)
         {
             TempData["ErrorMessage"] = "Leave request not found.";
@@ -153,6 +184,9 @@ public class HRController : Controller
     public async Task<IActionResult> SaveShiftRoster([Bind(Prefix = "ShiftRosterForm")] HRShiftRosterForm form)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("Index", "Home");
+        if (!Can("Shift Roster", form.Id == 0 ? "Create" : "Edit")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Shift Roster");
+        if (ownOnly.HasValue) form.EmployeeId = ownOnly.Value; // cannot save for another employee
         if (!ModelState.IsValid || form.StartTime == form.EndTime)
         {
             TempData["ErrorMessage"] = "Enter valid shift details. Start and end times must be different.";
@@ -177,7 +211,7 @@ public class HRController : Controller
 
         var shift = form.Id == 0
             ? null
-            : await _db.HRShiftRosterEntries.FirstOrDefaultAsync(r => r.Id == form.Id && r.AdminId == adminId);
+            : await _db.HRShiftRosterEntries.FirstOrDefaultAsync(r => r.Id == form.Id && r.AdminId == adminId && (ownOnly == null || r.EmployeeId == ownOnly));
         if (form.Id != 0 && shift == null)
         {
             TempData["ErrorMessage"] = "Shift assignment not found.";
@@ -205,7 +239,9 @@ public class HRController : Controller
     public async Task<IActionResult> DeleteShiftRoster(int id)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("Index", "Home");
-        var shift = await _db.HRShiftRosterEntries.FirstOrDefaultAsync(r => r.Id == id && r.AdminId == adminId);
+        if (!Can("Shift Roster", "Delete")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Shift Roster");
+        var shift = await _db.HRShiftRosterEntries.FirstOrDefaultAsync(r => r.Id == id && r.AdminId == adminId && (ownOnly == null || r.EmployeeId == ownOnly));
         if (shift == null)
         {
             TempData["ErrorMessage"] = "Shift assignment not found.";
@@ -222,11 +258,14 @@ public class HRController : Controller
     public async Task<IActionResult> Attendance(int? editId = null)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("Index", "Home");
+        if (!Can("Attendance", "View")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Attendance");
 
         var model = CreateModulePage("Attendance", "HRAttendance", "bi-clock-history");
         model.Employees = await GetEmployees(adminId);
+        if (ownOnly.HasValue) model.Employees = model.Employees.Where(e => e.Id == ownOnly.Value).ToList();
         model.AttendanceRecords = await _db.HRAttendanceRecords.AsNoTracking()
-            .Where(r => r.AdminId == adminId)
+            .Where(r => r.AdminId == adminId && (ownOnly == null || r.EmployeeId == ownOnly))
             .OrderByDescending(r => r.WorkDate)
             .ThenBy(r => r.EmployeeName)
             .ToListAsync();
@@ -260,6 +299,9 @@ public class HRController : Controller
     public async Task<IActionResult> SaveAttendance([Bind(Prefix = "AttendanceForm")] HRAttendanceForm form)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("Index", "Home");
+        if (!Can("Attendance", form.Id == 0 ? "Create" : "Edit")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Attendance");
+        if (ownOnly.HasValue) form.EmployeeId = ownOnly.Value; // cannot save for another employee
         if (!ModelState.IsValid ||
             !IsAllowed(AttendanceStatuses, form.Status) ||
             (form.CheckIn.HasValue && form.CheckOut.HasValue && form.CheckOut < form.CheckIn))
@@ -286,7 +328,7 @@ public class HRController : Controller
 
         var record = form.Id == 0
             ? null
-            : await _db.HRAttendanceRecords.FirstOrDefaultAsync(r => r.Id == form.Id && r.AdminId == adminId);
+            : await _db.HRAttendanceRecords.FirstOrDefaultAsync(r => r.Id == form.Id && r.AdminId == adminId && (ownOnly == null || r.EmployeeId == ownOnly));
         if (form.Id != 0 && record == null)
         {
             TempData["ErrorMessage"] = "Attendance record not found.";
@@ -313,7 +355,9 @@ public class HRController : Controller
     public async Task<IActionResult> DeleteAttendance(int id)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("Index", "Home");
-        var record = await _db.HRAttendanceRecords.FirstOrDefaultAsync(r => r.Id == id && r.AdminId == adminId);
+        if (!Can("Attendance", "Delete")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Attendance");
+        var record = await _db.HRAttendanceRecords.FirstOrDefaultAsync(r => r.Id == id && r.AdminId == adminId && (ownOnly == null || r.EmployeeId == ownOnly));
         if (record == null)
         {
             TempData["ErrorMessage"] = "Attendance record not found.";
@@ -327,25 +371,32 @@ public class HRController : Controller
     }
 
     [HttpGet]
-    public IActionResult Holiday() => ShowModule("Holiday", "HRHoliday", "bi-calendar-event");
+    public IActionResult Holiday() =>
+        Can("Holiday", "View") ? ShowModule("Holiday", "HRHoliday", "bi-calendar-event") : NoAccess();
 
     [HttpGet]
-    public IActionResult Designation() => ShowModule("Designation", "HRDesignation", "bi-person-vcard");
+    public IActionResult Designation() =>
+        Can("Member", "View") ? ShowModule("Designation", "HRDesignation", "bi-person-vcard") : NoAccess();
 
     [HttpGet]
-    public IActionResult Department() => ShowModule("Department", "HRDepartment", "bi-diagram-3");
+    public IActionResult Department() =>
+        Can("Member", "View") ? ShowModule("Department", "HRDepartment", "bi-diagram-3") : NoAccess();
 
     [HttpGet]
-    public IActionResult Appreciation() => ShowModule("Appreciation", "HRAppreciation", "bi-award");
+    public IActionResult Appreciation() =>
+        Can("Appreciation", "View") ? ShowModule("Appreciation", "HRAppreciation", "bi-award") : NoAccess();
 
     private async Task<IActionResult> LoadShiftRoster(int? editId)
     {
         if (!TryGetAdminId(out var adminId)) return RedirectToAction("Index", "Home");
+        if (!Can("Shift Roster", "View")) return NoAccess();
+        var ownOnly = OwnOnlyEmployeeId("Shift Roster");
 
         var model = CreateModulePage("Shift Roster", "HRShiftRoster", "bi-calendar-week");
         model.Employees = await GetEmployees(adminId);
+        if (ownOnly.HasValue) model.Employees = model.Employees.Where(e => e.Id == ownOnly.Value).ToList();
         model.ShiftRosterEntries = await _db.HRShiftRosterEntries.AsNoTracking()
-            .Where(r => r.AdminId == adminId)
+            .Where(r => r.AdminId == adminId && (ownOnly == null || r.EmployeeId == ownOnly))
             .OrderByDescending(r => r.ShiftDate)
             .ThenBy(r => r.StartTime)
             .ThenBy(r => r.EmployeeName)

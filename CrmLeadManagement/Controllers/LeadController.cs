@@ -373,6 +373,10 @@ public class LeadController : Controller
             ModelState.AddModelError("Input." + nameof(input.ProductPlanIndex), "Select a valid product plan and duration.");
         }
 
+        var productLeadLimitError = await LeadLimitErrorAsync(currentUser?.GetEffectiveAdminId());
+        if (productLeadLimitError != null)
+            ModelState.AddModelError(string.Empty, productLeadLimitError);
+
         if (!ModelState.IsValid)
             return View(await BuildProductLeadFormAsync(product, input, currentUser));
 
@@ -469,6 +473,10 @@ public class LeadController : Controller
             if (selectedTax is null)
                 ModelState.AddModelError("Input." + nameof(input.TaxId), "Select an active tax available to your company.");
         }
+
+        var serviceLeadLimitError = await LeadLimitErrorAsync(currentUser?.GetEffectiveAdminId());
+        if (serviceLeadLimitError != null)
+            ModelState.AddModelError(string.Empty, serviceLeadLimitError);
 
         if (!ModelState.IsValid)
             return View(await BuildServiceLeadFormAsync(service, input, currentUser));
@@ -670,6 +678,12 @@ public class LeadController : Controller
             else if (string.IsNullOrWhiteSpace(Input.AssignedTo))
                 Input.AssignedTo = currentUser?.Name ?? User.Identity?.Name ?? "";
             var effectiveAdminId = currentUser?.GetEffectiveAdminId();
+            var leadLimitError = await LeadLimitErrorAsync(effectiveAdminId);
+            if (leadLimitError != null)
+            {
+                TempData["ErrorMessage"] = leadLimitError;
+                return RedirectToReturnUrl(returnUrl, "List");
+            }
             var lead = Input.ToLead();
             lead.AdminId = effectiveAdminId;
             lead.AdminCode = currentUser?.AdminCode;
@@ -1042,14 +1056,29 @@ public class LeadController : Controller
     // ===================== FINANCE: ESTIMATION =====================
 
     /// <summary>Creates a new Estimation, or updates an existing one when 'number' is supplied. Always linked to leadId.</summary>
+    /// <summary>
+    /// True when the finance form was posted from a Finance list page (Estimation/Quotation/Proposal List)
+    /// that wants the user sent back there after saving. Only local URLs are accepted.
+    /// </summary>
+    private bool IsLocalReturnUrl(string? returnUrl) =>
+        !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl);
+
     [HttpPost]
     public async Task<IActionResult> SaveEstimation(string leadId, string? number, string? date, string? projectRequirement,
         List<string>? itemName, List<string>? itemQty, List<string>? itemRate,
         string? discount, string? tax, string? validUntil, string? terms, string? notes, string? status, IFormFile? attachment,
-        string? taxRate, string? taxName, string? taxType)
+        string? taxRate, string? taxName, string? taxType, string? returnUrl = null)
     {
         var lead = LeadDataScope.GetVisibleLead(_db, User, leadId);
-        if (lead is null) return RedirectToAction("List");
+        if (lead is null)
+        {
+            if (IsLocalReturnUrl(returnUrl))
+            {
+                TempData["FinanceListError"] = "Please select a valid lead.";
+                return LocalRedirect(returnUrl!);
+            }
+            return RedirectToAction("List");
+        }
 
         var items = BuildLineItems(itemName, itemQty, itemRate);
         var subtotal = items.Sum(i => ParseDec(i.Amount));
@@ -1065,6 +1094,11 @@ public class LeadController : Controller
         var (attPath, attName, attError) = await FinanceAttachmentService.SaveAsync(attachment, "estimations");
         if (attError is not null)
         {
+            if (IsLocalReturnUrl(returnUrl))
+            {
+                TempData["FinanceListError"] = attError;
+                return LocalRedirect(returnUrl!);
+            }
             TempData["EstimationError"] = attError;
             return RedirectToAction("Details", new { id = leadId, tab = "finance", subtab = "estimation" });
         }
@@ -1095,6 +1129,11 @@ public class LeadController : Controller
 
         if (existing is null) lead.Estimations.Add(entry);
 
+        if (IsLocalReturnUrl(returnUrl))
+        {
+            TempData["FinanceListMessage"] = $"Estimation {entry.Number} saved for {lead.LeadName}.";
+            return LocalRedirect(returnUrl!);
+        }
         return RedirectToAction("Details", new { id = leadId, tab = "finance", subtab = "estimation" });
     }
 
@@ -1121,10 +1160,18 @@ public class LeadController : Controller
     public async Task<IActionResult> SaveQuotation(string leadId, string? number, string? date, string? projectRequirement,
         List<string>? itemName, List<string>? itemQty, List<string>? itemRate,
         string? discount, string? tax, string? validUntil, string? terms, string? notes, string? status, IFormFile? attachment,
-        string? taxRate, string? taxName, string? taxType)
+        string? taxRate, string? taxName, string? taxType, string? returnUrl = null)
     {
         var lead = LeadDataScope.GetVisibleLead(_db, User, leadId);
-        if (lead is null) return RedirectToAction("List");
+        if (lead is null)
+        {
+            if (IsLocalReturnUrl(returnUrl))
+            {
+                TempData["FinanceListError"] = "Please select a valid lead.";
+                return LocalRedirect(returnUrl!);
+            }
+            return RedirectToAction("List");
+        }
 
         var items = BuildLineItems(itemName, itemQty, itemRate);
         var subtotal = items.Sum(i => ParseDec(i.Amount));
@@ -1140,6 +1187,11 @@ public class LeadController : Controller
         var (attPath, attName, attError) = await FinanceAttachmentService.SaveAsync(attachment, "quotations");
         if (attError is not null)
         {
+            if (IsLocalReturnUrl(returnUrl))
+            {
+                TempData["FinanceListError"] = attError;
+                return LocalRedirect(returnUrl!);
+            }
             TempData["QuotationError"] = attError;
             return RedirectToAction("Details", new { id = leadId, tab = "finance", subtab = "quotation" });
         }
@@ -1169,6 +1221,11 @@ public class LeadController : Controller
 
         if (existing is null) lead.Quotations.Add(entry);
 
+        if (IsLocalReturnUrl(returnUrl))
+        {
+            TempData["FinanceListMessage"] = $"Quotation {entry.Number} saved for {lead.LeadName}.";
+            return LocalRedirect(returnUrl!);
+        }
         return RedirectToAction("Details", new { id = leadId, tab = "finance", subtab = "quotation" });
     }
 
@@ -1195,10 +1252,18 @@ public class LeadController : Controller
     public async Task<IActionResult> SaveProposal(string leadId, string? number, string? date, string? projectRequirement,
         string? title, string? scopeOfWork, string? description, string? deliverables, string? timeline,
         string? budget, string? terms, string? notes, string? status, IFormFile? attachment,
-        string? taxRate, string? taxName, string? taxType)
+        string? taxRate, string? taxName, string? taxType, string? returnUrl = null)
     {
         var lead = LeadDataScope.GetVisibleLead(_db, User, leadId);
-        if (lead is null) return RedirectToAction("List");
+        if (lead is null)
+        {
+            if (IsLocalReturnUrl(returnUrl))
+            {
+                TempData["FinanceListError"] = "Please select a valid lead.";
+                return LocalRedirect(returnUrl!);
+            }
+            return RedirectToAction("List");
+        }
 
         var existing = string.IsNullOrWhiteSpace(number) ? null : lead.Proposals.FirstOrDefault(p => p.Number == number);
         var entry = existing ?? new ProposalEntry { Number = LeadStore.NextProposalNumber() };
@@ -1206,6 +1271,11 @@ public class LeadController : Controller
         var (attPath, attName, attError) = await FinanceAttachmentService.SaveAsync(attachment, "proposals");
         if (attError is not null)
         {
+            if (IsLocalReturnUrl(returnUrl))
+            {
+                TempData["FinanceListError"] = attError;
+                return LocalRedirect(returnUrl!);
+            }
             TempData["ProposalError"] = attError;
             return RedirectToAction("Details", new { id = leadId, tab = "finance", subtab = "proposal" });
         }
@@ -1235,6 +1305,11 @@ public class LeadController : Controller
 
         if (existing is null) lead.Proposals.Add(entry);
 
+        if (IsLocalReturnUrl(returnUrl))
+        {
+            TempData["FinanceListMessage"] = $"Proposal {entry.Number} saved for {lead.LeadName}.";
+            return LocalRedirect(returnUrl!);
+        }
         return RedirectToAction("Details", new { id = leadId, tab = "finance", subtab = "proposal" });
     }
 
@@ -1387,6 +1462,14 @@ public class LeadController : Controller
                     and not nameof(ProductInputModel.TaxRate))
                 .ToList()
         };
+    }
+
+    /// <summary>Subscription lead limit for the company (same rule as the API). Null when a new lead is allowed.</summary>
+    private async Task<string?> LeadLimitErrorAsync(int? adminId)
+    {
+        if (adminId is not > 0) return null;
+        var (allowed, reason, _, _) = await new SubscriptionLimitService(_db).CanAddLeadAsync(adminId.Value);
+        return allowed ? null : reason;
     }
 
     private IActionResult RedirectToReturnUrl(string? returnUrl, string fallbackAction)

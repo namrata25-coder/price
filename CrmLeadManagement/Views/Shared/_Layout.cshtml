@@ -46,6 +46,8 @@
 
     bool canViewModule(string moduleName)
     {
+        // Modules not included in the company's subscription plan are hidden for everyone (Admin too).
+        if (!CrmLeadManagement.Security.PermissionChecker.IsModuleInCurrentPlan(moduleName)) return false;
         if (User.IsInRole("Admin")) return true;
         return CrmLeadManagement.Security.PermissionChecker.HasModulePermission(LayoutDb, currentLoggedInUser, moduleName, "View");
     }
@@ -131,12 +133,18 @@
                             <i class="bi bi-chevron-down sidebar-caret"></i>
                         </button>
                         <div class="sidebar-submenu">
-                            <a class="sidebar-sublink @(activePage == "PortfolioProduct" ? "active" : "")" asp-controller="Product" asp-action="Index">
-                                <i class="bi bi-box-seam"></i> Product
-                            </a>
-                            <a class="sidebar-sublink @(activePage == "PortfolioService" ? "active" : "")" asp-controller="Service" asp-action="Index">
-                                <i class="bi bi-window-stack"></i> Service
-                            </a>
+                            @if (canViewModule("Product"))
+                            {
+                                <a class="sidebar-sublink @(activePage == "PortfolioProduct" ? "active" : "")" asp-controller="Product" asp-action="Index">
+                                    <i class="bi bi-box-seam"></i> Product
+                                </a>
+                            }
+                            @if (canViewModule("Service"))
+                            {
+                                <a class="sidebar-sublink @(activePage == "PortfolioService" ? "active" : "")" asp-controller="Service" asp-action="Index">
+                                    <i class="bi bi-window-stack"></i> Service
+                                </a>
+                            }
                             <a class="sidebar-sublink @(activePage == "PortfolioIndustry" ? "active" : "")" asp-controller="Industry" asp-action="Index">
                                 <i class="bi bi-grid-3x3-gap"></i> Industry
                             </a>
@@ -229,46 +237,73 @@
                         </div>
                     }
 
-                    <div class="sidebar-section-label">HR MODULE</div>
-                    <div class="sidebar-group @(hrActive ? "open" : "")">
-                        <button type="button" class="sidebar-link sidebar-group-toggle @(hrActive ? "active" : "")" aria-expanded="@(hrActive ? "true" : "false")" onclick="toggleSidebarGroup(this)">
-                            <i class="bi bi-person-badge"></i> HR
-                            <i class="bi bi-chevron-down sidebar-caret"></i>
-                        </button>
-                        <div class="sidebar-submenu">
-                            <a class="sidebar-sublink @(activePage == "HRLeaves" ? "active" : "")" asp-controller="HR" asp-action="Leaves">
-                                <i class="bi bi-calendar-check"></i> Leaves
-                            </a>
-                            <a class="sidebar-sublink @(activePage == "HRShiftRoster" ? "active" : "")" asp-controller="HR" asp-action="ShiftRoster">
-                                <i class="bi bi-calendar-week"></i> Shift Roster
-                            </a>
-                            <a class="sidebar-sublink @(activePage == "HRHoliday" ? "active" : "")" asp-controller="HR" asp-action="Holiday">
-                                <i class="bi bi-calendar-event"></i> Holiday
-                            </a>
-                            <a class="sidebar-sublink @(activePage == "HRAttendance" ? "active" : "")" asp-controller="HR" asp-action="Attendance">
-                                <i class="bi bi-clock-history"></i> Attendance
-                            </a>
-                            <a class="sidebar-sublink @(activePage == "HRAppreciation" ? "active" : "")" asp-controller="HR" asp-action="Appreciation">
-                                <i class="bi bi-award"></i> Appreciation
-                            </a>
+                    @if (canViewModule("HR"))
+                    {
+                        <div class="sidebar-section-label">HR MODULE</div>
+                        <div class="sidebar-group @(hrActive ? "open" : "")">
+                            <button type="button" class="sidebar-link sidebar-group-toggle @(hrActive ? "active" : "")" aria-expanded="@(hrActive ? "true" : "false")" onclick="toggleSidebarGroup(this)">
+                                <i class="bi bi-person-badge"></i> HR
+                                <i class="bi bi-chevron-down sidebar-caret"></i>
+                            </button>
+                            <div class="sidebar-submenu">
+                                @if (canViewModule("Leaves"))
+                                {
+                                    <a class="sidebar-sublink @(activePage == "HRLeaves" ? "active" : "")" asp-controller="HR" asp-action="Leaves">
+                                        <i class="bi bi-calendar-check"></i> Leaves
+                                    </a>
+                                }
+                                @if (canViewModule("Shift Roster"))
+                                {
+                                    <a class="sidebar-sublink @(activePage == "HRShiftRoster" ? "active" : "")" asp-controller="HR" asp-action="ShiftRoster">
+                                        <i class="bi bi-calendar-week"></i> Shift Roster
+                                    </a>
+                                }
+                                @if (canViewModule("Holiday"))
+                                {
+                                    <a class="sidebar-sublink @(activePage == "HRHoliday" ? "active" : "")" asp-controller="HR" asp-action="Holiday">
+                                        <i class="bi bi-calendar-event"></i> Holiday
+                                    </a>
+                                }
+                                @if (canViewModule("Attendance"))
+                                {
+                                    <a class="sidebar-sublink @(activePage == "HRAttendance" ? "active" : "")" asp-controller="HR" asp-action="Attendance">
+                                        <i class="bi bi-clock-history"></i> Attendance
+                                    </a>
+                                }
+                                @if (canViewModule("Appreciation"))
+                                {
+                                    <a class="sidebar-sublink @(activePage == "HRAppreciation" ? "active" : "")" asp-controller="HR" asp-action="Appreciation">
+                                        <i class="bi bi-award"></i> Appreciation
+                                    </a>
+                                }
+                            </div>
                         </div>
-                    </div>
+                    }
 
-                    <div class="sidebar-section-label">PAYROLL</div>
-                    <div class="sidebar-group @(payrollActive ? "open" : "")">
-                        <button type="button" class="sidebar-link sidebar-group-toggle @(payrollActive ? "active" : "")" aria-expanded="@(payrollActive ? "true" : "false")" onclick="toggleSidebarGroup(this)">
-                            <i class="bi bi-cash-coin"></i> Payroll
-                            <i class="bi bi-chevron-down sidebar-caret"></i>
-                        </button>
-                        <div class="sidebar-submenu">
-                            <a class="sidebar-sublink @(activePage == "PayrollDashboard" ? "active" : "")" asp-controller="Payroll" asp-action="Index">
-                                <i class="bi bi-cash-stack"></i> Payroll
-                            </a>
-                            <a class="sidebar-sublink @(activePage == "PayrollOvertimeRequest" ? "active" : "")" asp-controller="Payroll" asp-action="OvertimeRequest">
-                                <i class="bi bi-clock-history"></i> Overtime Request
-                            </a>
+                    @if (canViewModule("Payroll") || canViewModule("Overtime Request"))
+                    {
+                        <div class="sidebar-section-label">PAYROLL</div>
+                        <div class="sidebar-group @(payrollActive ? "open" : "")">
+                            <button type="button" class="sidebar-link sidebar-group-toggle @(payrollActive ? "active" : "")" aria-expanded="@(payrollActive ? "true" : "false")" onclick="toggleSidebarGroup(this)">
+                                <i class="bi bi-cash-coin"></i> Payroll
+                                <i class="bi bi-chevron-down sidebar-caret"></i>
+                            </button>
+                            <div class="sidebar-submenu">
+                                @if (canViewModule("Payroll"))
+                                {
+                                    <a class="sidebar-sublink @(activePage == "PayrollDashboard" ? "active" : "")" asp-controller="Payroll" asp-action="Index">
+                                        <i class="bi bi-cash-stack"></i> Payroll
+                                    </a>
+                                }
+                                @if (canViewModule("Overtime Request"))
+                                {
+                                    <a class="sidebar-sublink @(activePage == "PayrollOvertimeRequest" ? "active" : "")" asp-controller="Payroll" asp-action="OvertimeRequest">
+                                        <i class="bi bi-clock-history"></i> Overtime Request
+                                    </a>
+                                }
+                            </div>
                         </div>
-                    </div>
+                    }
 
                     @if (canViewModule("Member") || canViewModule("Users & Roles") || canViewModule("Team Members") || canViewModule("Roles & Permissions"))
                     {

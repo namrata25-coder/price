@@ -3,6 +3,18 @@
     var lead = Model!;
     var activeTab = ViewData["ActiveTab"] as string ?? "call";
     var activeFinanceSubTab = ViewData["ActiveFinanceSubTab"] as string ?? "estimation";
+    // Finance sub-tabs follow the company's subscription plan (Super Admin → Plans & Pricing → Modules).
+    var finEstimation = CrmLeadManagement.Security.PermissionChecker.IsModuleInCurrentPlan("Estimation");
+    var finQuotation = CrmLeadManagement.Security.PermissionChecker.IsModuleInCurrentPlan("Quotation");
+    var finProposal = CrmLeadManagement.Security.PermissionChecker.IsModuleInCurrentPlan("Proposal");
+    var anyFinance = finEstimation || finQuotation || finProposal;
+    if ((activeFinanceSubTab == "estimation" && !finEstimation) ||
+        (activeFinanceSubTab == "quotation" && !finQuotation) ||
+        (activeFinanceSubTab == "proposal" && !finProposal))
+    {
+        activeFinanceSubTab = finEstimation ? "estimation" : (finQuotation ? "quotation" : "proposal");
+    }
+    if (!anyFinance && activeTab == "finance") activeTab = "call";
     var requirementError = TempData["RequirementError"] as string;
     var estimationError = TempData["EstimationError"] as string;
     var quotationError = TempData["QuotationError"] as string;
@@ -103,9 +115,12 @@
     <button type="button" class="tab-btn" data-tab="assign" onclick="switchLeadTab('assign', true)">
         <i class="bi bi-person-gear"></i> Assign / Re-assign
     </button>
-    <button type="button" class="tab-btn" data-tab="finance" onclick="switchLeadTab('finance', true)">
-        <i class="bi bi-cash-coin"></i> Finance
-    </button>
+    @if (anyFinance)
+    {
+        <button type="button" class="tab-btn" data-tab="finance" onclick="switchLeadTab('finance', true)">
+            <i class="bi bi-cash-coin"></i> Finance
+        </button>
+    }
 </div>
 
 @if (!string.IsNullOrWhiteSpace(lead.PurchaseType))
@@ -663,15 +678,24 @@ else if (lead.ServiceId.HasValue)
         <!-- ============ FINANCE TAB — Estimation | Quotation | Proposal sub-tabs ============ -->
         <div class="tab-panel" id="tab-finance">
             <div class="fin-subtabs" role="tablist">
-                <button type="button" class="fin-subtab-btn" data-subtab="estimation" onclick="switchFinanceSubTab('estimation')">
-                    <i class="bi bi-calculator"></i> Estimation
-                </button>
-                <button type="button" class="fin-subtab-btn" data-subtab="quotation" onclick="switchFinanceSubTab('quotation')">
-                    <i class="bi bi-file-earmark-text"></i> Quotation
-                </button>
-                <button type="button" class="fin-subtab-btn" data-subtab="proposal" onclick="switchFinanceSubTab('proposal')">
-                    <i class="bi bi-file-earmark-richtext"></i> Proposal
-                </button>
+                @if (finEstimation)
+                {
+                    <button type="button" class="fin-subtab-btn" data-subtab="estimation" onclick="switchFinanceSubTab('estimation')">
+                        <i class="bi bi-calculator"></i> Estimation
+                    </button>
+                }
+                @if (finQuotation)
+                {
+                    <button type="button" class="fin-subtab-btn" data-subtab="quotation" onclick="switchFinanceSubTab('quotation')">
+                        <i class="bi bi-file-earmark-text"></i> Quotation
+                    </button>
+                }
+                @if (finProposal)
+                {
+                    <button type="button" class="fin-subtab-btn" data-subtab="proposal" onclick="switchFinanceSubTab('proposal')">
+                        <i class="bi bi-file-earmark-richtext"></i> Proposal
+                    </button>
+                }
             </div>
 
             <!-- ===== ESTIMATION SUB-TAB ===== -->

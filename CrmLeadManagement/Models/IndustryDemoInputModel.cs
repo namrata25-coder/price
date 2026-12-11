@@ -14,12 +14,6 @@ public class IndustryDemoInputModel : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (!string.IsNullOrWhiteSpace(Category) &&
-            !IndustryCategories.All.Contains(Category.Trim(), StringComparer.OrdinalIgnoreCase))
-        {
-            yield return new ValidationResult("Select a category from the list.", new[] { nameof(Category) });
-        }
-
         if (!string.IsNullOrWhiteSpace(DemoLink) &&
             (!Uri.TryCreate(DemoLink, UriKind.Absolute, out var uri) ||
              (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||

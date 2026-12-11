@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using CrmLeadManagement.Models;
+using CrmLeadManagement.Services;
 using CrmLeadManagement.Models.Dtos.App;
 using CrmLeadManagement.Security;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -410,6 +411,17 @@ public class AppSystemSettingsController : ControllerBase
             if (string.IsNullOrWhiteSpace(email) || !new EmailAddressAttribute().IsValid(email))
             {
                 return BadRequest(AppApiErrorResponse.Fail("A valid email address is required."));
+            }
+
+            // Subscription user limit (same rule as Team → Add Member on the website)
+            var companyAdminId = currentUser?.GetEffectiveAdminId();
+            if (companyAdminId is > 0)
+            {
+                var (userAllowed, userLimitReason, _, _) = await new SubscriptionLimitService(_db).CanAddUserAsync(companyAdminId.Value);
+                if (!userAllowed)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, AppApiErrorResponse.Fail(userLimitReason));
+                }
             }
 
             var duplicate = await _db.Users.AnyAsync(u => u.Email != null && u.Email.ToLower() == email);

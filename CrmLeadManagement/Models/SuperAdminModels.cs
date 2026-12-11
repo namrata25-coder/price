@@ -21,6 +21,11 @@ public class SaaSSubscriptionPlan
     public int TrialDays { get; set; } = 7;
     public string? Description { get; set; } = "";
     public string Features { get; set; } = ""; // Line-separated features list
+    /// <summary>
+    /// Modules included in this plan (see Services/PlanModuleCatalog): null/"" = all modules,
+    /// "none" = only the always-included core (leads, team, settings), else comma separated keys.
+    /// </summary>
+    public string? AllowedModules { get; set; } = "";
     public bool IsPopular { get; set; } = false;
     public bool IsActive { get; set; } = true;
     public int DisplayOrder { get; set; } = 0;
@@ -49,6 +54,8 @@ public class CompanySubscription
     public string PaymentMethod { get; set; } = "Free Trial";
     public string PaymentStatus { get; set; } = "Pending"; // Pending | Success | Failed | Cancelled | Refunded
     public string? Notes { get; set; } = "";
+    /// <summary>When the last "plan expiring soon" email was sent (one reminder per day at most).</summary>
+    public DateTime? LastExpiryReminderAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public bool IsExpired => DateTime.UtcNow > EndDate || string.Equals(Status, "Expired", StringComparison.OrdinalIgnoreCase);
